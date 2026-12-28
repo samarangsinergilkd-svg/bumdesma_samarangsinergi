@@ -17768,7 +17768,7 @@
       try { stored = JSON.parse(localStorage.getItem(SUPABASE_CFG_KEY) || '{}') || {}; } catch (_) {}
       return {
         url: String(stored.url || injected?.url || 'https://ykofzgdhhhggpifxoptl.supabase.co').trim().replace(/\/+$/, ''),
-        anonKey: String(stored.anonKey || injected?.anonKey || 'sb_publishable_ZFNQH9VvzMyehIFMQdDueA_zxvk7A8U').trim(),
+        anonKey: String(stored.anonKey || injected?.anonKey || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inlrb2Z6Z2RoaGhnZ3BpZnhvcHRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg0MTUyNzQsImV4cCI6MjExMzk5MTI3NH0.VIwVdpAd3ELfzgTipH_Ll6ZCpFkjeQ8n8pDlVwtH6dM').trim(),
         tenantId: String(stored.tenantId || injected?.tenantId || 'samarang-sinergi').trim().toLowerCase().replace(/[^a-z0-9-_]/g, ''),
         autoSync: typeof stored.autoSync === 'boolean' ? stored.autoSync : true,
         lastSyncedAt: stored.lastSyncedAt || '',
