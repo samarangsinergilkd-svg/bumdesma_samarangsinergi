@@ -1162,9 +1162,8 @@
       { id: 'laporan', label: 'Laporan Keuangan', icon: 'bar-chart-3', group: '3 · PELAPORAN & ASURANSI', step: '5B', sub: 'Satu Data 3 Lingkup (Gabungan · DBM · LKD): 5 Laporan Wajib, BKU, Bank, Titipan & Export Excel', roles: ['direktur', 'keuangan', 'operasional', 'pengawas', 'penasehat'] },
       { id: 'laporan_narasi', label: 'Buku Laporan Narasi', icon: 'book-open', group: '3 · PELAPORAN & ASURANSI', step: '5C', sub: 'Buku Laporan Resmi A4 (Atas 2cm · Bawah 2,5cm · Kiri 3,5cm · Kanan 2cm | Times New Roman 12pt · Spasi 1,5)', roles: ['direktur', 'keuangan', 'operasional', 'tu', 'pengawas', 'penasehat'] },
       { id: 'asuransi', label: 'Asuransi Kredit', icon: 'shield-check', group: '3 · PELAPORAN & ASURANSI', step: '', sub: 'Kewenangan Khusus Pengurus Inti (Terpisah dari Laporan BUMDesma): Premi, BKU & Klaim Meninggal', roles: ['direktur', 'operasional', 'tu', 'keuangan'], pengurusIntiOnly: true },
-      { id: 'migrasi', label: 'Setup Awal & Tutup Buku', icon: 'database-zap', group: '4 · TATA KELOLA & SISTEM', step: '', sub: 'Smart Impor Excel UPK, Cut-Off Saldo Awal & Tutup Buku Tahunan', roles: ['direktur', 'keuangan'] },
-      { id: 'manajemen_akun', label: 'Manajemen Akun', icon: 'user-cog', group: '4 · TATA KELOLA & SISTEM', step: '', sub: 'Kelola Akun Pengurus & Kelembagaan, Username/Password & Hak Akses Menu', roles: ['direktur'] },
-      { id: 'pengaturan', label: 'Pengaturan & Audit', icon: 'settings', group: '4 · TATA KELOLA & SISTEM', step: '', sub: 'Tahun Buku, Identitas, 9 Unsur Kelembagaan, Kebijakan, Backup & Audit Trail', roles: ['direktur', 'pengawas'] }
+      { id: 'migrasi', label: 'Setup Awal & Tutup Buku', icon: 'database-zap', group: '4 · TATA KELOLA & SISTEM', step: '', sub: 'Smart Impor Excel UPK, Cut-Off Saldo Awal, Migrasi Pinjaman, Tutup Buku & Cloud', roles: ['direktur', 'keuangan'] },
+      { id: 'pengaturan', label: 'Pengaturan, TTD & Akun', icon: 'settings', group: '4 · TATA KELOLA & SISTEM', step: '', sub: 'Identitas & Desa, 9 Unsur, TTD & Cap Digital, WA Grup, Manajemen Akun, Kebijakan & Audit', roles: ['direktur', 'pengawas'] }
     ];
 
     function getRoleMeta(role) {
@@ -1254,8 +1253,8 @@
     let insuranceClaimUI = { loanId: '', memberIdx: '0', claimType: 'KLAIM_ANGGOTA' };
     let pengaturanActiveTab = 'profil'; // 'profil' | 'audit'
     let kelompokUIState = { activeTab: 'kelompok', jenisNasabah: 'ALL', filterPinjLama: 'ALL', searchGroup: '', filterDesa: 'ALL', searchMember: '', filterMemberStatus: 'ALL' };
-    let lppKelompokUI = { tab: 'desa', skemaLpp: 'ALL', filterDesa: 'ALL', filterSkema: 'ALL', filterStatus: 'ALL', search: '' };
-    let skPenetapanUI = { search: '', filterFund: 'ALL' };
+    let lppKelompokUI = { tab: 'desa', skemaLpp: 'ALL', filterDesa: 'ALL', filterSkema: 'ALL', filterStatus: 'ALL', search: '', filterGroupId: 'ALL', filterMemberStatus: 'ALL', searchMember: '' };
+    let skPenetapanUI = { search: '', filterFund: 'ALL', subTab: 'sk' };
     let titipanUI = { search: '', filterFund: 'ALL', filterType: 'ALL' };
     let chartInstances = {};
     let confirmCallback = null;
@@ -2404,6 +2403,29 @@
       if (!Array.isArray(APP_STATE.titipanLogs)) {
         APP_STATE.titipanLogs = [];
       }
+      if (!APP_STATE.settings.digitalSign || typeof APP_STATE.settings.digitalSign !== 'object') {
+        APP_STATE.settings.digitalSign = {
+          enabled: true,
+          stampDataUrl: '',
+          stampColor: '#1e3a8a',
+          waOfficeNumber: '',
+          waGroupLink: '',
+          waGroupName: 'WA Grup Pengurus & Kelompok BUMDesma',
+          signatures: {
+            direktur: '',
+            managerKeuangan: '',
+            managerTU: '',
+            managerOperasional: '',
+            stafKasir: '',
+            ketuaTV: '',
+            badanPengawas: ''
+          }
+        };
+      } else if (!APP_STATE.settings.digitalSign.signatures) {
+        APP_STATE.settings.digitalSign.signatures = {
+          direktur: '', managerKeuangan: '', managerTU: '', managerOperasional: '', stafKasir: '', ketuaTV: '', badanPengawas: ''
+        };
+      }
       if (!APP_STATE.settings.v35LppSkTitipanMigrated && Array.isArray(APP_STATE.users)) {
         APP_STATE.users.forEach(u => {
           const p = ensureUserPermissions(u);
@@ -3533,6 +3555,7 @@
           <button onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Tutup</button>
           ${canEdit ? `<button onclick="${isPrgDet ? `openPeroranganModal('${g.id}')` : `openGroupModal('${g.id}')`}" class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">${isPrgDet ? 'Edit Data Perorangan & Agunan' : 'Edit Data KTP Kelompok'}</button>` : ''}
           ${canEdit && isPrgDet ? `<button onclick="closeModal(); openProposalPeroranganModal('${g.id}')" class="px-3.5 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold">+ Ajukan Pinjaman Baru</button>` : ''}
+          <button onclick="openWaShareKelompok('${g.id}')" class="px-3.5 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold">Kirim WA Kelompok / Anggota</button>
           <button onclick="printDatabaseKelompokA4('${g.id}')" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Cetak Database (A4)</button>
         `,
         'max-w-6xl'
@@ -5566,7 +5589,15 @@
 
     function navigate(route, extra = null) {
       if (['pengajuan', 'verifikasi', 'sk_penetapan', 'jadwal_cair', 'berkas_cair', 'perguliran'].includes(route)) {
-        perguliranHubTab = route;
+        if (route === 'jadwal_cair') {
+          perguliranHubTab = 'sk_penetapan';
+          skPenetapanUI.subTab = 'jadwal';
+        } else if (route === 'sk_penetapan') {
+          perguliranHubTab = 'sk_penetapan';
+          skPenetapanUI.subTab = 'sk';
+        } else {
+          perguliranHubTab = route;
+        }
         route = 'perguliran_hub';
       } else if (route === 'rekap_pinjaman') {
         kelompokUIState.activeTab = 'rekap_pinjaman';
@@ -5576,6 +5607,12 @@
       } else if (route === 'tagihan' || route === 'titipan') {
         kasirViewTab = route;
         route = 'kasir';
+      } else if (route === 'manajemen_akun') {
+        pengaturanActiveTab = 'akun';
+        route = 'pengaturan';
+      } else if (route === 'ttd_cap') {
+        pengaturanActiveTab = 'ttd_cap';
+        route = 'pengaturan';
       } else if (route === 'audit') {
         pengaturanActiveTab = 'audit';
         route = 'pengaturan';
@@ -5641,39 +5678,51 @@
       const c4 = loans.filter(l => l.status === 'AKTIF').length;
 
       const cSk = (APP_STATE.skPenetapanList || []).filter(sk => globalFundFilter === 'ALL' || sk.sumberDana === globalFundFilter).length;
+      const canSkOrJadwal = allowedTabs.includes('sk_penetapan') || allowedTabs.includes('jadwal_cair');
       const tabs = [
-        { id: 'pengajuan',    no: '01', label: 'Pengajuan Proposal',        count: c1 },
-        { id: 'verifikasi',   no: '02', label: 'Verifikasi & Jadwal Verif', count: c1 + (APP_STATE.verificationSchedules || []).filter(s => s.status === 'TERJADWAL').length },
-        { id: 'sk_penetapan', no: '03', label: 'SK Penetapan',              count: cSk || c2 },
-        { id: 'jadwal_cair',  no: '04', label: 'Jadwal Pencairan',          count: cSch || c2 },
-        { id: 'berkas_cair',  no: '05', label: 'Berkas SPK & BA',           count: c2 + c3 },
-        { id: 'perguliran',   no: '06', label: 'Eksekusi Pencairan',        count: c3 || c4 }
-      ].filter(t => allowedTabs.includes(t.id));
+        { id: 'pengajuan',    no: '01', label: 'Proposal Usulan',           count: c1, allow: allowedTabs.includes('pengajuan') },
+        { id: 'verifikasi',   no: '02', label: 'Verifikasi & Jadwal',       count: c1 + (APP_STATE.verificationSchedules || []).filter(s => s.status === 'TERJADWAL').length, allow: allowedTabs.includes('verifikasi') },
+        { id: 'sk_penetapan', no: '03', label: 'SK & Jadwal Cair',          count: (cSk + cSch) || c2, allow: canSkOrJadwal },
+        { id: 'berkas_cair',  no: '04', label: 'Berkas SPK & BA',           count: c2 + c3, allow: allowedTabs.includes('berkas_cair') },
+        { id: 'perguliran',   no: '05', label: 'Eksekusi Pencairan',        count: c3 || c4, allow: allowedTabs.includes('perguliran') }
+      ].filter(t => t.allow);
 
       if (tabs.length === 0) {
-        el.innerHTML = '<div class="p-8 bg-white rounded-2xl border text-center text-slate-500 text-xs">Akun ini belum diberikan hak akses sub-proses Perguliran. Hubungi Direktur di Pengaturan &amp; Manajemen Akun.</div>';
+        el.innerHTML = '<div class="p-8 bg-white rounded-2xl border text-center text-slate-500 text-xs">Akun ini belum diberikan hak akses sub-proses Perguliran. Hubungi Direktur di Pengaturan, TTD &amp; Akun.</div>';
         return;
       }
+      if (perguliranHubTab === 'jadwal_cair') { perguliranHubTab = 'sk_penetapan'; skPenetapanUI.subTab = 'jadwal'; }
       if (!tabs.some(t => t.id === perguliranHubTab)) perguliranHubTab = tabs[0].id;
 
-      const gridCols = tabs.length >= 6 ? 'lg:grid-cols-6' : tabs.length === 5 ? 'lg:grid-cols-5' : tabs.length === 4 ? 'lg:grid-cols-4' : tabs.length === 3 ? 'lg:grid-cols-3' : tabs.length === 2 ? 'lg:grid-cols-2' : 'lg:grid-cols-1';
+      const gridCols = tabs.length >= 5 ? 'lg:grid-cols-5' : tabs.length === 4 ? 'lg:grid-cols-4' : tabs.length === 3 ? 'lg:grid-cols-3' : tabs.length === 2 ? 'lg:grid-cols-2' : 'lg:grid-cols-1';
       el.innerHTML = `
-        <div class="bg-white rounded-2xl border p-2 mb-5 shadow-sm grid grid-cols-2 sm:grid-cols-3 ${gridCols} gap-1.5 text-xs">
+        <div class="bg-white rounded-2xl border p-2 mb-4 shadow-sm grid grid-cols-2 sm:grid-cols-3 ${gridCols} gap-1.5 text-xs">
           ${tabs.map(t => {
             const act = perguliranHubTab === t.id;
-            return `<button type="button" onclick="perguliranHubTab='${t.id}'; renderCurrentPage()" class="flex items-center justify-between gap-1.5 px-2.5 py-2.5 rounded-xl transition ${act ? 'bg-emerald-700 text-white shadow-sm font-bold' : 'bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'}">
+            return `<button type="button" onclick="perguliranHubTab='${t.id}'; renderCurrentPage()" class="flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-xl transition ${act ? 'bg-emerald-700 text-white shadow-sm font-bold' : 'bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'}">
               <span class="truncate"><span class="opacity-75 mr-1">${t.no}·</span>${t.label}</span>
               <span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${act ? 'bg-white/20 text-white' : 'bg-white border text-slate-700'}">${t.count}</span>
             </button>`;
           }).join('')}
         </div>
+        ${perguliranHubTab === 'sk_penetapan' ? `
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-2 bg-white rounded-2xl border p-2.5 shadow-sm text-xs">
+            <div class="inline-flex p-1 rounded-xl bg-slate-100 border gap-1 font-bold">
+              <button type="button" onclick="skPenetapanUI.subTab='sk'; renderCurrentPage()" class="px-3.5 py-1.5 rounded-lg transition ${(skPenetapanUI.subTab||'sk')==='sk'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">A. SK Penetapan Pendanaan (${cSk})</button>
+              <button type="button" onclick="skPenetapanUI.subTab='jadwal'; renderCurrentPage()" class="px-3.5 py-1.5 rounded-lg transition ${skPenetapanUI.subTab==='jadwal'?'bg-slate-900 text-white shadow-sm':'text-slate-600 hover:bg-white'}">B. Jadwal Pencairan (${cSch})</button>
+            </div>
+            <span class="text-[11px] text-emerald-800 font-semibold">✓ Terpadu 1-Input: Terbitkan SK dapat langsung membentuk Jadwal Pencairan otomatis</span>
+          </div>
+        ` : ''}
         <div id="perguliran-hub-body"></div>
       `;
       const bodyEl = document.getElementById('perguliran-hub-body');
       if (perguliranHubTab === 'pengajuan') renderPengajuan(bodyEl);
       else if (perguliranHubTab === 'verifikasi') renderVerifikasi(bodyEl);
-      else if (perguliranHubTab === 'sk_penetapan') renderSkPenetapan(bodyEl);
-      else if (perguliranHubTab === 'jadwal_cair') renderJadwalPencairan(bodyEl);
+      else if (perguliranHubTab === 'sk_penetapan') {
+        if (skPenetapanUI.subTab === 'jadwal') renderJadwalPencairan(bodyEl);
+        else renderSkPenetapan(bodyEl);
+      }
       else if (perguliranHubTab === 'berkas_cair') renderBerkasCair(bodyEl);
       else renderPerguliran(bodyEl);
     }
@@ -5864,12 +5913,16 @@
       const tabDefs = [];
       if (canProfil) {
         tabDefs.push(
-          { id: 'profil',      icon: 'calendar-range', label: 'Identitas & Tahun Buku' },
+          { id: 'profil',      icon: 'calendar-range', label: 'Identitas, Desa & Tahun Buku' },
           { id: 'kelembagaan', icon: 'users',          label: '9 Unsur & SPK' },
-          { id: 'kebijakan',   icon: 'sliders',        label: 'Kebijakan Pinjaman & Asuransi' },
+          { id: 'ttd_cap',     icon: 'pen-tool',       label: 'TTD, Cap Digital & WA' },
+          { id: 'kebijakan',   icon: 'sliders',        label: 'Kebijakan Pinjaman' },
           { id: 'printer',     icon: 'printer',        label: 'Printer Thermal' },
           { id: 'backup',      icon: 'hard-drive',     label: 'Backup & Reset' }
         );
+      }
+      if (currentUser?.role === 'direktur') {
+        tabDefs.push({ id: 'akun', icon: 'user-cog', label: `Manajemen Akun (${APP_STATE.users.length})` });
       }
       if (canAudit) {
         tabDefs.push({ id: 'audit', icon: 'history', label: `Audit Trail (${APP_STATE.auditLogs.length})` });
@@ -5880,7 +5933,7 @@
         <div class="bg-white rounded-2xl border p-2 mb-5 shadow-sm flex flex-wrap items-center justify-between gap-2">
           <div class="inline-flex flex-wrap p-1 rounded-xl bg-slate-100/90 border border-slate-200/70 text-xs font-bold gap-1">
             ${tabDefs.map(t => `
-              <button type="button" onclick="pengaturanActiveTab='${t.id}'; renderCurrentPage()" class="px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 ${pengaturanActiveTab===t.id ? (t.id==='audit' ? 'bg-slate-900 text-white shadow-sm' : 'bg-emerald-700 text-white shadow-sm') : 'text-slate-600 hover:bg-white'}">
+              <button type="button" onclick="pengaturanActiveTab='${t.id}'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition flex items-center gap-1.5 ${pengaturanActiveTab===t.id ? (t.id==='audit' ? 'bg-slate-900 text-white shadow-sm' : t.id==='ttd_cap' ? 'bg-indigo-700 text-white shadow-sm' : 'bg-emerald-700 text-white shadow-sm') : 'text-slate-600 hover:bg-white'}">
                 <i data-lucide="${t.icon}" class="w-3.5 h-3.5"></i> ${t.label}
               </button>
             `).join('')}
@@ -5893,6 +5946,8 @@
       `;
       const bodyEl = document.getElementById('pengaturan-hub-body');
       if (pengaturanActiveTab === 'audit') renderAudit(bodyEl);
+      else if (pengaturanActiveTab === 'akun') renderManajemenAkun(bodyEl);
+      else if (pengaturanActiveTab === 'ttd_cap') renderDigitalSignSettings(bodyEl);
       else renderPengaturan(bodyEl, pengaturanActiveTab);
     }
 
@@ -8984,18 +9039,37 @@
                     <input type="hidden" id="k-metode" name="metode" value="TUNAI" />
 
                     ${kasirState.inputTab === 'anggota' && !isPeroranganLoan(loan, grp) ? `
-                      <div class="border rounded-xl overflow-hidden max-h-48 overflow-y-auto">
-                        <table class="w-full text-[11px] text-left">
-                          <thead class="sticky top-0"><tr><th class="p-2">Anggota</th><th class="p-2 text-right">Pokok</th><th class="p-2 text-right">Jasa</th><th class="p-2 text-right">Denda</th></tr></thead>
-                          <tbody class="divide-y">
-                            ${loan.rincianAnggota.filter(r => r.disetujui > 0).map(r => `<tr>
-                              <td class="p-2"><b>${r.nama}</b><div class="text-[10px] text-slate-500">Acc: ${formatRp(r.disetujui)}</div></td>
-                              <td class="p-2 text-right"><input type="text" inputmode="numeric" value="${formatRibuan(Math.round(r.disetujui/loan.tenor))}" oninput="syncKasirFromMembers()" class="rp-input tabular-nums km-pokok w-28 text-right px-1.5 py-1 border rounded font-semibold" /></td>
-                              <td class="p-2 text-right"><input type="text" inputmode="numeric" value="${formatRibuan(Math.round(r.disetujui*(loan.jasaPersen/100)))}" oninput="syncKasirFromMembers()" class="rp-input tabular-nums km-jasa w-24 text-right px-1.5 py-1 border rounded font-semibold" /></td>
-                              <td class="p-2 text-right"><input type="text" inputmode="numeric" value="0" oninput="syncKasirFromMembers()" class="rp-input tabular-nums km-denda w-20 text-right px-1.5 py-1 border rounded font-semibold" /></td>
-                            </tr>`).join('')}
-                          </tbody>
-                        </table>
+                      <div class="border border-emerald-200 rounded-xl overflow-hidden bg-white shadow-sm">
+                        <div class="px-3 py-2 bg-emerald-50/80 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                          <div class="font-extrabold text-emerald-950 flex items-center gap-1.5">
+                            <i data-lucide="user-check" class="w-3.5 h-3.5 text-emerald-700"></i>
+                            <span>Setoran Per Anggota (Hapus centang jika anggota tidak bayar / mangkir)</span>
+                          </div>
+                          <div class="flex items-center gap-1.5">
+                            <span id="km-live-stat" class="px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-emerald-900 font-bold">Semua Bayar</span>
+                            <button type="button" onclick="setAllKasirMembersMode('NORMAL')" class="px-2 py-0.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold">Semua Normal</button>
+                            <button type="button" onclick="setAllKasirMembersMode('ZERO')" class="px-2 py-0.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold">Nolkan</button>
+                          </div>
+                        </div>
+                        <div class="max-h-56 overflow-y-auto">
+                          <table class="w-full text-[11px] text-left">
+                            <thead class="sticky top-0 bg-slate-100"><tr><th class="p-2 text-center w-9">Bayar</th><th class="p-2">Anggota &amp; Target</th><th class="p-2 text-right">Pokok</th><th class="p-2 text-right">Jasa</th><th class="p-2 text-right">Denda</th><th class="p-2 text-center">Status</th></tr></thead>
+                            <tbody class="divide-y">
+                              ${loan.rincianAnggota.map((r, rIdx) => ({ r, rIdx })).filter(x => (Number(x.r.disetujui) || 0) > 0).map(({ r, rIdx }) => {
+                                const tPok = Math.round((Number(r.disetujui) || 0) / Math.max(1, Number(loan.tenor) || 12));
+                                const tJas = Math.round((Number(r.disetujui) || 0) * ((Number(loan.jasaPersen) || 1.5) / 100));
+                                return `<tr class="km-row hover:bg-emerald-50/40" data-idx="${rIdx}" data-nik="${escapeHtmlAttr(r.nik || '')}" data-nama="${escapeHtmlAttr(r.nama || '')}" data-jabatan="${escapeHtmlAttr(r.jabatan || 'Anggota')}" data-plafon="${Number(r.disetujui)||0}" data-target-pokok="${tPok}" data-target-jasa="${tJas}">
+                                  <td class="p-2 text-center"><input type="checkbox" checked onchange="toggleKasirMemberRow(this)" class="km-check w-4 h-4 accent-emerald-700 cursor-pointer" title="Centang = Bayar Normal | Hapus centang = Mangkir Rp 0" /></td>
+                                  <td class="p-2"><b>${r.nama}</b><div class="text-[9.5px] text-slate-500">Acc: ${formatRp(r.disetujui)} • Wajib: ${formatRp(tPok + tJas)}/bln</div></td>
+                                  <td class="p-2 text-right"><input type="text" inputmode="numeric" value="${formatRibuan(tPok)}" oninput="syncKasirFromMembers()" class="rp-input tabular-nums km-pokok w-24 text-right px-1.5 py-1 border rounded font-semibold bg-white" /></td>
+                                  <td class="p-2 text-right"><input type="text" inputmode="numeric" value="${formatRibuan(tJas)}" oninput="syncKasirFromMembers()" class="rp-input tabular-nums km-jasa w-20 text-right px-1.5 py-1 border rounded font-semibold bg-white" /></td>
+                                  <td class="p-2 text-right"><input type="text" inputmode="numeric" value="0" oninput="syncKasirFromMembers()" class="rp-input tabular-nums km-denda w-16 text-right px-1.5 py-1 border rounded font-semibold bg-white" /></td>
+                                  <td class="p-2 text-center"><span class="km-status px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9.5px] font-bold">Penuh</span></td>
+                                </tr>`;
+                              }).join('')}
+                            </tbody>
+                          </table>
+                        </div>
                       </div>
                     ` : ''}
 
@@ -9289,16 +9363,24 @@
                         </div>
                       </div>
                     </div>
-                    ${((p.titipanMasuk || 0) > 0 || (p.titipanDipakai || 0) > 0 || (p.iptw || 0) > 0) ? `
-                      <div class="flex flex-wrap gap-1 text-[9.5px] font-bold">
-                        ${(p.titipanMasuk || 0) > 0 ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800">Titipan +${formatRp(p.titipanMasuk)}</span>` : ''}
-                        ${(p.titipanDipakai || 0) > 0 ? `<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">Pakai Ttp -${formatRp(p.titipanDipakai)}</span>` : ''}
-                        ${(p.iptw || 0) > 0 ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">IPTW -${formatRp(p.iptw)}</span>` : ''}
-                      </div>
-                    ` : ''}
+                    ${(() => {
+                      const hasMangkir = p.modeSetorAnggota === 'DETAIL' && (p.rincianAnggotaBayar || []).some(x => (x.bayarPokok + x.bayarJasa) <= 0);
+                      const mangkirCntCard = p.modeSetorAnggota === 'DETAIL' ? (p.rincianAnggotaBayar || []).filter(x => (x.bayarPokok + x.bayarJasa) <= 0).length : 0;
+                      const showStrip = (p.titipanMasuk || 0) > 0 || (p.titipanDipakai || 0) > 0 || (p.iptw || 0) > 0 || p.modeSetorAnggota === 'DETAIL';
+                      return showStrip ? `
+                        <div class="flex flex-wrap gap-1 text-[9.5px] font-bold">
+                          ${p.modeSetorAnggota === 'DETAIL' ? (hasMangkir ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800">⚠ ${mangkirCntCard} Anggota Mangkir</span>` : `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">✓ Detail Anggota</span>`) : ''}
+                          ${(p.titipanMasuk || 0) > 0 ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800">Titipan +${formatRp(p.titipanMasuk)}</span>` : ''}
+                          ${(p.titipanDipakai || 0) > 0 ? `<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">Pakai Ttp -${formatRp(p.titipanDipakai)}</span>` : ''}
+                          ${(p.iptw || 0) > 0 ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">IPTW -${formatRp(p.iptw)}</span>` : ''}
+                        </div>
+                      ` : '';
+                    })()}
                     <div class="flex flex-wrap gap-1 pt-0.5">
                       <button type="button" onclick="openThermalModal('${p.id}')" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold transition">Thermal</button>
-                      <button type="button" onclick="printKuitansiA4('${p.id}')" class="px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-[10px] font-bold transition">Kuitansi A4</button>
+                      <button type="button" onclick="printKuitansiA4('${p.id}')" class="px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-[10px] font-bold transition">A4</button>
+                      <button type="button" onclick="openWaSharePayment('${p.id}')" title="Kirim Bukti Setoran (TTD &amp; Cap Digital) ke WA Grup / Kelompok / Anggota" class="px-2 py-1 rounded-lg bg-green-600 hover:bg-green-700 text-white text-[10px] font-bold transition">Kirim WA</button>
+                      ${APP_STATE.loans.some(l => l.id === p.loanId && (l.rincianAnggota || []).length > 0) ? `<button type="button" onclick="openSplitPaymentMemberModal('${p.id}')" title="Lihat / Pecah Rincian Setoran Per Anggota (Untuk Deteksi Macet LPP)" class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[10px] font-bold transition">Anggota</button>` : ''}
                       ${canVoid ? `<button type="button" onclick="voidKasirPayment('${p.id}')" class="px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-[10px] font-bold ml-auto transition">Void</button>` : ''}
                     </div>
                   </div>
@@ -9411,16 +9493,115 @@
       renderSidebar(); renderCurrentPage(); openThermalModal(payId);
     }
 
+    function toggleKasirMemberRow(chk) {
+      const tr = chk?.closest('.km-row');
+      if (!tr) return;
+      const pEl = tr.querySelector('.km-pokok');
+      const jEl = tr.querySelector('.km-jasa');
+      const dEl = tr.querySelector('.km-denda');
+      if (chk.checked) {
+        if (pEl) pEl.value = formatRibuan(Number(tr.dataset.targetPokok) || 0);
+        if (jEl) jEl.value = formatRibuan(Number(tr.dataset.targetJasa) || 0);
+      } else {
+        if (pEl) pEl.value = '0';
+        if (jEl) jEl.value = '0';
+        if (dEl) dEl.value = '0';
+      }
+      syncKasirFromMembers();
+    }
+
+    function setAllKasirMembersMode(mode) {
+      document.querySelectorAll('#form-kasir .km-row').forEach(tr => {
+        const chk = tr.querySelector('.km-check');
+        const pEl = tr.querySelector('.km-pokok');
+        const jEl = tr.querySelector('.km-jasa');
+        const dEl = tr.querySelector('.km-denda');
+        if (mode === 'NORMAL') {
+          if (chk) chk.checked = true;
+          if (pEl) pEl.value = formatRibuan(Number(tr.dataset.targetPokok) || 0);
+          if (jEl) jEl.value = formatRibuan(Number(tr.dataset.targetJasa) || 0);
+          if (dEl) dEl.value = '0';
+        } else {
+          if (chk) chk.checked = false;
+          if (pEl) pEl.value = '0';
+          if (jEl) jEl.value = '0';
+          if (dEl) dEl.value = '0';
+        }
+      });
+      syncKasirFromMembers();
+    }
+
     function syncKasirFromMembers() {
-      let p = 0, j = 0, d = 0;
-      document.querySelectorAll('.km-pokok').forEach(i => p += parseRpInput(i.value));
-      document.querySelectorAll('.km-jasa').forEach(i => j += parseRpInput(i.value));
-      document.querySelectorAll('.km-denda').forEach(i => d += parseRpInput(i.value));
-      document.getElementById('k-pokok').value = formatRibuan(p);
-      document.getElementById('k-jasa').value = formatRibuan(j);
-      document.getElementById('k-denda').value = formatRibuan(d);
-      document.getElementById('k-uang-terima').value = formatRibuan(p + j + d);
+      let p = 0, j = 0, d = 0, bayarCnt = 0, mangkirCnt = 0, totalCnt = 0;
+      document.querySelectorAll('#form-kasir .km-row').forEach(tr => {
+        totalCnt++;
+        const vp = parseRpInput(tr.querySelector('.km-pokok')?.value);
+        const vj = parseRpInput(tr.querySelector('.km-jasa')?.value);
+        const vd = parseRpInput(tr.querySelector('.km-denda')?.value);
+        const tp = Number(tr.dataset.targetPokok) || 0;
+        const tj = Number(tr.dataset.targetJasa) || 0;
+        const chk = tr.querySelector('.km-check');
+        const stEl = tr.querySelector('.km-status');
+        p += vp; j += vj; d += vd;
+        if (vp + vj + vd <= 0) {
+          mangkirCnt++;
+          if (chk) chk.checked = false;
+          tr.classList.add('bg-rose-50/70');
+          if (stEl) { stEl.className = 'km-status px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[9.5px] font-bold'; stEl.textContent = 'Mangkir Rp 0'; }
+        } else {
+          bayarCnt++;
+          if (chk) chk.checked = true;
+          tr.classList.remove('bg-rose-50/70');
+          if (vp >= tp && vj >= tj) {
+            if (stEl) { stEl.className = 'km-status px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9.5px] font-bold'; stEl.textContent = 'Penuh'; }
+          } else {
+            if (stEl) { stEl.className = 'km-status px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[9.5px] font-bold'; stEl.textContent = 'Sebagian'; }
+          }
+        }
+      });
+      const statEl = document.getElementById('km-live-stat');
+      if (statEl && totalCnt > 0) {
+        statEl.textContent = mangkirCnt > 0 ? `Bayar ${bayarCnt}/${totalCnt} • Mangkir ${mangkirCnt}` : `Semua Bayar (${bayarCnt}/${totalCnt})`;
+        statEl.className = mangkirCnt > 0
+          ? 'px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-800 font-extrabold'
+          : 'px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-emerald-900 font-bold';
+      }
+      if (document.getElementById('k-pokok')) document.getElementById('k-pokok').value = formatRibuan(p);
+      if (document.getElementById('k-jasa')) document.getElementById('k-jasa').value = formatRibuan(j);
+      if (document.getElementById('k-denda')) document.getElementById('k-denda').value = formatRibuan(d);
+      if (document.getElementById('k-uang-terima')) document.getElementById('k-uang-terima').value = formatRibuan(p + j + d);
       updateKasirLiveCalc();
+    }
+
+    function buildProportionalMemberBreakdown(loan, pokokTotal, jasaTotal, dendaTotal = 0) {
+      const activeMems = (loan?.rincianAnggota || []).map((r, idx) => ({ r, idx })).filter(x => (Number(x.r.disetujui) || 0) > 0);
+      if (activeMems.length === 0) return [];
+      const totPlafon = activeMems.reduce((s, x) => s + (Number(x.r.disetujui) || 0), 0) || 1;
+      let accP = 0, accJ = 0, accD = 0;
+      return activeMems.map((x, i) => {
+        const plaf = Number(x.r.disetujui) || 0;
+        const isLast = i === activeMems.length - 1;
+        const ratio = plaf / totPlafon;
+        const bp = isLast ? Math.max(0, pokokTotal - accP) : Math.round(pokokTotal * ratio);
+        const bj = isLast ? Math.max(0, jasaTotal - accJ) : Math.round(jasaTotal * ratio);
+        const bd = isLast ? Math.max(0, dendaTotal - accD) : Math.round(dendaTotal * ratio);
+        accP += bp; accJ += bj; accD += bd;
+        const tPok = Math.round(plaf / Math.max(1, Number(loan.tenor) || 12));
+        const tJas = Math.round(plaf * ((Number(loan.jasaPersen) || 1.5) / 100));
+        return {
+          idx: x.idx,
+          nik: x.r.nik || '',
+          nama: x.r.nama || '-',
+          jabatan: x.r.jabatan || 'Anggota',
+          plafon: plaf,
+          targetPokok: tPok,
+          targetJasa: tJas,
+          bayarPokok: bp,
+          bayarJasa: bj,
+          bayarDenda: bd,
+          statusBayar: (bp + bj <= 0) ? 'MANGKIR' : (bp >= tPok && bj >= tJas ? 'PENUH' : 'SEBAGIAN')
+        };
+      });
     }
 
     function previewKasirIptwPct(loanId, pctVal) {
@@ -9576,11 +9757,41 @@
       if (loan.status === 'LUNAS' && iptw > 0) {
         (loan.jadwal || []).forEach(r => { r.status = 'LUNAS'; });
       }
+      const kmRows = Array.from(document.querySelectorAll('#form-kasir .km-row'));
+      let modeSetorAnggota = 'PROPORSIONAL_KOLEKTIF';
+      let rincianAnggotaBayar = [];
+      if (kasirState.inputTab === 'anggota' && kmRows.length > 0) {
+        modeSetorAnggota = 'DETAIL';
+        rincianAnggotaBayar = kmRows.map(tr => {
+          const bp = parseRpInput(tr.querySelector('.km-pokok')?.value);
+          const bj = parseRpInput(tr.querySelector('.km-jasa')?.value);
+          const bd = parseRpInput(tr.querySelector('.km-denda')?.value);
+          const tp = Number(tr.dataset.targetPokok) || 0;
+          const tj = Number(tr.dataset.targetJasa) || 0;
+          return {
+            idx: Number(tr.dataset.idx) || 0,
+            nik: tr.dataset.nik || '',
+            nama: tr.dataset.nama || '-',
+            jabatan: tr.dataset.jabatan || 'Anggota',
+            plafon: Number(tr.dataset.plafon) || 0,
+            targetPokok: tp,
+            targetJasa: tj,
+            bayarPokok: bp,
+            bayarJasa: bj,
+            bayarDenda: bd,
+            statusBayar: (bp + bj <= 0) ? 'MANGKIR' : (bp >= tp && bj >= tj ? 'PENUH' : 'SEBAGIAN')
+          };
+        });
+      } else {
+        rincianAnggotaBayar = buildProportionalMemberBreakdown(loan, pokok, jasa, denda);
+      }
+
       const payObj = {
         id: payId, noKuitansi: fd.get('noKuitansi'), loanId: loan.id, groupId: loan.groupId, noBAV: loan.noBAV, noSPK: loan.noSPK,
         sumberDana: loan.sumberDana, tglSetor: fd.get('tglSetor'), angsuranKe: ke, pokok, jasa, denda, iptw, lain: 0, total,
         titipanDipakai, titipanMasuk, kasDiterima: kasMasukRiil, uangDiterima: uangTerima || kasMasukRiil, kembalianTunai,
         metode, akunTerima,
+        modeSetorAnggota, rincianAnggotaBayar,
         penyetor: fd.get('penyetor').trim(), kasir: fd.get('kasir').trim()
       };
       APP_STATE.payments.push(payObj);
@@ -9742,6 +9953,7 @@
                           ${rsList.length > 0 ? `<div class="mt-1"><button type="button" onclick="printAddendumRestrukturA4('${l.id}')" class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 font-bold hover:underline">Restruktur ${rsList.length}x (Cetak)</button></div>` : ''}
                         </td>
                         <td class="p-3 text-right whitespace-nowrap space-x-1">
+                          <button type="button" onclick="openWaShareTagihan('${l.id}')" title="Kirim Pengingat Tagihan / SP ke WA Ketua, Anggota atau WA Grup" class="px-2.5 py-1 rounded-lg bg-green-600 hover:bg-green-700 text-white font-bold text-[11px]">WA</button>
                           <button type="button" onclick="previewKartuSetoranModal('${l.id}')" class="px-2 py-1 rounded-lg bg-amber-100 text-amber-900 font-semibold border border-amber-300 text-[11px]">Kartu</button>
                           <button type="button" onclick="openSuratPeringatanModal('${l.id}')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px]">SP 1–3</button>
                           ${canRestructure ? `<button type="button" onclick="openRestrukturModal('${l.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-[11px]">Restruktur</button>` : ''}
@@ -11861,14 +12073,12 @@
           ['calk', '5. CaLK']
         ],
         operasional: [
-          ['kolek', '6. LPP & Kolektibilitas'],
-          ['bku', '7. BKU (Kas)'],
-          ['bank', '8. Buku Bank'],
-          ['opr', '9. Buku Operasional'],
-          ['inventaris', '10. Inventaris Aset'],
-          ['lpj_shu', '11. LPJ & Bagi SHU (MAD)'],
-          ['rekap_perguliran', '12. Rekap Perguliran'],
-          ['titipan_angsuran', '13. Buku Titipan Kembalian']
+          ['bku', '6. BKU (Kas)'],
+          ['bank', '7. Buku Bank'],
+          ['opr', '8. Buku Operasional'],
+          ['inventaris', '9. Inventaris Aset'],
+          ['lpj_shu', '10. LPJ & Bagi SHU (MAD)'],
+          ['titipan_angsuran', '11. Buku Titipan Kembalian']
         ]
       };
       if (['narasi_bulanan', 'narasi_tahunan', 'lhp_pengawas', 'asuransi_kredit'].includes(currentReportTab)) currentReportTab = 'neraca';
@@ -11924,6 +12134,7 @@
                   <i data-lucide="layers" class="w-3.5 h-3.5"></i> Paket Excel Regulasi (8 Sheet)
                 </button>
                 <button onclick="exportReportExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold transition">Excel Tab Ini</button>
+                <button type="button" onclick="openWaShareLaporanKeuangan()" title="Kirim Ringkasan Laporan Keuangan (Ber-TTD &amp; Cap Digital) ke WA Grup" class="px-3 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold transition flex items-center gap-1.5"><i data-lucide="send" class="w-3.5 h-3.5"></i> Kirim WA Grup</button>
                 <button onclick="printCurrentReportA4()" title="Cetak Kertas A4 — Margin Resmi: Atas 2 cm, Bawah 2,5 cm, Kiri 3,5 cm (Jilid), Kanan 2 cm" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold transition flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak A4 (2/2,5/3,5/2 cm)</button>
               </div>
             </div>
@@ -11932,9 +12143,9 @@
             <div class="pt-3 border-t flex flex-col gap-2.5">
               <div class="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 border w-fit">
                 <button type="button" onclick="reportGroupTab='keuangan'; currentReportTab='neraca'; renderCurrentPage()" class="px-3.5 py-1.5 rounded-lg font-bold transition ${reportGroupTab==='keuangan'?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-800'}">I. 5 Laporan Keuangan Wajib (Kepmendesa 136/2022)</button>
-                <button type="button" onclick="reportGroupTab='operasional'; currentReportTab='kolek'; renderCurrentPage()" class="px-3.5 py-1.5 rounded-lg font-bold transition ${reportGroupTab==='operasional'?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-800'}">II. Lampiran LKD, Buku Pembantu &amp; LPJ MAD (8)</button>
-
-                <button type="button" onclick="navigate('laporan_narasi')" class="px-3.5 py-1.5 rounded-lg font-bold transition text-emerald-900 bg-emerald-50 hover:bg-emerald-100 flex items-center gap-1.5" title="Buka Menu Khusus Buku Laporan Narasi Resmi A4"><i data-lucide="book-open" class="w-3.5 h-3.5"></i> Menu Buku Laporan Narasi →</button>
+                <button type="button" onclick="reportGroupTab='operasional'; currentReportTab='bku'; renderCurrentPage()" class="px-3.5 py-1.5 rounded-lg font-bold transition ${reportGroupTab==='operasional'?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-800'}">II. Buku Pembantu &amp; LPJ MAD (6)</button>
+                <button type="button" onclick="navigate('lpp_kelompok')" class="px-3.5 py-1.5 rounded-lg font-bold transition text-blue-900 bg-blue-50 hover:bg-blue-100 flex items-center gap-1.5" title="Buka Menu Khusus Laporan Perkembangan Perguliran (LPP) &amp; Kolektibilitas"><i data-lucide="trending-up" class="w-3.5 h-3.5"></i> Menu LPP &amp; Kolek →</button>
+                <button type="button" onclick="navigate('laporan_narasi')" class="px-3.5 py-1.5 rounded-lg font-bold transition text-emerald-900 bg-emerald-50 hover:bg-emerald-100 flex items-center gap-1.5" title="Buka Menu Khusus Buku Laporan Narasi Resmi A4"><i data-lucide="book-open" class="w-3.5 h-3.5"></i> Buku Narasi →</button>
               </div>
               ${reportGroupTab !== 'asuransi' ? `
                 <div class="flex flex-wrap gap-1.5">
@@ -12351,6 +12562,7 @@
       const s = APP_STATE.settings;
       const acc = computeAccounting(globalFundFilter, reportFilter.dateFrom, reportFilter.dateTo);
       const rk = APP_STATE.excelRekap || {};
+      if (migrasiActiveTab === 'wilayah') migrasiActiveTab = 'cutoff';
       const al = s.shuAlloc || { modal: 40, pades: 25, sosial: 15, pengelola: 15, pengawas: 5 };
       const mdRows = (rk.modalDesaLkd || []).map((m, i) => `<tr><td class="p-2">${i+1}. Desa ${m.desa}</td><td class="p-2 text-right font-semibold">${formatRp(m.nominal)}</td></tr>`).join('');
       box.innerHTML = `
@@ -13343,6 +13555,9 @@
                 <p class="text-xs text-slate-300 max-w-2xl">Standar cut-off akuntansi yang otentik untuk <b>${s.namaLembaga}</b> maupun BUMDesma LKD eks-UPK PNPM-MPd lainnya: cukup unggah Excel UPK bulanan atau isi Neraca Cut-Off, lalu lanjutkan transaksi tahun buku berikutnya tanpa salah sepeser pun.</p>
               </div>
               <div class="flex flex-wrap gap-2 shrink-0">
+                <button type="button" onclick="pengaturanActiveTab='profil'; navigate('pengaturan')" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-bold text-xs flex items-center gap-1.5 transition">
+                  <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-300"></i> Identitas &amp; ${DESA_SAMARANG.length} Desa (Pengaturan) →
+                </button>
                 <button type="button" onclick="downloadPaketTemplateMigrasi()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow transition">
                   <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Unduh Paket Template Migrasi (.xlsx)
                 </button>
@@ -13350,14 +13565,13 @@
             </div>
           </div>
 
-          <!-- 5-Step Wizard Navigation (Pre-Online Production Suite) -->
-          <div class="bg-white rounded-2xl border p-2 shadow-sm grid grid-cols-2 lg:grid-cols-5 gap-1.5">
+          <!-- 4-Step Focused Migration & Closing Wizard (Profil & Desa Terpusat di Pengaturan) -->
+          <div class="bg-white rounded-2xl border p-2 shadow-sm grid grid-cols-2 lg:grid-cols-4 gap-1.5">
             ${[
               ['cutoff', '1. Saldo Awal Neraca', 'database-zap', 'Form 84.E & LKD'],
-              ['migrasi_pinjaman', '2. Migrasi Pinjaman', 'git-pull-request', 'Berjalan · JT · Resched.'],
-              ['wilayah', '3. Profil & Daftar Desa', 'map-pin', `${DESA_SAMARANG.length} Desa Wilayah Kerja`],
-              ['tutup_buku', `4. Tutup Buku ${tahunAktif}`, 'lock', isClosed ? 'Sudah Ditutup' : 'Kunci Bln & Cut-Off'],
-              ['deploy', '5. Supabase & Vercel', 'cloud', 'Cloud Sync & Go-Live']
+              ['migrasi_pinjaman', '2. Migrasi Pinjaman', 'git-pull-request', 'Berjalan · JT · Resched. (Auto-Sync DB)'],
+              ['tutup_buku', `3. Tutup Buku ${tahunAktif}`, 'lock', isClosed ? 'Sudah Ditutup' : 'Kunci Bln & Cut-Off'],
+              ['deploy', '4. Supabase & Vercel', 'cloud', 'Cloud Sync & Go-Live']
             ].map(([id, title, ico, sub]) => `
               <button type="button" onclick="migrasiActiveTab='${id}'; renderCurrentPage()" class="text-left p-3 rounded-xl transition flex items-start gap-2.5 ${migrasiActiveTab===id ? 'bg-emerald-50 border border-emerald-200 text-emerald-950' : 'hover:bg-slate-50 text-slate-600 border border-transparent'}">
                 <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${migrasiActiveTab===id ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'}">
@@ -16070,7 +16284,7 @@
       document.body.classList.remove('print-thermal', 'paper-58mm', 'paper-80mm', 'font-10', 'font-11', 'font-12');
       document.body.classList.add('print-a4');
       const sigHtml = sigs.length ? `<div class="print-avoid-break" style="display:grid;grid-template-columns:repeat(${sigs.length},1fr);gap:14px;margin-top:26px;text-align:center;">
-        ${sigs.map(sg => `<div><div>${sg.top || '&nbsp;'}</div><div style="font-weight:700;margin-bottom:50px;">${sg.role}</div><div style="font-weight:700;text-decoration:underline;">${sg.name}</div></div>`).join('')}
+        ${sigs.map(sg => renderDigitalSigPrintCell(sg.top || '&nbsp;', sg.role, sg.name)).join('')}
       </div>` : '';
       document.getElementById('print-area').innerHTML = `
         <div style="border-bottom:3px double #0f172a;padding-bottom:8px;margin-bottom:12px;display:flex;align-items:center;justify-content:center;gap:14px;">
@@ -18038,6 +18252,7 @@
           <button onclick="openThermalSettingsModal()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold mr-auto">Atur Printer</button>
           <button onclick="closeModal()" class="px-3.5 py-2 rounded-xl border text-xs">Tutup</button>
           ${data.l ? `<button onclick="previewKartuSetoranModal('${data.p.loanId}')" class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">Kartu Setoran</button>` : ''}
+          <button onclick="openWaSharePayment('${payId}')" class="px-3.5 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold">Kirim WA (TTD+Cap)</button>
           <button onclick="printThermalStruk('${payId}')" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">${isThermalDirectConnected() ? 'Cetak Langsung (' + thermalRuntime.connectedMode + ')' : 'Cetak Struk Thermal'}</button>
         `,
         'max-w-md'
@@ -20309,12 +20524,20 @@
           </div>
 
           <!-- BAR TAB & AKSI CETAK / EXPORT -->
+          ${(() => {
+            const memAggBadge = buildLppDetailAnggotaRows(globalFundFilter, reportFilter.dateTo);
+            const cntBermasalah = memAggBadge.summary.countBermasalah;
+            return `
           <div class="bg-white rounded-2xl border p-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
             <div class="inline-flex flex-wrap p-1 rounded-xl bg-slate-100 border gap-1 font-bold">
-              <button type="button" onclick="lppKelompokUI.tab='desa'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='desa'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">1. LPP Resmi Per Desa</button>
-              <button type="button" onclick="lppKelompokUI.tab='kelompok'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='kelompok'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">2. Detail Perguliran Per SPK &amp; Kelompok</button>
-              <button type="button" onclick="lppKelompokUI.tab='periodik'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='periodik'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">3. Rekap Perguliran Periodik</button>
-              <button type="button" onclick="lppKelompokUI.tab='kolek'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='kolek'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">4. Kolektibilitas &amp; Form 84.a</button>
+              <button type="button" onclick="lppKelompokUI.tab='desa'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='desa'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">1. LPP Per Desa</button>
+              <button type="button" onclick="lppKelompokUI.tab='kelompok'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='kelompok'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">2. Detail Per Kelompok</button>
+              <button type="button" onclick="lppKelompokUI.tab='anggota'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition flex items-center gap-1.5 ${lppKelompokUI.tab==='anggota'?'bg-rose-700 text-white shadow-sm':'text-slate-700 hover:bg-white'}">
+                <span>3. LPP Detail Anggota</span>
+                ${cntBermasalah > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${lppKelompokUI.tab==='anggota'?'bg-white text-rose-800':'bg-rose-600 text-white'}">${cntBermasalah} Nunggak</span>` : `<span class="px-1.5 py-0.2 rounded-full text-[10px] ${lppKelompokUI.tab==='anggota'?'bg-white/20 text-white':'bg-emerald-100 text-emerald-800'}">${memAggBadge.summary.totalAnggota}</span>`}
+              </button>
+              <button type="button" onclick="lppKelompokUI.tab='periodik'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='periodik'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">4. Rekap Periodik</button>
+              <button type="button" onclick="lppKelompokUI.tab='kolek'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='kolek'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">5. Kolek &amp; Form 84.a</button>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <div class="flex items-center gap-1.5">
@@ -20322,7 +20545,11 @@
                 <input type="date" value="${reportFilter.dateTo}" onchange="reportFilter.dateTo=this.value; renderCurrentPage()" class="px-2.5 py-1.5 rounded-xl border bg-slate-50 font-semibold text-xs" />
               </div>
               <button type="button" onclick="exportLppKelompokExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold flex items-center gap-1.5 transition">
-                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Export LPP (4 Sheet Excel)
+                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Export LPP (5 Sheet Excel)
+              </button>`;
+          })()}
+              <button type="button" onclick="openWaShareLpp()" class="px-3 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold flex items-center gap-1.5 transition">
+                <i data-lucide="send" class="w-3.5 h-3.5"></i> Kirim WA Grup
               </button>
               <button type="button" onclick="printLppKelompokA4()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold flex items-center gap-1.5 transition">
                 <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak LPP (A4)
@@ -20479,6 +20706,7 @@
                               : '<span class="text-slate-400 text-[10px]">Terdaftar</span>'}
                           </td>
                           <td class="p-2.5 text-right whitespace-nowrap space-x-1">
+                            ${it.firstAktif ? `<button type="button" onclick="lppKelompokUI.filterGroupId='${it.g.id}'; lppKelompokUI.tab='anggota'; renderCurrentPage()" title="Lihat LPP Detail Anggota Kelompok Ini" class="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold">LPP Anggota</button>` : ''}
                             <button type="button" onclick="openGroupDetailModal('${it.g.id}')" class="px-2 py-1 rounded-lg bg-slate-900 text-white text-[10px] font-bold">Detail</button>
                             ${it.firstAktif ? `<button type="button" onclick="previewKartuSetoranModal('${it.firstAktif.id}')" class="px-2 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">Kartu</button>` : ''}
                           </td>
@@ -20488,7 +20716,7 @@
                 </table>
               </div>
             </div>
-          ` : lppKelompokUI.tab === 'periodik' ? `
+          ` : lppKelompokUI.tab === 'anggota' ? renderLppDetailAnggotaTabHTML() : lppKelompokUI.tab === 'periodik' ? `
             <!-- TAB 3: REKAP PERGULIRAN PERIODIK (BULANAN / SEMESTER / TAHUNAN) -->
             <div id="lpp-periodik-embed" class="bg-white rounded-2xl border p-4 shadow-sm"></div>
           ` : `
@@ -20583,10 +20811,28 @@
       });
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sh84), 'Form_84a_Kelembagaan');
 
+      // Sheet 5: LPP Detail Anggota (Deteksi Macet / Nunggak Berdasarkan Setoran Kasir)
+      const memLppData = buildLppDetailAnggotaRows(globalFundFilter, reportFilter.dateTo);
+      const shAng = [
+        ['LAPORAN PERKEMBANGAN PERGULIRAN (LPP) DETAIL PER ANGGOTA — DETEKSI MACET & TUNGGAKAN'],
+        ['Posisi Per Tanggal: ' + formatDateLongID(reportFilter.dateTo) + ' • Sumber: Data Setoran Kasir'],
+        [''],
+        ['No', 'Kelompok', 'Desa', 'No. SPK', 'Nama Anggota', 'NIK', 'No. HP', 'Plafon Acc', 'Angs/Bln', 'Target Pokok s/d Tgl', 'Target Jasa s/d Tgl', 'Realisasi Pokok (Kasir)', 'Realisasi Jasa (Kasir)', 'Sisa Pokok', 'Tunggakan Pokok', 'Tunggakan Jasa', 'Total Tunggakan', 'Bln Nunggak', 'Jml Mangkir', 'Status Deteksi', 'Sumber Data Kasir']
+      ];
+      memLppData.rows.forEach((m, idx) => {
+        shAng.push([
+          idx + 1, m.groupNama, m.desa, m.noSPK, m.nama, m.nik || '-', m.hp || '-',
+          m.plafon, m.angPokokBln + m.angJasaBln, m.targetPokokSd, m.targetJasaSd,
+          m.realPokok, m.realJasa, m.sisaPokok, m.tunggakanPokok, m.tunggakanJasa,
+          m.totalTunggakan, m.bulanNunggak, m.jmlMangkir, m.statusLabel, m.sumberDataLabel
+        ]);
+      });
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(shAng), 'LPP_Detail_Anggota');
+
       XLSX.writeFile(wb, `Laporan_Perkembangan_Perguliran_LPP_${todayISO()}.xlsx`);
-      logAudit('Laporan LPP', 'Export Excel LPP', 'Mengekspor paket 4 sheet Laporan Perkembangan Perguliran (LPP)');
+      logAudit('Laporan LPP', 'Export Excel LPP', 'Mengekspor paket 5 sheet Laporan Perkembangan Perguliran (termasuk LPP Detail Anggota)');
       saveState();
-      showToast('✓ Paket Excel Laporan Perkembangan Perguliran (4 Sheet) berhasil diunduh!');
+      showToast('✓ Paket Excel Laporan Perkembangan Perguliran (5 Sheet + Detail Anggota) berhasil diunduh!');
     }
 
     function printLppKelompokA4() {
@@ -20755,6 +21001,7 @@
                         <td class="p-3 text-center"><span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">${(sk.loanIds || []).length} Penerima</span></td>
                         <td class="p-3 text-right font-extrabold text-emerald-800 tabular-nums">${formatRp(sk.totalPlafon || 0)}</td>
                         <td class="p-3 text-right whitespace-nowrap space-x-1">
+                          <button type="button" onclick="openWaShareSkPenetapan('${sk.id}')" class="px-2.5 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 text-white font-bold">Kirim WA</button>
                           <button type="button" onclick="printSkPenetapanA4('${sk.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold">Cetak SK (A4)</button>
                           <button type="button" onclick="applySkToBAPencairan('${sk.id}')" class="px-2.5 py-1.5 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-900 border border-purple-300 font-bold">Pakai di BA Cair</button>
                           ${canEdit ? `<button type="button" onclick="openSkPenetapanModal('${sk.id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-semibold">Edit</button>` : ''}
@@ -20832,6 +21079,19 @@
             </div>
           </div>
 
+          <!-- OTOMATIS BUAT JADWAL PENCAIRAN (ANTI INPUT DOBEL) -->
+          <div class="p-3.5 rounded-xl bg-blue-50/80 border border-blue-200 space-y-2.5">
+            <label class="inline-flex items-center gap-2 cursor-pointer font-extrabold text-blue-950">
+              <input type="checkbox" name="autoBuatJadwal" value="1" ${!sk ? 'checked' : ''} class="w-4 h-4 accent-blue-700" />
+              <span>Sekaligus Buat / Sinkronkan <b>Jadwal Pencairan</b> Otomatis untuk Seluruh Penerima di SK Ini (Tanpa Input Ulang)</span>
+            </label>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div><label class="text-[10px] font-semibold text-slate-600">Tanggal Rencana Pencairan</label><input type="date" name="tglRencanaCair" value="${sk?.tglRencanaCair || todayISO()}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-semibold" /></div>
+              <div><label class="text-[10px] font-semibold text-slate-600">Jam Pencairan</label><input name="jamRencanaCair" value="${escapeHtmlAttr(sk?.jamRencanaCair || '09.00 WIB - Selesai')}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+              <div><label class="text-[10px] font-semibold text-slate-600">Lokasi Pencairan</label><input name="lokasiRencanaCair" value="${escapeHtmlAttr(sk?.lokasiRencanaCair || 'Kantor ' + (APP_STATE.settings.namaLembaga || 'BUMDesma'))}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+            </div>
+          </div>
+
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label class="font-semibold text-slate-600">Catatan / Ketentuan Tambahan SK (Opsional)</label><textarea name="catatan" rows="2" placeholder="Mis. Pencairan dilaksanakan sesuai jadwal dan kelengkapan SPK bermaterai..." class="w-full px-3 py-2 rounded-xl border bg-white mt-0.5">${escapeHtmlAttr(sk?.catatan || 'Penerima pendanaan wajib menandatangani Surat Perjanjian Kredit (SPK) dan mematuhi jadwal angsuran yang ditetapkan.')}</textarea></div>
             <div class="space-y-2">
@@ -20897,19 +21157,52 @@
         APP_STATE.skPenetapanList.push(obj);
       }
 
-      // Sinkronkan No. SK & Tgl SK ke masing-masing loan
+      obj.tglRencanaCair = fd.get('tglRencanaCair') || obj.tglSK;
+      obj.jamRencanaCair = (fd.get('jamRencanaCair') || '09.00 WIB - Selesai').trim();
+      obj.lokasiRencanaCair = (fd.get('lokasiRencanaCair') || 'Kantor BUMDesma').trim();
+      const autoJadwal = fd.get('autoBuatJadwal') === '1';
+      let autoSchCreated = 0;
+
+      // Sinkronkan No. SK & Tgl SK ke masing-masing loan + otomatis Jadwal Pencairan jika dicentang
       loanIds.forEach(lid => {
         const ln = APP_STATE.loans.find(x => x.id === lid);
         if (ln) {
           ln.noSKPenetapan = obj.noSK;
           ln.tglSKPenetapan = obj.tglSK;
+          if (autoJadwal && !APP_STATE.disbursementSchedules.some(s => s.loanId === lid && s.status === 'TERJADWAL')) {
+            const g = APP_STATE.groups.find(x => x.id === ln.groupId);
+            const seqNo = String(APP_STATE.disbursementSchedules.length + 1).padStart(3, '0');
+            APP_STATE.disbursementSchedules.push({
+              id: uid('SCH-CAIR'),
+              noJadwal: `JC/${getActiveFiscalYear()}/${seqNo}`,
+              loanId: lid,
+              groupId: ln.groupId || '',
+              namaKelompok: g?.nama || '-',
+              desa: g?.desa || '-',
+              noBAV: ln.noBAV || '-',
+              noSPK: ln.noSPK || '-',
+              verifikatorNama: ln.verifikasi?.verifikator || ln.verifikasi?.tim || '-',
+              sumberDana: ln.sumberDana || 'DBM',
+              plafonDisetujui: Number(ln.plafonDisetujui) || 0,
+              tenor: ln.tenor || 12,
+              jasaPersen: ln.jasaPersen ?? 1.5,
+              tglPencairan: obj.tglRencanaCair,
+              jamPencairan: obj.jamRencanaCair,
+              lokasi: obj.lokasiRencanaCair,
+              keterangan: `Otomatis dari SK Penetapan ${obj.noSK}`,
+              status: 'TERJADWAL',
+              createdBy: currentUser?.displayName || 'Pengurus',
+              createdAt: nowTimestamp()
+            });
+            autoSchCreated++;
+          }
         }
       });
 
-      logAudit('Proses Perguliran', skId ? 'Edit SK Penetapan' : 'Terbitkan SK Penetapan', `${obj.noSK} (${loanIds.length} penerima — ${formatRp(totalPlafon)})`);
+      logAudit('Proses Perguliran', skId ? 'Edit SK Penetapan' : 'Terbitkan SK Penetapan', `${obj.noSK} (${loanIds.length} penerima — ${formatRp(totalPlafon)}${autoSchCreated ? ` • +${autoSchCreated} Jadwal Cair otomatis` : ''})`);
       saveState();
       closeModal();
-      showToast(`✓ SK Penetapan ${obj.noSK} berhasil diterbitkan untuk ${loanIds.length} penerima!`);
+      showToast(`✓ SK Penetapan ${obj.noSK} diterbitkan (${loanIds.length} penerima)${autoSchCreated ? ` + ${autoSchCreated} Jadwal Pencairan otomatis!` : '!'}`);
       renderCurrentPage();
     }
 
@@ -21038,16 +21331,10 @@
             <table style="width:100%;border-collapse:collapse;text-align:center;font-size:11px;">
               <tr>
                 <td style="width:50%;vertical-align:top;">
-                  <div>Mengetahui,</div>
-                  <div style="font-weight:700;">Ketua Badan Pengawas</div>
-                  <div style="height:56px;"></div>
-                  <div style="font-weight:700;text-decoration:underline;">${sk.ttdPengawas || p.badanPengawas || '………………………………'}</div>
+                  ${renderDigitalSigPrintCell('Mengetahui,', 'Ketua Badan Pengawas', sk.ttdPengawas || p.badanPengawas || '………………………………')}
                 </td>
                 <td style="width:50%;vertical-align:top;">
-                  <div>Ditetapkan di Samarang, ${formatDateLongID(sk.tglSK)}</div>
-                  <div style="font-weight:700;">Direktur ${s.namaLembaga || 'BUMDesma'}</div>
-                  <div style="height:56px;"></div>
-                  <div style="font-weight:700;text-decoration:underline;">${sk.ttdDirektur || p.direktur || '………………………………'}</div>
+                  ${renderDigitalSigPrintCell('Ditetapkan di Samarang, ' + formatDateLongID(sk.tglSK), 'Direktur ' + (s.namaLembaga || 'BUMDesma'), sk.ttdDirektur || p.direktur || '………………………………')}
                 </td>
               </tr>
             </table>
@@ -21139,7 +21426,8 @@
                         <td class="p-2.5 text-right text-amber-700 tabular-nums">${formatRp(r.totalKeluar)}</td>
                         <td class="p-2.5 text-right font-extrabold text-sky-900 tabular-nums">${formatRp(r.saldo)}</td>
                         <td class="p-2.5 text-right whitespace-nowrap space-x-1">
-                          ${r.saldo > 0 ? `<button type="button" onclick="openTitipanManualModal('REFUND', '${r.groupId}', '${r.sumberDana}', ${r.saldo})" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[10px]">Kembalikan Tunai</button>` : '<span class="text-[10px] text-slate-400">Nihil</span>'}
+                          <button type="button" onclick="openWaShareTitipan('${r.groupId}', '${r.sumberDana}')" class="px-2.5 py-1 rounded-lg bg-green-600 hover:bg-green-700 text-white font-bold text-[10px]">Kirim WA</button>
+                          ${r.saldo > 0 ? `<button type="button" onclick="openTitipanManualModal('REFUND', '${r.groupId}', '${r.sumberDana}', ${r.saldo})" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[10px]">Kembalikan Tunai</button>` : ''}
                         </td>
                       </tr>
                     `).join('')}
@@ -21741,6 +22029,12 @@
       };
 
       APP_STATE.loans.push(loanObj);
+      const grpSync = APP_STATE.groups.find(x => x.id === groupId);
+      if (grpSync) {
+        grpSync.pinjamanLama = Math.max(Number(grpSync.pinjamanLama) || 0, Math.round(Number(sisaPokokRiil) || pAwal));
+        grpSync.statusPinjamanLama = (finalKategori === 'JATUH_TEMPO') ? 'NUNGGAK' : 'BERJALAN';
+        if (!grpSync.ketPinjamanLama) grpSync.ketPinjamanLama = `Sinkron Migrasi SPK ${loanObj.noSPK} (${finalKategori})`;
+      }
       return loanObj;
     }
 
@@ -22649,6 +22943,2092 @@ CREATE POLICY "allow_anon_snapshots" ON public.bumdesma_cloud_snapshots
         </div>
       `;
     }
+
+
+    // =========================================================================
+    // 23. TANDA TANGAN DIGITAL, CAP/STEMPEL DIGITAL & KIRIM LANGSUNG WHATSAPP (GRUP · KELOMPOK · ANGGOTA)
+    // =========================================================================
+    const DIGITAL_SIGN_ROLES = [
+      { key: 'direktur',           label: 'Direktur BUMDesma',               pejabatKey: 'direktur',           stampDefault: true },
+      { key: 'managerKeuangan',    label: 'Manager Keuangan / UPDB',         pejabatKey: 'managerKeuangan',    stampDefault: true },
+      { key: 'managerTU',          label: 'Manager Tata Usaha',              pejabatKey: 'managerTU',          stampDefault: true },
+      { key: 'managerOperasional', label: 'Manager Operasional',             pejabatKey: 'managerOperasional', stampDefault: true },
+      { key: 'stafKasir',          label: 'Staf Kasir / Teller',             pejabatKey: 'stafKasir',          stampDefault: true },
+      { key: 'ketuaTV',            label: 'Ketua Tim Verifikasi',            pejabatKey: 'ketuaTV',            stampDefault: false },
+      { key: 'badanPengawas',      label: 'Ketua Badan Pengawas',            pejabatKey: 'badanPengawas',      stampDefault: false }
+    ];
+
+    function getDigitalSignConfig() {
+      ensureV24Defaults();
+      return APP_STATE.settings.digitalSign;
+    }
+
+    function matchDigitalSignKey(roleStr = '', nameStr = '') {
+      const r = String(roleStr || '').toLowerCase();
+      const n = String(nameStr || '').toLowerCase();
+      const p = APP_STATE?.settings?.pejabat || {};
+      if (r.includes('penyetor') || r.includes('pengurus kelompok') || r.includes('ketua kelompok') || r.includes('penerima') || r.includes('pemohon')) return '';
+      if (r.includes('direktur')) return 'direktur';
+      if (r.includes('pengawas')) return 'badanPengawas';
+      if (r.includes('kasir') || r.includes('teller')) return 'stafKasir';
+      if (r.includes('keuangan') || r.includes('updb')) return 'managerKeuangan';
+      if (r.includes('tata usaha') || r.includes('manager tu')) return 'managerTU';
+      if (r.includes('operasional')) return 'managerOperasional';
+      if (r.includes('verifikasi') || r.includes('verifikator')) return 'ketuaTV';
+      if (n && p.direktur && n.includes(String(p.direktur).toLowerCase())) return 'direktur';
+      if (n && p.managerKeuangan && n.includes(String(p.managerKeuangan).toLowerCase())) return 'managerKeuangan';
+      if (n && p.stafKasir && n.includes(String(p.stafKasir).toLowerCase())) return 'stafKasir';
+      return '';
+    }
+
+    function shouldPlaceDigitalStamp(roleKey, roleStr = '') {
+      const r = String(roleStr || '').toLowerCase();
+      if (r.includes('penyetor') || r.includes('kelompok') || r.includes('pemohon') || r.includes('pengawas') || r.includes('penasehat')) return false;
+      return ['direktur', 'managerKeuangan', 'managerTU', 'managerOperasional', 'stafKasir'].includes(roleKey);
+    }
+
+    function renderDigitalSigPrintCell(topText, roleText, nameText) {
+      const ds = getDigitalSignConfig();
+      const roleKey = matchDigitalSignKey(roleText, nameText);
+      const sigImg = (ds.enabled && roleKey) ? (ds.signatures?.[roleKey] || '') : '';
+      const showStamp = ds.enabled && ds.stampDataUrl && shouldPlaceDigitalStamp(roleKey, roleText);
+
+      if (!sigImg && !showStamp) {
+        return `<div><div>${topText || '&nbsp;'}</div><div style="font-weight:700;margin-bottom:50px;">${roleText}</div><div style="font-weight:700;text-decoration:underline;">${nameText}</div></div>`;
+      }
+      return `
+        <div>
+          <div>${topText || '&nbsp;'}</div>
+          <div style="font-weight:700;margin-bottom:4px;">${roleText}</div>
+          <div style="position:relative;height:62px;display:flex;align-items:center;justify-content:center;margin:2px auto;width:155px;">
+            ${showStamp ? `<img src="${ds.stampDataUrl}" alt="Cap" style="position:absolute;left:2px;top:-4px;width:66px;height:66px;object-fit:contain;opacity:0.84;transform:rotate(-7deg);pointer-events:none;" />` : ''}
+            ${sigImg ? `<img src="${sigImg}" alt="TTD" style="position:relative;z-index:2;max-height:58px;max-width:138px;object-fit:contain;" />` : ''}
+          </div>
+          <div style="font-weight:700;text-decoration:underline;">${nameText}</div>
+        </div>
+      `;
+    }
+
+    // --- Generator Stempel / Cap Digital Resmi BUMDesma (Lingkaran Ganda Transparan PNG) ---
+    function generateOfficialDigitalStamp(colorHex = null) {
+      const ds = getDigitalSignConfig();
+      const s = APP_STATE.settings || {};
+      const color = colorHex || ds.stampColor || '#1e3a8a';
+      const canvas = document.createElement('canvas');
+      canvas.width = 360;
+      canvas.height = 360;
+      const ctx = canvas.getContext('2d');
+      const cx = 180, cy = 180;
+
+      ctx.clearRect(0, 0, 360, 360);
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+
+      // Outer thick circle + inner double circles
+      ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.arc(cx, cy, 162, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(cx, cy, 152, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(cx, cy, 108, 0, Math.PI * 2); ctx.stroke();
+
+      // Horizontal center banner lines
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(cx - 102, cy - 26); ctx.lineTo(cx + 102, cy - 26);
+      ctx.moveTo(cx - 102, cy + 26); ctx.lineTo(cx + 102, cy + 26);
+      ctx.stroke();
+
+      // Helper to draw curved text
+      const drawArcText = (text, radius, startAngle, endAngle, flipBottom = false) => {
+        const chars = text.split('');
+        if (!chars.length) return;
+        const step = chars.length > 1 ? (endAngle - startAngle) / (chars.length - 1) : 0;
+        ctx.save();
+        ctx.font = 'bold 21px "Plus Jakarta Sans", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        chars.forEach((ch, idx) => {
+          const ang = startAngle + idx * step;
+          ctx.save();
+          ctx.translate(cx + Math.cos(ang) * radius, cy + Math.sin(ang) * radius);
+          ctx.rotate(ang + (flipBottom ? -Math.PI / 2 : Math.PI / 2));
+          ctx.fillText(ch, 0, 0);
+          ctx.restore();
+        });
+        ctx.restore();
+      };
+
+      const rawName = String(s.namaLembaga || 'BUMDESMA LKD').toUpperCase().replace(/\s+/g, ' ').trim();
+      const topText = rawName.length > 28 ? rawName.slice(0, 28) : rawName;
+      const wilRaw = String(s.wilayah || 'KEC. SAMARANG • KAB. GARUT').toUpperCase().replace(/,/g, ' • ').trim();
+      const botText = wilRaw.length > 26 ? wilRaw.slice(0, 26) : wilRaw;
+
+      drawArcText(topText, 130, -Math.PI * 0.88, -Math.PI * 0.12, false);
+      drawArcText(botText, 130, Math.PI * 0.82, Math.PI * 0.18, true);
+
+      // Left & Right Stars
+      ctx.font = 'bold 22px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★', cx - 130, cy);
+      ctx.fillText('★', cx + 130, cy);
+
+      // Center Label
+      ctx.font = '900 22px Arial, sans-serif';
+      ctx.fillText('BUMDESMA LKD', cx, cy - 4);
+      ctx.font = 'bold 13px Arial, sans-serif';
+      ctx.fillText('TERVERIFIKASI DIGITAL', cx, cy + 14);
+
+      // Subtle inner label top/bottom
+      ctx.font = 'bold 12px Arial, sans-serif';
+      ctx.fillText('UNIT PENGELOLA', cx, cy - 52);
+      ctx.fillText('DANA BERGULIR', cx, cy + 54);
+
+      ds.stampColor = color;
+      ds.stampDataUrl = canvas.toDataURL('image/png');
+      logAudit('TTD & Cap Digital', 'Generate Stempel Digital', `Membuat stempel digital resmi (${color}) untuk ${rawName}`);
+      saveState();
+      showToast('✓ Cap / Stempel Digital Resmi BUMDesma berhasil dibuat!');
+      renderCurrentPage();
+    }
+
+    // --- Konversi Foto/Scan TTD atau Cap ke PNG Transparan (Hapus Latar Putih Otomatis) ---
+    function convertImageFileToTransparentPng(file, maxWidth, removeWhiteBg, callback) {
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) {
+        showToast('Ukuran gambar maksimal 2 MB!', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        const img = new Image();
+        img.onload = function() {
+          const scale = Math.min(1, maxWidth / Math.max(img.width, img.height, 1));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          if (removeWhiteBg) {
+            const imgData = ctx.getImageData(0, 0, w, h);
+            const d = imgData.data;
+            for (let i = 0; i < d.length; i += 4) {
+              const r = d[i], g = d[i+1], b = d[i+2];
+              const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+              if (lum > 228) {
+                d[i+3] = 0;
+              } else if (lum > 195) {
+                d[i+3] = Math.round(d[i+3] * ((228 - lum) / 33));
+              }
+            }
+            ctx.putImageData(imgData, 0, 0);
+          }
+          callback(c.toDataURL('image/png'));
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function handleUploadDigitalStamp(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const autoTrans = document.getElementById('chk-stamp-transparent')?.checked !== false;
+      convertImageFileToTransparentPng(file, 380, autoTrans, (dataUrl) => {
+        const ds = getDigitalSignConfig();
+        ds.stampDataUrl = dataUrl;
+        logAudit('TTD & Cap Digital', 'Upload Cap Digital', 'Mengunggah gambar cap/stempel digital resmi BUMDesma');
+        saveState();
+        showToast('✓ Cap / Stempel Digital berhasil diunggah!');
+        renderCurrentPage();
+      });
+    }
+
+    function removeDigitalStamp() {
+      const ds = getDigitalSignConfig();
+      ds.stampDataUrl = '';
+      saveState();
+      showToast('Cap / Stempel Digital dihapus.', 'info');
+      renderCurrentPage();
+    }
+
+    function handleUploadRoleSignature(roleKey, e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      convertImageFileToTransparentPng(file, 420, true, (dataUrl) => {
+        const ds = getDigitalSignConfig();
+        ds.signatures[roleKey] = dataUrl;
+        logAudit('TTD & Cap Digital', 'Upload TTD Digital', `Mengunggah tanda tangan digital untuk peran ${roleKey}`);
+        saveState();
+        showToast('✓ Tanda tangan digital berhasil diunggah & dibuat transparan!');
+        renderCurrentPage();
+      });
+    }
+
+    function removeRoleSignature(roleKey) {
+      const ds = getDigitalSignConfig();
+      ds.signatures[roleKey] = '';
+      saveState();
+      showToast('Tanda tangan digital dihapus.', 'info');
+      renderCurrentPage();
+    }
+
+    // --- Interactive Canvas Signature Pad (Mouse & Touch HP/Tablet) ---
+    let sigPadRuntime = { roleKey: '', color: '#0f172a', drawing: false, hasInk: false };
+
+    function openSignaturePadModal(roleKey, roleLabel, personName) {
+      sigPadRuntime = { roleKey, color: '#0f172a', drawing: false, hasInk: false };
+      const body = `
+        <div class="space-y-3 text-xs">
+          <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-950 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <b>Gambar Tanda Tangan Digital — ${roleLabel}</b>
+              <div class="text-[11px] text-indigo-700">Pejabat: <b>${personName || '-'}</b> • Gunakan mouse (laptop) atau jari/stylus (HP/Tablet)</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] font-bold">Warna Tinta:</span>
+              <button type="button" onclick="sigPadRuntime.color='#0f172a'" class="w-5 h-5 rounded-full bg-slate-900 border-2 border-white shadow" title="Hitam Pekat"></button>
+              <button type="button" onclick="sigPadRuntime.color='#1e3a8a'" class="w-5 h-5 rounded-full bg-blue-900 border-2 border-white shadow" title="Biru Tua Resmi"></button>
+            </div>
+          </div>
+          <div class="border-2 border-dashed border-slate-300 rounded-2xl bg-white overflow-hidden relative" style="touch-action:none;">
+            <canvas id="sig-pad-canvas" width="600" height="220" class="w-full h-[210px] block cursor-crosshair"></canvas>
+            <div class="absolute bottom-2 inset-x-0 text-center text-[10px] text-slate-300 pointer-events-none select-none">Tanda tangan di dalam area kotak ini (latar belakang otomatis transparan)</div>
+          </div>
+        </div>
+      `;
+      openModal(
+        `Buat Tanda Tangan Digital — ${roleLabel}`,
+        body,
+        `<button type="button" onclick="clearSignaturePad()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold mr-auto">Bersihkan</button>
+         <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Batal</button>
+         <button type="button" onclick="saveSignaturePad()" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Simpan TTD Digital</button>`,
+        'max-w-2xl'
+      );
+
+      setTimeout(() => {
+        const canvas = document.getElementById('sig-pad-canvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3.2;
+
+        const getPos = (ev) => {
+          const rect = canvas.getBoundingClientRect();
+          const pt = ev.touches ? ev.touches[0] : ev;
+          return {
+            x: (pt.clientX - rect.left) * (canvas.width / rect.width),
+            y: (pt.clientY - rect.top) * (canvas.height / rect.height)
+          };
+        };
+
+        const startDraw = (ev) => {
+          ev.preventDefault();
+          sigPadRuntime.drawing = true;
+          sigPadRuntime.hasInk = true;
+          const p = getPos(ev);
+          ctx.strokeStyle = sigPadRuntime.color;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+        };
+        const moveDraw = (ev) => {
+          if (!sigPadRuntime.drawing) return;
+          ev.preventDefault();
+          const p = getPos(ev);
+          ctx.strokeStyle = sigPadRuntime.color;
+          ctx.lineTo(p.x, p.y);
+          ctx.stroke();
+        };
+        const endDraw = () => { sigPadRuntime.drawing = false; };
+
+        canvas.addEventListener('mousedown', startDraw);
+        canvas.addEventListener('mousemove', moveDraw);
+        window.addEventListener('mouseup', endDraw);
+        canvas.addEventListener('touchstart', startDraw, { passive: false });
+        canvas.addEventListener('touchmove', moveDraw, { passive: false });
+        canvas.addEventListener('touchend', endDraw);
+      }, 60);
+    }
+
+    function clearSignaturePad() {
+      const canvas = document.getElementById('sig-pad-canvas');
+      if (!canvas) return;
+      canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+      sigPadRuntime.hasInk = false;
+    }
+
+    function saveSignaturePad() {
+      const canvas = document.getElementById('sig-pad-canvas');
+      if (!canvas || !sigPadRuntime.hasInk) {
+        showToast('Silakan goreskan tanda tangan terlebih dahulu!', 'warning');
+        return;
+      }
+      const ds = getDigitalSignConfig();
+      ds.signatures[sigPadRuntime.roleKey] = canvas.toDataURL('image/png');
+      logAudit('TTD & Cap Digital', 'Simpan TTD Canvas', `Menyimpan tanda tangan digital untuk ${sigPadRuntime.roleKey}`);
+      saveState();
+      closeModal();
+      showToast('✓ Tanda tangan digital berhasil disimpan & aktif di cetakan A4 + Dokumen WA!');
+      renderCurrentPage();
+    }
+
+    function saveDigitalSignGeneralSettings(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const ds = getDigitalSignConfig();
+      ds.enabled = fd.get('ds_enabled') === '1';
+      ds.waOfficeNumber = (fd.get('waOfficeNumber') || '').trim();
+      ds.waGroupName = (fd.get('waGroupName') || '').trim();
+      ds.waGroupLink = (fd.get('waGroupLink') || '').trim();
+      logAudit('TTD & Cap Digital', 'Update Pengaturan TTD & WA', `Status TTD Digital: ${ds.enabled ? 'AKTIF' : 'NONAKTIF'} | WA Grup: ${ds.waGroupName || '-'}`);
+      saveState();
+      showToast('✓ Pengaturan Tanda Tangan Digital, Cap & WhatsApp berhasil disimpan!');
+      renderCurrentPage();
+    }
+
+    function renderDigitalSignSettings(el) {
+      const ds = getDigitalSignConfig();
+      const p = APP_STATE.settings.pejabat || {};
+      const signedCount = DIGITAL_SIGN_ROLES.filter(r => !!ds.signatures?.[r.key]).length;
+
+      el.innerHTML = `
+        <div class="space-y-5 text-xs">
+          <!-- BAR STATUS & KONFIGURASI WA GRUP -->
+          <form onsubmit="saveDigitalSignGeneralSettings(event)" class="bg-white rounded-2xl border p-5 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+              <div>
+                <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold uppercase">Dokumen Digital Resmi &amp; Kirim WA</span>
+                <h3 class="font-extrabold text-slate-900 text-sm mt-1">Pengaturan Tanda Tangan Digital, Cap/Stempel &amp; Integrasi WhatsApp</h3>
+                <p class="text-[11px] text-slate-500">TTD &amp; Cap Digital otomatis muncul di semua cetakan A4 (Kuitansi, SK Penetapan, BAV, SP 1–3, LPP, Neraca) serta pada Kartu Bukti PNG yang dikirim langsung ke WA Grup, Kelompok, dan Anggota.</p>
+              </div>
+              <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border ${ds.enabled ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-slate-50 border-slate-300 text-slate-600'} font-extrabold cursor-pointer">
+                <input type="checkbox" name="ds_enabled" value="1" ${ds.enabled ? 'checked' : ''} class="w-4 h-4 accent-emerald-700" />
+                <span>${ds.enabled ? '✓ TTD &amp; Cap Digital AKTIF' : 'TTD &amp; Cap Digital Nonaktif'}</span>
+              </label>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">Nomor WA Resmi Kantor BUMDesma</label>
+                <input name="waOfficeNumber" value="${escapeHtmlAttr(ds.waOfficeNumber || '')}" placeholder="0812xxxxxxxx" class="w-full px-3 py-2 rounded-xl border font-mono" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">Nama WA Grup Utama (Pengurus / Kelompok)</label>
+                <input name="waGroupName" value="${escapeHtmlAttr(ds.waGroupName || '')}" placeholder="WA Grup BUMDesma Samarang" class="w-full px-3 py-2 rounded-xl border font-semibold" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">Link Undangan WA Grup (Opsional)</label>
+                <input name="waGroupLink" value="${escapeHtmlAttr(ds.waGroupLink || '')}" placeholder="https://chat.whatsapp.com/..." class="w-full px-3 py-2 rounded-xl border font-mono text-[11px]" />
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
+              <span class="text-[11px] text-slate-500">Tersimpan: <b>${signedCount}/${DIGITAL_SIGN_ROLES.length} TTD Pejabat</b> • Cap Digital: <b>${ds.stampDataUrl ? 'Terpasang' : 'Belum dibuat'}</b></span>
+              <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition">Simpan Pengaturan TTD &amp; WA</button>
+            </div>
+          </form>
+
+          <!-- PANEL CAP / STEMPEL DIGITAL BUMDESMA -->
+          <div class="bg-white rounded-2xl border p-5 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+            <div class="lg:col-span-4 flex flex-col items-center justify-center p-4 rounded-2xl bg-slate-50 border border-dashed border-slate-300">
+              <div class="w-36 h-36 rounded-2xl bg-white border flex items-center justify-center overflow-hidden shadow-inner">
+                ${ds.stampDataUrl
+                  ? `<img src="${ds.stampDataUrl}" alt="Cap Digital BUMDesma" class="w-32 h-32 object-contain" />`
+                  : `<div class="text-center text-slate-400 p-3"><i data-lucide="stamp" class="w-8 h-8 mx-auto mb-1 opacity-50"></i><div class="text-[10px]">Belum ada Cap Digital</div></div>`}
+              </div>
+              <div class="text-[10px] text-slate-500 mt-2 font-semibold">Pratinjau Cap / Stempel Resmi</div>
+            </div>
+            <div class="lg:col-span-8 space-y-3">
+              <div>
+                <h4 class="font-extrabold text-slate-900 text-sm">Cap / Stempel Resmi BUMDesma (PNG Transparan)</h4>
+                <p class="text-[11px] text-slate-500 mt-0.5">Otomatis menempel rapi di sebelah tanda tangan Direktur, Manager Keuangan/UPDB, Tata Usaha, Operasional, dan Kasir pada dokumen A4 maupun bukti gambar WA.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="generateOfficialDigitalStamp('#1e3a8a')" class="px-3.5 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white font-bold flex items-center gap-1.5 transition">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Buat Stempel Biru Resmi (1-Klik)
+                </button>
+                <button type="button" onclick="generateOfficialDigitalStamp('#581c87')" class="px-3.5 py-2 rounded-xl bg-purple-800 hover:bg-purple-700 text-white font-bold flex items-center gap-1.5 transition">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Buat Stempel Ungu Resmi
+                </button>
+                <button type="button" onclick="generateOfficialDigitalStamp('#065f46')" class="px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 transition">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Buat Stempel Hijau
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-3 pt-2 border-t">
+                <label class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer flex items-center gap-1.5 transition">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i> Unggah Scan Cap Asli (PNG/JPG)
+                  <input type="file" accept="image/*" onchange="handleUploadDigitalStamp(event)" class="hidden" />
+                </label>
+                <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                  <input type="checkbox" id="chk-stamp-transparent" checked class="accent-emerald-700" />
+                  <span>Hapus latar putih otomatis (transparan)</span>
+                </label>
+                ${ds.stampDataUrl ? `<button type="button" onclick="removeDigitalStamp()" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold ml-auto">Hapus Cap</button>` : ''}
+              </div>
+            </div>
+          </div>
+
+          <!-- PANEL TANDA TANGAN DIGITAL 7 PEJABAT -->
+          <div class="bg-white rounded-2xl border p-5 shadow-sm space-y-4">
+            <div class="border-b pb-2.5">
+              <h4 class="font-extrabold text-slate-900 text-sm">Tanda Tangan Digital Pejabat &amp; Pengurus (7 Penandatangan Utama)</h4>
+              <p class="text-[11px] text-slate-500">Pilih <b>Gambar TTD</b> langsung di layar atau <b>Unggah Foto TTD</b> di kertas putih (otomatis dibuat transparan).</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+              ${DIGITAL_SIGN_ROLES.map(r => {
+                const nm = p[r.pejabatKey] || '-';
+                const img = ds.signatures?.[r.key] || '';
+                return `
+                  <div class="p-3.5 rounded-2xl border ${img ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200 bg-slate-50/50'} flex flex-col justify-between gap-2.5">
+                    <div>
+                      <div class="flex items-center justify-between gap-1">
+                        <span class="font-extrabold text-slate-900">${r.label}</span>
+                        ${img ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9.5px] font-bold">✓ Terpasang</span>' : '<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[9.5px] font-semibold">Kosong</span>'}
+                      </div>
+                      <div class="text-[11px] text-slate-500 truncate mt-0.5">${nm}</div>
+                    </div>
+                    <div class="h-20 rounded-xl bg-white border border-dashed border-slate-300 flex items-center justify-center overflow-hidden p-1.5">
+                      ${img ? `<img src="${img}" alt="TTD ${r.label}" class="max-h-16 max-w-full object-contain" />` : '<span class="text-[10px] text-slate-400">Belum ada tanda tangan</span>'}
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      <button type="button" onclick="openSignaturePadModal('${r.key}', '${escapeHtmlAttr(r.label)}', '${escapeHtmlAttr(nm)}')" class="flex-1 py-1.5 px-2.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-[11px] transition">Gambar TTD</button>
+                      <label class="py-1.5 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer transition">
+                        Unggah
+                        <input type="file" accept="image/*" onchange="handleUploadRoleSignature('${r.key}', event)" class="hidden" />
+                      </label>
+                      ${img ? `<button type="button" onclick="removeRoleSignature('${r.key}')" class="py-1.5 px-2 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-[11px]">Hapus</button>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+      refreshIcons();
+    }
+
+    // =========================================================================
+    // 23B. UNIVERSAL WHATSAPP SHARE + GENERATOR GAMBAR BUKTI PNG (BER-TTD & CAP DIGITAL)
+    // =========================================================================
+    function formatPhoneForWA(rawPhone) {
+      let digits = String(rawPhone || '').replace(/[^0-9]/g, '');
+      if (!digits) return '';
+      if (digits.startsWith('0')) digits = '62' + digits.slice(1);
+      else if (digits.startsWith('8')) digits = '62' + digits;
+      return digits;
+    }
+
+    let waShareRuntime = { payload: null, pngDataUrl: '', fileName: 'Dokumen_BUMDesma.png' };
+
+    function renderDigitalDocCardCanvas(payload, callback) {
+      const s = APP_STATE.settings || {};
+      const ds = getDigitalSignConfig();
+      const canvas = document.createElement('canvas');
+      const W = 900;
+      const rows = payload.rows || [];
+      const rowH = 38;
+      const H = Math.max(640, 390 + rows.length * rowH + (payload.highlightBox ? 86 : 0));
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      const loadImageSafe = (srcUrl) => new Promise(resolve => {
+        if (!srcUrl) { resolve(null); return; }
+        const im = new Image();
+        im.crossOrigin = 'anonymous';
+        im.onload = () => resolve(im);
+        im.onerror = () => resolve(null);
+        im.src = srcUrl;
+      });
+
+      const sigRoleKey = payload.sigRoleKey || 'direktur';
+      const sigDataUrl = ds.enabled ? (ds.signatures?.[sigRoleKey] || '') : '';
+      const stampDataUrl = ds.enabled ? (ds.stampDataUrl || '') : '';
+
+      Promise.all([
+        loadImageSafe(s.logoDataUrl || ''),
+        loadImageSafe(sigDataUrl),
+        loadImageSafe(stampDataUrl)
+      ]).then(([logoImg, sigImg, stampImg]) => {
+        // White paper background
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, W, H);
+
+        // Top Emerald Header Banner
+        const grad = ctx.createLinearGradient(0, 0, W, 130);
+        grad.addColorStop(0, '#064e3b');
+        grad.addColorStop(0.6, '#065f46');
+        grad.addColorStop(1, '#0f172a');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, 128);
+
+        // Gold accent stripe
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(0, 128, W, 6);
+
+        // Logo circle/box
+        if (logoImg) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(36, 26, 76, 76);
+          ctx.drawImage(logoImg, 40, 30, 68, 68);
+        }
+        const textX = logoImg ? 132 : 40;
+        ctx.fillStyle = '#fde68a';
+        ctx.font = 'bold 14px "Plus Jakarta Sans", Arial, sans-serif';
+        ctx.fillText('DOKUMEN RESMI TERVERIFIKASI DIGITAL', textX, 42);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 26px "Plus Jakarta Sans", Arial, sans-serif';
+        ctx.fillText(String(s.namaLembaga || 'BUMDESMA LKD').toUpperCase().slice(0, 42), textX, 74);
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '14px Arial, sans-serif';
+        ctx.fillText(String(s.alamat || '').slice(0, 76), textX, 100);
+
+        // Document Title Section
+        let y = 172;
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 22px "Plus Jakarta Sans", Arial, sans-serif';
+        ctx.fillText(String(payload.cardTitle || 'BUKTI TRANSAKSI RESMI').toUpperCase(), 40, y);
+
+        ctx.fillStyle = '#64748b';
+        ctx.font = 'bold 14px Arial, sans-serif';
+        ctx.fillText(String(payload.cardSub || ''), 40, y + 24);
+        y += 46;
+
+        // Divider
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W - 40, y); ctx.stroke();
+        y += 18;
+
+        // Detail Rows
+        rows.forEach((r, idx) => {
+          if (idx % 2 === 0) {
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(40, y - 6, W - 80, rowH);
+          }
+          ctx.fillStyle = '#475569';
+          ctx.font = 'bold 15px Arial, sans-serif';
+          ctx.fillText(String(r[0] || ''), 56, y + 18);
+
+          ctx.fillStyle = '#0f172a';
+          ctx.font = 'bold 16px Arial, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(String(r[1] || '-').slice(0, 46), W - 56, y + 18);
+          ctx.textAlign = 'left';
+          y += rowH;
+        });
+
+        // Highlight Total Box
+        if (payload.highlightBox) {
+          y += 12;
+          ctx.fillStyle = '#ecfdf5';
+          ctx.strokeStyle = '#059669';
+          ctx.lineWidth = 2;
+          ctx.fillRect(40, y, W - 80, 68);
+          ctx.strokeRect(40, y, W - 80, 68);
+
+          ctx.fillStyle = '#065f46';
+          ctx.font = 'bold 15px Arial, sans-serif';
+          ctx.fillText(String(payload.highlightBox.label || 'TOTAL'), 58, y + 28);
+          ctx.font = '13px Arial, sans-serif';
+          ctx.fillText(String(payload.highlightBox.sub || ''), 58, y + 50);
+
+          ctx.fillStyle = '#064e3b';
+          ctx.font = 'bold 28px "Plus Jakarta Sans", Arial, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(String(payload.highlightBox.value || ''), W - 58, y + 44);
+          ctx.textAlign = 'left';
+          y += 86;
+        }
+
+        // Signature + Digital Stamp Block (Right Side)
+        const sigY = Math.max(y + 24, H - 195);
+        const sigCenterX = W - 210;
+
+        // Left side footer verification badge
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(40, sigY + 14, 390, 120);
+        ctx.strokeRect(40, sigY + 14, 390, 120);
+
+        ctx.fillStyle = '#059669';
+        ctx.font = 'bold 14px Arial, sans-serif';
+        ctx.fillText('✓ TERCATAT & SINKRON DI SISTEM BUMDESMA', 58, sigY + 44);
+        ctx.fillStyle = '#475569';
+        ctx.font = '13px Arial, sans-serif';
+        ctx.fillText('Dicetak: ' + nowTimestamp(), 58, sigY + 70);
+        ctx.fillText('Petugas: ' + (currentUser?.displayName || 'Pengurus'), 58, sigY + 92);
+        ctx.fillText(ds.waOfficeNumber ? ('WA Kantor: ' + ds.waOfficeNumber) : 'Simpan bukti resmi ini sebagai arsip sah.', 58, sigY + 114);
+
+        // Right side: Signer text + Stamp + Signature PNG
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#334155';
+        ctx.font = '14px Arial, sans-serif';
+        ctx.fillText(payload.sigTop || ('Samarang, ' + formatDateLongID(todayISO())), sigCenterX, sigY + 18);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 15px Arial, sans-serif';
+        ctx.fillText(payload.sigRole || 'Direktur BUMDesma', sigCenterX, sigY + 38);
+
+        if (stampImg) {
+          ctx.save();
+          ctx.globalAlpha = 0.82;
+          ctx.translate(sigCenterX - 64, sigY + 86);
+          ctx.rotate(-0.12);
+          ctx.drawImage(stampImg, -52, -52, 104, 104);
+          ctx.restore();
+        }
+        if (sigImg) {
+          const maxW = 190, maxH = 74;
+          const sc = Math.min(maxW / Math.max(sigImg.width, 1), maxH / Math.max(sigImg.height, 1));
+          const sw = sigImg.width * sc, sh = sigImg.height * sc;
+          ctx.drawImage(sigImg, sigCenterX - sw / 2, sigY + 84 - sh / 2, sw, sh);
+        }
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 16px Arial, sans-serif';
+        const sName = payload.sigName || APP_STATE.settings.pejabat?.direktur || '-';
+        ctx.fillText(sName, sigCenterX, sigY + 136);
+        const nameW = ctx.measureText(sName).width;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sigCenterX - nameW / 2, sigY + 141);
+        ctx.lineTo(sigCenterX + nameW / 2, sigY + 141);
+        ctx.stroke();
+        ctx.textAlign = 'left';
+
+        // Bottom hairline
+        ctx.fillStyle = '#059669';
+        ctx.fillRect(0, H - 8, W, 8);
+
+        callback(canvas.toDataURL('image/png'));
+      });
+    }
+
+    function openWhatsAppShareModal(payload) {
+      ensureV24Defaults();
+      const ds = getDigitalSignConfig();
+      const g = payload.groupId ? APP_STATE.groups.find(x => x.id === payload.groupId) : null;
+      const contacts = [];
+      if (g) {
+        getAllGroupMembers(g).forEach(m => {
+          contacts.push({
+            label: `${m.jabatan}: ${m.nama}`,
+            hp: m.hp || '',
+            jabatan: m.jabatan
+          });
+        });
+      }
+      const firstPhone = contacts.find(c => formatPhoneForWA(c.hp))?.hp || '';
+      waShareRuntime = {
+        payload,
+        pngDataUrl: '',
+        fileName: (payload.fileName || 'Bukti_BUMDesma') + '_' + todayISO() + '.png'
+      };
+
+      const body = `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+          <!-- KIRI: PRATINJAU KARTU BUKTI DIGITAL PNG (BER-TTD & CAP) -->
+          <div class="lg:col-span-6 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-slate-900 uppercase text-[11px]">Kartu Bukti Resmi PNG (TTD &amp; Cap Digital)</span>
+              ${(!ds.stampDataUrl && !Object.values(ds.signatures || {}).some(Boolean))
+                ? `<button type="button" onclick="closeModal(); pengaturanActiveTab='ttd_cap'; navigate('pengaturan')" class="text-[10px] font-bold text-indigo-700 hover:underline">Atur TTD &amp; Cap →</button>`
+                : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">✓ TTD &amp; Cap Aktif</span>`}
+            </div>
+            <div id="wa-card-preview-box" class="rounded-2xl border bg-slate-100 p-2.5 flex items-center justify-center min-h-[260px]">
+              <span class="text-slate-400">Menyiapkan kartu bukti digital...</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="downloadWaCardPng()" class="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh Gambar PNG
+              </button>
+              <button type="button" onclick="shareWaCardNative()" class="py-2 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold flex items-center justify-center gap-1.5 transition" title="Bagikan file PNG + teks langsung ke aplikasi WhatsApp di HP/Tablet">
+                <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share Gambar ke WA
+              </button>
+            </div>
+          </div>
+
+          <!-- KANAN: PILIH TUJUAN (WA GRUP / KETUA KELOMPOK / ANGGOTA) & EDIT PESAN -->
+          <div class="lg:col-span-6 space-y-3">
+            <div class="p-3 rounded-xl bg-green-50/80 border border-green-200 space-y-2">
+              <div class="font-extrabold text-green-950 text-[11px] uppercase">1. Pilih Tujuan Pengiriman WhatsApp</div>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="sendWhatsAppNow('GROUP')" class="px-3 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white font-extrabold flex items-center gap-1.5 shadow-sm transition">
+                  <i data-lucide="users" class="w-3.5 h-3.5"></i> Kirim ke WA Grup (Pilih Grup)
+                </button>
+                ${ds.waGroupLink ? `<a href="${escapeHtmlAttr(ds.waGroupLink)}" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl bg-white hover:bg-green-100 text-green-900 border border-green-300 font-bold flex items-center gap-1 transition">Buka ${ds.waGroupName || 'WA Grup'} ↗</a>` : ''}
+              </div>
+
+              ${contacts.length > 0 ? `
+                <div class="pt-1.5 border-t border-green-200/80 space-y-1.5">
+                  <div class="text-[10px] font-bold text-green-900 uppercase">Pengurus &amp; Anggota ${g.nama}:</div>
+                  <div class="max-h-28 overflow-y-auto space-y-1 pr-1">
+                    ${contacts.map(c => {
+                      const hasHp = !!formatPhoneForWA(c.hp);
+                      return `
+                        <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-green-200/70">
+                          <div class="min-w-0">
+                            <div class="font-bold text-slate-900 truncate">${c.label}</div>
+                            <div class="font-mono text-[10px] ${hasHp ? 'text-emerald-700' : 'text-slate-400'}">${c.hp || 'No. HP belum diisi di Database'}</div>
+                          </div>
+                          ${hasHp
+                            ? `<button type="button" onclick="document.getElementById('wa-target-phone').value='${escapeHtmlAttr(c.hp)}'; sendWhatsAppNow('DIRECT')" class="px-2.5 py-1 rounded-lg bg-green-600 hover:bg-green-700 text-white font-bold text-[10px] shrink-0">Kirim WA</button>`
+                            : `<button type="button" onclick="document.getElementById('wa-target-phone').focus()" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-500 text-[10px] shrink-0">Isi HP ↓</button>`}
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              ` : ''}
+
+              <div class="pt-1.5 border-t border-green-200/80">
+                <label class="text-[10px] font-bold text-green-900 block mb-1">Nomor WA Tujuan Langsung (Ketua / Anggota / Pengurus)</label>
+                <div class="flex gap-1.5">
+                  <input id="wa-target-phone" type="tel" value="${escapeHtmlAttr(firstPhone)}" placeholder="Contoh: 081234567890" class="flex-1 px-3 py-2 rounded-xl border bg-white font-mono font-bold" />
+                  <button type="button" onclick="sendWhatsAppNow('DIRECT')" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-green-700 text-white font-bold shrink-0 transition">Kirim Nomor Ini</button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="font-bold text-slate-700 text-[11px] uppercase">2. Teks Pesan WhatsApp (Dapat Diedit)</label>
+                <button type="button" onclick="copyWaMessageText()" class="text-[11px] font-bold text-emerald-700 hover:underline">Salin Teks</button>
+              </div>
+              <textarea id="wa-share-message" rows="8" class="w-full p-3 rounded-xl border bg-slate-50 focus:bg-white font-mono text-[11px] leading-relaxed">${payload.message || ''}</textarea>
+            </div>
+          </div>
+        </div>
+      `;
+
+      openModal(
+        `<i data-lucide="send" class="w-4 h-4 text-green-400"></i> Kirim Dokumen Resmi ke WhatsApp (WA Grup / Kelompok / Anggota)`,
+        body,
+        `<button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Tutup</button>`,
+        'max-w-5xl'
+      );
+
+      renderDigitalDocCardCanvas(payload, (dataUrl) => {
+        waShareRuntime.pngDataUrl = dataUrl;
+        const box = document.getElementById('wa-card-preview-box');
+        if (box) {
+          box.innerHTML = `<img src="${dataUrl}" alt="Kartu Bukti Resmi" class="w-full rounded-xl shadow border bg-white" />`;
+        }
+      });
+    }
+
+    function sendWhatsAppNow(mode = 'GROUP') {
+      const msg = (document.getElementById('wa-share-message')?.value || '').trim();
+      if (!msg) { showToast('Isi pesan WhatsApp masih kosong.', 'warning'); return; }
+      const enc = encodeURIComponent(msg);
+      if (mode === 'DIRECT') {
+        const rawHp = document.getElementById('wa-target-phone')?.value || '';
+        const phone = formatPhoneForWA(rawHp);
+        if (!phone) {
+          showToast('Masukkan nomor HP/WA tujuan (mis. 0812xxx) atau klik Kirim ke WA Grup!', 'warning');
+          document.getElementById('wa-target-phone')?.focus();
+          return;
+        }
+        window.open(`https://wa.me/${phone}?text=${enc}`, '_blank', 'noopener');
+        showToast(`Membuka WhatsApp untuk ${rawHp}...`, 'success');
+      } else {
+        window.open(`https://wa.me/?text=${enc}`, '_blank', 'noopener');
+        showToast('Membuka WhatsApp — silakan pilih WA Grup / Kelompok tujuan!', 'success');
+      }
+    }
+
+    function copyWaMessageText() {
+      const msg = document.getElementById('wa-share-message')?.value || '';
+      navigator.clipboard?.writeText(msg)
+        .then(() => showToast('✓ Teks pesan WA disalin ke clipboard!'))
+        .catch(() => showToast('Pilih & salin teks secara manual (Ctrl+C).', 'info'));
+    }
+
+    function downloadWaCardPng() {
+      if (!waShareRuntime.pngDataUrl) { showToast('Gambar masih disiapkan...', 'warning'); return; }
+      const a = document.createElement('a');
+      a.href = waShareRuntime.pngDataUrl;
+      a.download = waShareRuntime.fileName || 'Bukti_BUMDesma.png';
+      a.click();
+      showToast('✓ Gambar PNG ber-TTD & Cap Digital diunduh! Siap kirim ke WA Grup/Kelompok.');
+    }
+
+    async function shareWaCardNative() {
+      if (!waShareRuntime.pngDataUrl) { showToast('Gambar masih disiapkan...', 'warning'); return; }
+      const msg = document.getElementById('wa-share-message')?.value || '';
+      try {
+        const res = await fetch(waShareRuntime.pngDataUrl);
+        const blob = await res.blob();
+        const file = new File([blob], waShareRuntime.fileName || 'Bukti_BUMDesma.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ title: waShareRuntime.payload?.cardTitle || 'Bukti BUMDesma', text: msg, files: [file] });
+          showToast('✓ Dibagikan langsung ke WhatsApp!');
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+      downloadWaCardPng();
+      showToast('Browser desktop tidak mendukung share file otomatis — gambar PNG telah diunduh, silakan lampirkan di WhatsApp Web.', 'info');
+    }
+
+    // --- Helper Pembentuk Pesan & Kartu PNG untuk Masing-Masing Dokumen ---
+    function openWaSharePayment(payId) {
+      const p = APP_STATE.payments.find(x => x.id === payId);
+      if (!p) return;
+      const g = APP_STATE.groups.find(x => x.id === p.groupId);
+      const l = APP_STATE.loans.find(x => x.id === p.loanId);
+      const an = l ? analyzeLoan(l) : null;
+      const s = APP_STATE.settings || {};
+      const saldoTitip = getGroupTitipanBalance(p.groupId, p.sumberDana);
+
+      const lines = [
+        `*${(s.namaLembaga || 'BUMDESMA LKD').toUpperCase()}*`,
+        `*BUKTI SETORAN ANGSURAN RESMI*`,
+        `────────────────────────`,
+        `No. Kuitansi : *${p.noKuitansi}*`,
+        `Tanggal : ${formatDateLongID(p.tglSetor)}`,
+        `Kelompok : *${g?.nama || '-'}* (Ds. ${g?.desa || '-'})`,
+        `Unit Dana : ${fundLabel(p.sumberDana)}`,
+        `Angsuran : ${p.angsuranKe > 0 ? 'Ke-' + p.angsuranKe + (l ? '/' + l.tenor : '') : 'Portofolio Eksisting'}`,
+        `────────────────────────`,
+        `• Pokok : ${formatRp(p.pokok)}`,
+        `• Jasa : ${formatRp(p.jasa)}`,
+        ...(p.denda > 0 ? [`• Denda : ${formatRp(p.denda)}`] : []),
+        ...((p.iptw || 0) > 0 ? [`• Potongan IPTW : -${formatRp(p.iptw)}`] : []),
+        ...((p.titipanDipakai || 0) > 0 ? [`• Pakai Saldo Titipan : -${formatRp(p.titipanDipakai)}`] : []),
+        ...((p.titipanMasuk || 0) > 0 ? [`• Kembalian Dititipkan : +${formatRp(p.titipanMasuk)}`] : []),
+        `*TOTAL SETORAN : ${formatRp(p.total)}* (${p.metode})`,
+        ...(an ? [`Sisa Pokok Pinjaman : *${formatRp(an.sisaPokok)}*`] : []),
+        ...(saldoTitip > 0 ? [`Saldo Titipan Kelompok : *${formatRp(saldoTitip)}*`] : []),
+        `────────────────────────`,
+        `Penyetor : ${p.penyetor || '-'}`,
+        `Kasir : ${p.kasir || '-'}`,
+        `_Dokumen sah terverifikasi sistem & bertanda tangan digital._`
+      ];
+
+      openWhatsAppShareModal({
+        groupId: p.groupId,
+        fileName: `Bukti_Setoran_${(g?.nama || 'Kelompok').replace(/[^a-zA-Z0-9]/g, '_')}`,
+        cardTitle: 'BUKTI SETORAN ANGSURAN PINJAMAN',
+        cardSub: `No. ${p.noKuitansi} • ${formatDateLongID(p.tglSetor)} • ${fundLabel(p.sumberDana)}`,
+        rows: [
+          ['Kelompok / Nasabah', `${g?.nama || '-'} (Ds. ${g?.desa || '-'})`],
+          ['Angsuran / Metode', `${p.angsuranKe > 0 ? 'Angsuran #' + p.angsuranKe : 'Portofolio'} • ${p.metode}`],
+          ['Pokok Disetor', formatRp(p.pokok)],
+          ['Jasa Disetor', formatRp(p.jasa)],
+          ...(p.denda > 0 ? [['Denda Keterlambatan', formatRp(p.denda)]] : []),
+          ...((p.iptw || 0) > 0 ? [['Potongan IPTW', '-' + formatRp(p.iptw)]] : []),
+          ...((p.titipanMasuk || 0) > 0 ? [['Kembalian Disimpan Titipan', '+' + formatRp(p.titipanMasuk)]] : []),
+          ...(an ? [['Sisa Pokok Setelah Setor', formatRp(an.sisaPokok)]] : [])
+        ],
+        highlightBox: {
+          label: 'TOTAL SETORAN DITERIMA',
+          sub: 'Terbilang: ' + terbilangRupiah(p.total),
+          value: formatRp(p.total)
+        },
+        sigTop: 'Samarang, ' + formatDateLongID(p.tglSetor),
+        sigRoleKey: 'stafKasir',
+        sigRole: 'Staf Kasir / Teller',
+        sigName: p.kasir || s.pejabat?.stafKasir || '-',
+        message: lines.join('\n')
+      });
+    }
+
+    function openWaShareTagihan(loanId) {
+      const l = APP_STATE.loans.find(x => x.id === loanId);
+      if (!l) return;
+      const g = APP_STATE.groups.find(x => x.id === l.groupId);
+      const an = analyzeLoan(l);
+      const s = APP_STATE.settings || {};
+      const saldoTitip = getGroupTitipanBalance(l.groupId, l.sumberDana);
+      const isLate = an.hariTerlambat > 0;
+
+      const lines = [
+        `*${(s.namaLembaga || 'BUMDESMA LKD').toUpperCase()}*`,
+        isLate ? `*PEMBERITAHUAN TAGIHAN & KETERLAMBATAN ANGSURAN*` : `*PENGINGAT JATUH TEMPO ANGSURAN*`,
+        `────────────────────────`,
+        `Kepada Yth. Pengurus & Anggota *${g?.nama || '-'}* (Ds. ${g?.desa || '-'})`,
+        `No. SPK : ${l.noSPK || l.noBAV || '-'}`,
+        `Unit Dana : ${fundLabel(l.sumberDana)}`,
+        `Angsuran Ke : #${an.nextDue?.ke || '-'} / ${l.tenor}`,
+        `Jatuh Tempo : *${formatDateLongID(an.nextDue?.tglJatuhTempo)}*${isLate ? ` (Terlambat ${an.hariTerlambat} hari)` : ''}`,
+        `────────────────────────`,
+        `• Tagihan Pokok : ${formatRp(an.nextDue?.pokok || 0)}`,
+        `• Tagihan Jasa : ${formatRp(an.nextDue?.jasa || 0)}`,
+        `*Total Tagihan Terdekat : ${formatRp(an.nextDue?.total || 0)}*`,
+        `Sisa Pokok Pinjaman : ${formatRp(an.sisaPokok)}`,
+        ...(saldoTitip > 0 ? [`Saldo Titipan Kelompok : ${formatRp(saldoTitip)} (dapat dipakai saat setor)`] : []),
+        `────────────────────────`,
+        `Mohon melakukan penyetoran tepat waktu di Loket Kasir ${s.namaLembaga || 'BUMDesma'}. Terima kasih atas kerja samanya.`
+      ];
+
+      openWhatsAppShareModal({
+        groupId: l.groupId,
+        fileName: `Tagihan_${(g?.nama || 'Kelompok').replace(/[^a-zA-Z0-9]/g, '_')}`,
+        cardTitle: isLate ? 'PEMBERITAHUAN TUNGGAKAN ANGSURAN' : 'PENGINGAT JATUH TEMPO ANGSURAN',
+        cardSub: `${l.noSPK || l.noBAV || '-'} • ${fundLabel(l.sumberDana)}`,
+        rows: [
+          ['Kelompok / Nasabah', `${g?.nama || '-'} (Ds. ${g?.desa || '-'})`],
+          ['Angsuran / Jatuh Tempo', `Ke-${an.nextDue?.ke || '-'}/${l.tenor} • ${formatDateLongID(an.nextDue?.tglJatuhTempo)}`],
+          ['Status Kolektibilitas', `${an.kolek}${isLate ? ` (Telat ${an.hariTerlambat} hari)` : ''}`],
+          ['Tagihan Pokok', formatRp(an.nextDue?.pokok || 0)],
+          ['Tagihan Jasa', formatRp(an.nextDue?.jasa || 0)],
+          ['Sisa Pokok Berjalan', formatRp(an.sisaPokok)],
+          ...(saldoTitip > 0 ? [['Saldo Titipan Tersedia', formatRp(saldoTitip)]] : [])
+        ],
+        highlightBox: {
+          label: 'TOTAL TAGIHAN TERDEKAT',
+          sub: isLate ? 'Harap segera diselesaikan untuk menjaga kolektibilitas Lancar' : 'Jatuh tempo pada ' + formatDateLongID(an.nextDue?.tglJatuhTempo),
+          value: formatRp(an.nextDue?.total || 0)
+        },
+        sigTop: 'Samarang, ' + formatDateLongID(todayISO()),
+        sigRoleKey: 'managerKeuangan',
+        sigRole: 'Manager Keuangan / UPDB',
+        sigName: s.pejabat?.managerKeuangan || '-',
+        message: lines.join('\n')
+      });
+    }
+
+    function openWaShareTitipan(groupId, sumberDana = 'DBM') {
+      const g = APP_STATE.groups.find(x => x.id === groupId);
+      const saldo = getGroupTitipanBalance(groupId, sumberDana);
+      const s = APP_STATE.settings || {};
+      const lines = [
+        `*${(s.namaLembaga || 'BUMDESMA LKD').toUpperCase()}*`,
+        `*KONFIRMASI SALDO TITIPAN KEMBALIAN ANGSURAN*`,
+        `────────────────────────`,
+        `Kelompok : *${g?.nama || '-'}* (Ds. ${g?.desa || '-'})`,
+        `Unit Dana : ${fundLabel(sumberDana)}`,
+        `Per Tanggal : ${formatDateLongID(todayISO())}`,
+        `*Sisa Saldo Titipan : ${formatRp(saldo)}*`,
+        `────────────────────────`,
+        `Saldo titipan ini tersimpan aman di pembukuan BUMDesma dan dapat langsung digunakan untuk mengurangi setoran angsuran bulan berikutnya.`
+      ];
+      openWhatsAppShareModal({
+        groupId,
+        fileName: `Saldo_Titipan_${(g?.nama || 'Kelompok').replace(/[^a-zA-Z0-9]/g, '_')}`,
+        cardTitle: 'KONFIRMASI SALDO TITIPAN KELOMPOK',
+        cardSub: `Posisi Per ${formatDateLongID(todayISO())} • ${fundLabel(sumberDana)}`,
+        rows: [
+          ['Kelompok / Nasabah', `${g?.nama || '-'} (Ds. ${g?.desa || '-'})`],
+          ['Ketua Kelompok', g?.pengurus?.ketua?.nama || '-'],
+          ['Unit Sumber Dana', fundLabel(sumberDana)],
+          ['Status Pembukuan', 'Tercatat di Neraca (Hutang Titipan Kelompok)']
+        ],
+        highlightBox: {
+          label: 'SALDO TITIPAN AKTIF',
+          sub: 'Dapat langsung dipotongkan pada setoran angsuran berikutnya',
+          value: formatRp(saldo)
+        },
+        sigTop: 'Samarang, ' + formatDateLongID(todayISO()),
+        sigRoleKey: 'stafKasir',
+        sigRole: 'Staf Kasir / Teller',
+        sigName: s.pejabat?.stafKasir || currentUser?.displayName || '-',
+        message: lines.join('\n')
+      });
+    }
+
+    function openWaShareSkPenetapan(skId) {
+      const sk = (APP_STATE.skPenetapanList || []).find(x => x.id === skId);
+      if (!sk) return;
+      const s = APP_STATE.settings || {};
+      const loans = (sk.loanIds || []).map(id => APP_STATE.loans.find(x => x.id === id)).filter(Boolean);
+      const listTxt = loans.map((l, idx) => {
+        const g = APP_STATE.groups.find(x => x.id === l.groupId);
+        return `${idx + 1}. *${g?.nama || '-'}* (Ds. ${g?.desa || '-'}) — ${formatRp(l.plafonDisetujui)} (${l.tenor} bln)`;
+      }).join('\n');
+
+      const lines = [
+        `*${(s.namaLembaga || 'BUMDESMA LKD').toUpperCase()}*`,
+        `*PENGUMUMAN SK PENETAPAN PENDANAAN*`,
+        `────────────────────────`,
+        `Nomor SK : *${sk.noSK}*`,
+        `Tanggal SK : ${formatDateLongID(sk.tglSK)}`,
+        `Perihal : ${sk.perihal}`,
+        `────────────────────────`,
+        `*Daftar Penerima Ditetapkan (${loans.length}):*`,
+        listTxt,
+        `────────────────────────`,
+        `*Total Plafon : ${formatRp(sk.totalPlafon)}*`,
+        ...(sk.tglRencanaCair ? [`Rencana Pencairan : *${formatDateLongID(sk.tglRencanaCair)}* (${sk.jamRencanaCair || '09.00 WIB'})`] : []),
+        `Mohon pengurus kelompok membawa KTP asli & berkas kelengkapan saat pencairan.`
+      ];
+
+      openWhatsAppShareModal({
+        groupId: loans[0]?.groupId || '',
+        fileName: `SK_Penetapan_${sk.noSK.replace(/[^a-zA-Z0-9]/g, '_')}`,
+        cardTitle: 'SK PENETAPAN PENDANAAN PERGULIRAN',
+        cardSub: `Nomor: ${sk.noSK} • Tanggal: ${formatDateLongID(sk.tglSK)}`,
+        rows: loans.slice(0, 8).map((l, idx) => {
+          const g = APP_STATE.groups.find(x => x.id === l.groupId);
+          return [`${idx + 1}. ${g?.nama || '-'} (Ds. ${g?.desa || '-'})`, formatRp(l.plafonDisetujui)];
+        }),
+        highlightBox: {
+          label: `TOTAL PLAFON DITETAPKAN (${loans.length} PENERIMA)`,
+          sub: sk.tglRencanaCair ? `Jadwal Cair: ${formatDateLongID(sk.tglRencanaCair)} • ${sk.lokasiRencanaCair || 'Kantor BUMDesma'}` : sk.perihal,
+          value: formatRp(sk.totalPlafon)
+        },
+        sigTop: 'Ditetapkan di Samarang, ' + formatDateLongID(sk.tglSK),
+        sigRoleKey: 'direktur',
+        sigRole: 'Direktur BUMDesma',
+        sigName: sk.ttdDirektur || s.pejabat?.direktur || '-',
+        message: lines.join('\n')
+      });
+    }
+
+    function openWaShareLpp() {
+      const skemaMode = lppKelompokUI.skemaLpp || 'ALL';
+      const { tot } = buildLppPerguliranRows(skemaMode, globalFundFilter, reportFilter.dateTo);
+      const s = APP_STATE.settings || {};
+      const lines = [
+        `*${(s.namaLembaga || 'BUMDESMA LKD').toUpperCase()}*`,
+        `*RINGKASAN LAPORAN PERKEMBANGAN PERGULIRAN (LPP)*`,
+        `Per Tanggal : *${formatDateLongID(reportFilter.dateTo)}*`,
+        `Skema : ${getLppSkemaLabel(skemaMode)}`,
+        `────────────────────────`,
+        `• Total Alokasi Perguliran : ${formatRp(tot.alokasi)}`,
+        `• Realisasi Pokok Total : ${formatRp(tot.realPokokTotal)} (${tot.pctPengembalian.toFixed(1)}%)`,
+        `• Realisasi Jasa Total : ${formatRp(tot.realJasaTotal)}`,
+        `• Realisasi Bulan Ini : ${formatRp(tot.realPokokIni + tot.realJasaIni)}`,
+        `*• Saldo Pinjaman (Baki Debet) : ${formatRp(tot.saldoPokok)}*`,
+        `• Tunggakan Pokok : ${formatRp(tot.tunggakanPokok)}`,
+        `────────────────────────`,
+        `_Laporan resmi sinkron 100% dengan Neraca BUMDesma._`
+      ];
+
+      openWhatsAppShareModal({
+        fileName: `Ringkasan_LPP_${reportFilter.dateTo}`,
+        cardTitle: 'LAPORAN PERKEMBANGAN PERGULIRAN (LPP)',
+        cardSub: `Posisi Per ${formatDateLongID(reportFilter.dateTo)} • ${fundLabel(globalFundFilter)}`,
+        rows: [
+          ['Total Alokasi Perguliran', formatRp(tot.alokasi)],
+          ['Realisasi Pengembalian Pokok', `${formatRp(tot.realPokokTotal)} (${tot.pctPengembalian.toFixed(1)}%)`],
+          ['Realisasi Pendapatan Jasa', formatRp(tot.realJasaTotal)],
+          ['Realisasi Bulan Berjalan (P+J)', formatRp(tot.realPokokIni + tot.realJasaIni)],
+          ['Tunggakan Pokok (LPP)', formatRp(tot.tunggakanPokok)],
+          ['Tunggakan Jasa (LPP)', formatRp(tot.tunggakanJasa)]
+        ],
+        highlightBox: {
+          label: 'TOTAL SALDO PINJAMAN (BAKI DEBET)',
+          sub: `100% Sinkron Neraca • ${DESA_SAMARANG.length} Desa Wilayah Kerja`,
+          value: formatRp(tot.saldoPokok)
+        },
+        sigTop: 'Samarang, ' + formatDateLongID(reportFilter.dateTo),
+        sigRoleKey: 'direktur',
+        sigRole: 'Direktur BUMDesma',
+        sigName: s.pejabat?.direktur || '-',
+        message: lines.join('\n')
+      });
+    }
+
+    function openWaShareLaporanKeuangan() {
+      const acc = computeAccounting(globalFundFilter, reportFilter.dateFrom, reportFilter.dateTo);
+      const s = APP_STATE.settings || {};
+      const lines = [
+        `*${(s.namaLembaga || 'BUMDESMA LKD').toUpperCase()}*`,
+        `*RINGKASAN LAPORAN KEUANGAN (${fundLabel(globalFundFilter).toUpperCase()})*`,
+        `Periode : ${formatDateID(reportFilter.dateFrom)} s/d ${formatDateLongID(reportFilter.dateTo)}`,
+        `────────────────────────`,
+        `*POSISI NERACA:*`,
+        `• Kas Tunai : ${formatRp(acc.totalKas)}`,
+        `• Saldo Bank : ${formatRp(acc.totalBank)}`,
+        `• Piutang Perguliran : ${formatRp(acc.totalPiutang)}`,
+        `• Aset Tetap (Nilai Buku) : ${formatRp(acc.bal.ASET_TETAP)}`,
+        `*TOTAL AKTIVA = PASIVA : ${formatRp(acc.totalAktiva)}* (${acc.isBalanced ? 'BALANCE Rp 0' : 'Cek'})`,
+        `────────────────────────`,
+        `*LABA RUGI / SHU:*`,
+        `• Total Pendapatan : ${formatRp(acc.pl.totalPendapatan)}`,
+        `• Total Beban Operasional : ${formatRp(acc.pl.totalBeban)}`,
+        `*• Surplus / SHU Berjalan : ${formatRp(acc.pl.labaBersih)}*`,
+        `────────────────────────`,
+        `_Laporan resmi bertanda tangan & cap digital BUMDesma._`
+      ];
+
+      openWhatsAppShareModal({
+        fileName: `Ringkasan_Keuangan_${reportFilter.dateTo}`,
+        cardTitle: `RINGKASAN LAPORAN KEUANGAN (${fundLabel(globalFundFilter)})`,
+        cardSub: `Periode ${formatDateID(reportFilter.dateFrom)} s/d ${formatDateLongID(reportFilter.dateTo)}`,
+        rows: [
+          ['Kas Tunai + Saldo Bank', formatRp(acc.totalKasBank)],
+          ['Piutang Pinjaman Bergulir', formatRp(acc.totalPiutang)],
+          ['Inventaris & Aset Tetap (Buku)', formatRp(acc.bal.ASET_TETAP)],
+          ['Total Kewajiban / Hutang', formatRp(acc.totalHutang)],
+          ['Total Pendapatan Periode', formatRp(acc.pl.totalPendapatan)],
+          ['Total Beban Operasional', formatRp(acc.pl.totalBeban)],
+          ['Surplus / SHU Berjalan', formatRp(acc.pl.labaBersih)]
+        ],
+        highlightBox: {
+          label: 'TOTAL ASET (AKTIVA = PASIVA)',
+          sub: acc.isBalanced ? 'Status Audit: 100% BALANCE (Selisih Rp 0)' : 'Perlu pengecekan jurnal',
+          value: formatRp(acc.totalAktiva)
+        },
+        sigTop: 'Samarang, ' + formatDateLongID(reportFilter.dateTo),
+        sigRoleKey: 'direktur',
+        sigRole: 'Direktur BUMDesma',
+        sigName: s.pejabat?.direktur || '-',
+        message: lines.join('\n')
+      });
+    }
+
+    function openWaShareKelompok(groupId) {
+      const g = APP_STATE.groups.find(x => x.id === groupId);
+      if (!g) return;
+      const s = APP_STATE.settings || {};
+      const mems = getAllGroupMembers(g);
+      const aktif = APP_STATE.loans.filter(l => l.groupId === g.id && l.status === 'AKTIF');
+      const sisa = aktif.reduce((sum, l) => sum + (analyzeLoan(l).sisaPokok || 0), 0);
+      const titip = getGroupTitipanBalance(g.id, 'ALL');
+
+      const lines = [
+        `*${(s.namaLembaga || 'BUMDESMA LKD').toUpperCase()}*`,
+        `*INFORMASI RESMI KELOMPOK / NASABAH*`,
+        `────────────────────────`,
+        `Nama : *${g.nama}* (${g.kode})`,
+        `Alamat : ${getGroupAddressParts(g).full}`,
+        `Ketua : ${g.pengurus?.ketua?.nama || '-'}`,
+        `Jumlah Anggota : ${mems.length} Orang`,
+        ...(sisa > 0 ? [`Sisa Pokok Aktif : *${formatRp(sisa)}*`] : []),
+        ...((Number(g.pinjamanLama) || 0) > 0 ? [`Pinjaman Lama : *${formatRp(g.pinjamanLama)}* (${g.statusPinjamanLama || 'BERJALAN'})`] : []),
+        ...(titip > 0 ? [`Saldo Titipan Kembalian : *${formatRp(titip)}*`] : []),
+        `────────────────────────`,
+        `Pesan dari Pengurus ${s.namaLembaga || 'BUMDesma'}: `
+      ];
+
+      openWhatsAppShareModal({
+        groupId: g.id,
+        fileName: `Info_Nasabah_${g.nama.replace(/[^a-zA-Z0-9]/g, '_')}`,
+        cardTitle: 'KARTU INFORMASI NASABAH BUMDESMA',
+        cardSub: `${g.kode} • Desa ${g.desa || '-'} • ${formatDateLongID(todayISO())}`,
+        rows: [
+          ['Nama Kelompok / Nasabah', g.nama],
+          ['Ketua / Pemohon', g.pengurus?.ketua?.nama || '-'],
+          ['Jumlah Anggota Terdata', isPeroranganGroup(g) ? 'Perorangan (Individu)' : `${mems.length} Orang`],
+          ['Pinjaman Lama (Eksisting)', (Number(g.pinjamanLama) || 0) > 0 ? `${formatRp(g.pinjamanLama)} (${g.statusPinjamanLama || 'BERJALAN'})` : '-'],
+          ['Saldo Titipan Kembalian', titip > 0 ? formatRp(titip) : 'Rp 0']
+        ],
+        highlightBox: {
+          label: 'SISA POKOK SPK AKTIF',
+          sub: aktif.length > 0 ? `${aktif.length} SPK aktif berjalan` : 'Belum ada SPK aktif baru',
+          value: formatRp(sisa)
+        },
+        sigTop: 'Samarang, ' + formatDateLongID(todayISO()),
+        sigRoleKey: 'managerTU',
+        sigRole: 'Manager Tata Usaha',
+        sigName: s.pejabat?.managerTU || '-',
+        message: lines.join('\n')
+      });
+    }
+
+
+
+    // =========================================================================
+    // 24. LPP DETAIL PER ANGGOTA — DETEKSI MACET / NUNGGAK BERDASARKAN SETORAN KASIR
+    // =========================================================================
+    function buildLppDetailAnggotaRows(fundFilter = 'ALL', asOfDate = null) {
+      const dt = asOfDate || reportFilter.dateTo || todayISO();
+      const loans = (APP_STATE.loans || []).filter(l =>
+        ['AKTIF', 'LUNAS'].includes(l.status) &&
+        (fundFilter === 'ALL' || l.sumberDana === fundFilter) &&
+        Array.isArray(l.rincianAnggota) && l.rincianAnggota.length > 0
+      );
+
+      const rows = [];
+      const groupSummaryMap = new Map();
+
+      loans.forEach(loan => {
+        const grp = APP_STATE.groups.find(g => g.id === loan.groupId);
+        const activeMembers = loan.rincianAnggota
+          .map((r, idx) => ({ r, idx }))
+          .filter(x => (Number(x.r.disetujui) || 0) > 0);
+        if (activeMembers.length === 0) return;
+
+        const totPlafonLoan = activeMembers.reduce((s, x) => s + (Number(x.r.disetujui) || 0), 0) || Number(loan.plafonDisetujui) || 1;
+        const tenor = Math.max(1, Number(loan.tenor) || 12);
+        const jasaPct = Number(loan.jasaPersen) || 1.5;
+        const dueRows = (loan.jadwal || []).filter(r => r.tglJatuhTempo && r.tglJatuhTempo <= dt);
+        const dueCount = dueRows.length;
+
+        const loanPays = (APP_STATE.payments || [])
+          .filter(p => p.loanId === loan.id && (!dt || !p.tglSetor || p.tglSetor <= dt))
+          .sort((a, b) => (a.tglSetor || '').localeCompare(b.tglSetor || ''));
+
+        const detailPayCount = loanPays.filter(p => p.modeSetorAnggota === 'DETAIL').length;
+        const propPayCount = loanPays.length - detailPayCount;
+
+        if (!groupSummaryMap.has(loan.groupId)) {
+          groupSummaryMap.set(loan.groupId, {
+            groupId: loan.groupId,
+            groupNama: grp?.nama || '-',
+            desa: grp?.desa || '-',
+            loanId: loan.id,
+            noSPK: loan.noSPK || loan.noBAV || '-',
+            totalAnggota: 0,
+            countBermasalah: 0,
+            countMacet: 0,
+            countMangkirTerakhir: 0,
+            totalTunggakan: 0,
+            detailPayCount: 0,
+            propPayCount: 0,
+            latestPropPayId: ''
+          });
+        }
+        const gSum = groupSummaryMap.get(loan.groupId);
+        gSum.detailPayCount += detailPayCount;
+        gSum.propPayCount += propPayCount;
+        const latestPropPay = [...loanPays].reverse().find(p => p.modeSetorAnggota !== 'DETAIL');
+        if (latestPropPay) gSum.latestPropPayId = latestPropPay.id;
+
+        activeMembers.forEach(({ r, idx }) => {
+          const plafon = Math.round(Number(r.disetujui) || 0);
+          const ktp = findMemberKtpRecord(grp, r);
+          const nik = String(r.nik || ktp?.nik || '').trim();
+          const hp = String(r.hp || ktp?.hp || '').trim();
+          const nama = String(r.nama || '-').trim();
+          const namaNorm = nama.toLowerCase();
+
+          const angPokokBln = Math.round(plafon / tenor);
+          const angJasaBln = Math.round(plafon * (jasaPct / 100));
+          const targetPokokSd = dueCount >= tenor ? plafon : Math.min(plafon, angPokokBln * dueCount);
+          const targetJasaSd = angJasaBln * dueCount;
+          const targetTotalSd = targetPokokSd + targetJasaSd;
+
+          let realPokok = 0, realJasa = 0, realDenda = 0;
+          let jmlSetorBayar = 0, jmlMangkir = 0, mangkirTerakhir = false;
+          let tglSetorTerakhir = '';
+          let hasDetailData = false;
+          const history = [];
+
+          loanPays.forEach((p, pIdx) => {
+            const isDetail = p.modeSetorAnggota === 'DETAIL' && Array.isArray(p.rincianAnggotaBayar) && p.rincianAnggotaBayar.length > 0;
+            let bp = 0, bj = 0, bd = 0, modeStr = 'PROPORSIONAL';
+            if (Array.isArray(p.rincianAnggotaBayar) && p.rincianAnggotaBayar.length > 0) {
+              const hit = p.rincianAnggotaBayar.find(x =>
+                (nik && x.nik && String(x.nik).trim() === nik) ||
+                (String(x.nama || '').trim().toLowerCase() === namaNorm) ||
+                (Number(x.idx) === idx)
+              );
+              if (hit) {
+                bp = Math.round(Number(hit.bayarPokok) || 0);
+                bj = Math.round(Number(hit.bayarJasa) || 0);
+                bd = Math.round(Number(hit.bayarDenda) || 0);
+                modeStr = isDetail ? 'DETAIL' : 'PROPORSIONAL';
+              }
+            } else {
+              const ratio = plafon / totPlafonLoan;
+              bp = Math.round((Number(p.pokok) || 0) * ratio);
+              bj = Math.round((Number(p.jasa) || 0) * ratio);
+              bd = Math.round((Number(p.denda) || 0) * ratio);
+            }
+
+            if (isDetail) hasDetailData = true;
+            realPokok += bp;
+            realJasa += bj;
+            realDenda += bd;
+
+            const isPaidTx = (bp + bj) > 0;
+            if (isPaidTx) {
+              jmlSetorBayar++;
+              tglSetorTerakhir = p.tglSetor || tglSetorTerakhir;
+            } else if (isDetail) {
+              jmlMangkir++;
+            }
+            if (pIdx === loanPays.length - 1 && isDetail && !isPaidTx) {
+              mangkirTerakhir = true;
+            }
+
+            history.push({
+              payId: p.id,
+              noKuitansi: p.noKuitansi,
+              tglSetor: p.tglSetor,
+              angsuranKe: p.angsuranKe,
+              bayarPokok: bp,
+              bayarJasa: bj,
+              bayarDenda: bd,
+              totalBayar: bp + bj + bd,
+              mode: modeStr,
+              statusTx: !isPaidTx ? (isDetail ? 'MANGKIR' : 'NIHIL') : (bp >= angPokokBln && bj >= angJasaBln ? 'PENUH' : 'SEBAGIAN')
+            });
+          });
+
+          const sisaPokok = loan.status === 'LUNAS' ? 0 : Math.max(0, plafon - realPokok);
+          const tunggakanPokok = loan.status === 'LUNAS' ? 0 : Math.max(0, targetPokokSd - realPokok);
+          const tunggakanJasa = loan.status === 'LUNAS' ? 0 : Math.max(0, targetJasaSd - realJasa);
+          const totalTunggakan = tunggakanPokok + tunggakanJasa;
+
+          let bulanNunggak = 0;
+          if (loan.status !== 'LUNAS' && totalTunggakan > 0) {
+            if (tunggakanPokok > 0 && angPokokBln > 0) {
+              bulanNunggak = Math.max(1, Math.ceil(tunggakanPokok / angPokokBln));
+            } else if (tunggakanJasa > 0 && angJasaBln > 0) {
+              bulanNunggak = Math.max(1, Math.ceil(tunggakanJasa / angJasaBln));
+            }
+          }
+
+          let statusKey = 'LANCAR';
+          let statusLabel = 'Lancar (Kolek I)';
+          let statusBadgeCls = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+          let severity = 1;
+
+          if (loan.status === 'LUNAS' || sisaPokok === 0) {
+            statusKey = 'LUNAS';
+            statusLabel = 'Lunas';
+            statusBadgeCls = 'bg-slate-200 text-slate-800 border-slate-300';
+            severity = 0;
+          } else if (bulanNunggak >= 4) {
+            statusKey = 'MACET';
+            statusLabel = `MACET (${bulanNunggak} Bln · Kolek V)`;
+            statusBadgeCls = 'bg-rose-600 text-white border-rose-700';
+            severity = 5;
+          } else if (bulanNunggak === 3) {
+            statusKey = 'DIRAGUKAN';
+            statusLabel = 'Diragukan (3 Bln · Kolek IV)';
+            statusBadgeCls = 'bg-rose-100 text-rose-800 border-rose-300';
+            severity = 4;
+          } else if (bulanNunggak === 2) {
+            statusKey = 'KURANG_LANCAR';
+            statusLabel = 'Kurang Lancar (2 Bln · Kolek III)';
+            statusBadgeCls = 'bg-orange-100 text-orange-900 border-orange-300';
+            severity = 3;
+          } else if (bulanNunggak === 1 || mangkirTerakhir) {
+            statusKey = 'PERHATIAN';
+            statusLabel = mangkirTerakhir && bulanNunggak === 0 ? 'Mangkir Setoran Terakhir' : `Menunggak (${bulanNunggak || 1} Bln · Kolek II)`;
+            statusBadgeCls = 'bg-amber-100 text-amber-900 border-amber-300';
+            severity = 2;
+          }
+
+          const sumberDataLabel = hasDetailData
+            ? (propPayCount > 0 ? 'Campuran (Kasir Detail + Kolektif)' : 'Aktual Per Anggota (Kasir)')
+            : (loanPays.length > 0 ? 'Estimasi Proporsional (Kolektif)' : 'Belum Ada Setoran');
+
+          const pctKembali = plafon > 0 ? Math.min(100, (realPokok / plafon) * 100) : 0;
+
+          rows.push({
+            loanId: loan.id,
+            groupId: loan.groupId,
+            groupNama: grp?.nama || '-',
+            desa: grp?.desa || '-',
+            noSPK: loan.noSPK || loan.noBAV || '-',
+            sumberDana: loan.sumberDana,
+            tenor,
+            jasaPct,
+            dueCount,
+            memberIdx: idx,
+            nama,
+            nik,
+            hp,
+            jabatan: r.jabatan || 'Anggota',
+            usaha: r.usaha || ktp?.usaha || '-',
+            plafon,
+            angPokokBln,
+            angJasaBln,
+            targetPokokSd,
+            targetJasaSd,
+            targetTotalSd,
+            realPokok,
+            realJasa,
+            realDenda,
+            sisaPokok,
+            tunggakanPokok,
+            tunggakanJasa,
+            totalTunggakan,
+            bulanNunggak,
+            jmlSetorBayar,
+            jmlMangkir,
+            mangkirTerakhir,
+            tglSetorTerakhir,
+            hasDetailData,
+            sumberDataLabel,
+            statusKey,
+            statusLabel,
+            statusBadgeCls,
+            severity,
+            pctKembali,
+            history
+          });
+
+          gSum.totalAnggota++;
+          if (severity >= 2) {
+            gSum.countBermasalah++;
+            gSum.totalTunggakan += totalTunggakan;
+          }
+          if (severity >= 5) gSum.countMacet++;
+          if (mangkirTerakhir) gSum.countMangkirTerakhir++;
+        });
+      });
+
+      // Urutkan: Macet & Tunggakan terbesar paling atas agar langsung terlihat pengurus
+      rows.sort((a, b) => b.severity - a.severity || b.totalTunggakan - a.totalTunggakan || a.groupNama.localeCompare(b.groupNama));
+
+      const summary = {
+        totalAnggota: rows.length,
+        countLancar: rows.filter(x => x.statusKey === 'LANCAR' || x.statusKey === 'LUNAS').length,
+        countNunggak13: rows.filter(x => ['PERHATIAN', 'KURANG_LANCAR', 'DIRAGUKAN'].includes(x.statusKey)).length,
+        countMacet: rows.filter(x => x.statusKey === 'MACET').length,
+        countBermasalah: rows.filter(x => x.severity >= 2).length,
+        countMangkirTerakhir: rows.filter(x => x.mangkirTerakhir).length,
+        countAktualKasir: rows.filter(x => x.hasDetailData).length,
+        totalPlafon: rows.reduce((s, x) => s + x.plafon, 0),
+        totalRealPokok: rows.reduce((s, x) => s + x.realPokok, 0),
+        totalRealJasa: rows.reduce((s, x) => s + x.realJasa, 0),
+        totalSisaPokok: rows.reduce((s, x) => s + x.sisaPokok, 0),
+        totalTunggakanPokok: rows.reduce((s, x) => s + x.tunggakanPokok, 0),
+        totalTunggakanJasa: rows.reduce((s, x) => s + x.tunggakanJasa, 0),
+        totalTunggakan: rows.reduce((s, x) => s + x.totalTunggakan, 0)
+      };
+
+      const groupAlerts = Array.from(groupSummaryMap.values())
+        .sort((a, b) => b.countBermasalah - a.countBermasalah || b.totalTunggakan - a.totalTunggakan);
+
+      return { rows, summary, groupAlerts, asOfDate: dt };
+    }
+
+    function getFilteredLppDetailAnggota() {
+      const data = buildLppDetailAnggotaRows(globalFundFilter, reportFilter.dateTo);
+      const q = (lppKelompokUI.searchMember || '').trim().toLowerCase();
+      const fDesa = lppKelompokUI.filterDesa || 'ALL';
+      const fGrp = lppKelompokUI.filterGroupId || 'ALL';
+      const fSt = lppKelompokUI.filterMemberStatus || 'ALL';
+
+      const filtered = data.rows.filter(m => {
+        if (fDesa !== 'ALL' && m.desa !== fDesa) return false;
+        if (fGrp !== 'ALL' && m.groupId !== fGrp) return false;
+        if (fSt === 'BERMASALAH' && m.severity < 2) return false;
+        else if (fSt === 'MACET' && m.statusKey !== 'MACET') return false;
+        else if (fSt === 'NUNGGAK' && !['PERHATIAN', 'KURANG_LANCAR', 'DIRAGUKAN'].includes(m.statusKey)) return false;
+        else if (fSt === 'MANGKIR' && !m.mangkirTerakhir && m.jmlMangkir === 0) return false;
+        else if (fSt === 'LANCAR' && m.statusKey !== 'LANCAR') return false;
+        else if (fSt === 'LUNAS' && m.statusKey !== 'LUNAS') return false;
+        if (q) {
+          const hay = `${m.nama} ${m.nik} ${m.hp} ${m.groupNama} ${m.desa} ${m.noSPK} ${m.jabatan}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      return { ...data, filtered };
+    }
+
+    function renderLppDetailAnggotaTabHTML() {
+      const { rows, filtered, summary, groupAlerts, asOfDate } = getFilteredLppDetailAnggota();
+      const uniqueGroups = Array.from(new Map(rows.map(r => [r.groupId, { id: r.groupId, nama: r.groupNama, desa: r.desa }])).values())
+        .sort((a, b) => a.nama.localeCompare(b.nama));
+      const problemGroups = groupAlerts.filter(g => g.countBermasalah > 0 || g.propPayCount > 0);
+      const subTotPlafon = filtered.reduce((s, x) => s + x.plafon, 0);
+      const subTotRealP = filtered.reduce((s, x) => s + x.realPokok, 0);
+      const subTotRealJ = filtered.reduce((s, x) => s + x.realJasa, 0);
+      const subTotSisa = filtered.reduce((s, x) => s + x.sisaPokok, 0);
+      const subTotTunggP = filtered.reduce((s, x) => s + x.tunggakanPokok, 0);
+      const subTotTunggJ = filtered.reduce((s, x) => s + x.tunggakanJasa, 0);
+
+      return `
+        <div class="space-y-4 text-xs">
+          <!-- KPI DETEKSI ANGGOTA MACET / NUNGGAK -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-white rounded-2xl p-4 border shadow-sm">
+              <div class="text-[10px] font-bold uppercase text-slate-500">Total Anggota Terpantau</div>
+              <div class="text-2xl font-extrabold text-slate-900 mt-0.5">${summary.totalAnggota} <span class="text-xs font-medium text-slate-500">Org</span></div>
+              <div class="text-[10px] text-slate-500 mt-0.5">${summary.countAktualKasir} data aktual kasir • ${summary.totalAnggota - summary.countAktualKasir} estimasi</div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 border border-emerald-200 shadow-sm cursor-pointer" onclick="lppKelompokUI.filterMemberStatus='LANCAR'; renderCurrentPage()">
+              <div class="text-[10px] font-bold uppercase text-emerald-700">Anggota Lancar / Lunas</div>
+              <div class="text-2xl font-extrabold text-emerald-700 mt-0.5">${summary.countLancar} <span class="text-xs font-medium text-slate-500">Org</span></div>
+              <div class="text-[10px] text-emerald-700 font-semibold mt-0.5">Tertib angsuran sesuai jadwal</div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 border border-amber-300 shadow-sm cursor-pointer" onclick="lppKelompokUI.filterMemberStatus='NUNGGAK'; renderCurrentPage()">
+              <div class="text-[10px] font-bold uppercase text-amber-800">Menunggak (1–3 Bln) / Mangkir</div>
+              <div class="text-2xl font-extrabold text-amber-700 mt-0.5">${summary.countNunggak13} <span class="text-xs font-medium text-slate-500">Org</span></div>
+              <div class="text-[10px] text-amber-800 font-semibold mt-0.5">${summary.countMangkirTerakhir > 0 ? `⚠ ${summary.countMangkirTerakhir} mangkir setoran terakhir` : 'Perlu pembinaan / pengingat WA'}</div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 border border-rose-300 bg-rose-50/30 shadow-sm cursor-pointer" onclick="lppKelompokUI.filterMemberStatus='BERMASALAH'; renderCurrentPage()">
+              <div class="text-[10px] font-bold uppercase text-rose-700">Macet (≥4 Bln) &amp; Total Tunggakan</div>
+              <div class="text-lg font-extrabold text-rose-700 mt-0.5 tabular-nums">${summary.countMacet} Macet • ${formatRp(summary.totalTunggakan)}</div>
+              <div class="text-[10px] text-rose-600 font-semibold mt-0.5">Pokok ${formatRp(summary.totalTunggakanPokok)} • Jasa ${formatRp(summary.totalTunggakanJasa)}</div>
+            </div>
+          </div>
+
+          <!-- PANDUAN DETEKSI KASIR + RINGKASAN KELOMPOK BERMASALAH -->
+          ${problemGroups.length > 0 ? `
+            <div class="bg-amber-50/70 rounded-2xl border border-amber-200 p-4 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="font-extrabold text-amber-950 text-xs flex items-center gap-1.5">
+                  <i data-lucide="radar" class="w-4 h-4 text-rose-600"></i>
+                  <span>Radar Deteksi Anggota Bermasalah &amp; Status Input Kasir Per Kelompok</span>
+                </div>
+                <span class="text-[10.5px] text-amber-800">Tip: Saat terima setoran di Kasir POS, pilih tab <b>Rincian Per Anggota</b> dan hapus centang anggota yang tidak bayar agar langsung terdeteksi di sini.</span>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
+                ${problemGroups.slice(0, 6).map(g => `
+                  <div class="p-2.5 rounded-xl bg-white border ${g.countBermasalah > 0 ? 'border-rose-200' : 'border-amber-200'} flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="font-bold text-slate-900 truncate">${g.groupNama} <span class="text-[10px] text-slate-500">(Ds. ${g.desa})</span></div>
+                      <div class="text-[10px] mt-0.5">
+                        ${g.countBermasalah > 0
+                          ? `<b class="text-rose-700">${g.countBermasalah}/${g.totalAnggota} anggota nunggak</b> • ${formatRp(g.totalTunggakan)}`
+                          : `<span class="text-amber-800">${g.propPayCount} setoran masih kolektif (bisa dipecah)</span>`}
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      ${g.latestPropPayId ? `<button type="button" onclick="openSplitPaymentMemberModal('${g.latestPropPayId}')" title="Pecah setoran kolektif terakhir ke masing-masing anggota" class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[10px] font-bold">Pecah</button>` : ''}
+                      <button type="button" onclick="lppKelompokUI.filterGroupId='${g.groupId}'; renderCurrentPage()" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-rose-700 text-white text-[10px] font-bold">Saring</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- FILTER & TABEL UTAMA LPP DETAIL ANGGOTA -->
+          <div class="bg-white rounded-2xl border shadow-sm overflow-hidden">
+            <div class="p-3.5 border-b bg-slate-50 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="font-extrabold text-slate-900 text-xs uppercase tracking-wide">LPP Detail Per Anggota — Deteksi Anggota Macet / Nunggak (Per ${formatDateLongID(asOfDate)})</div>
+                  <div class="text-[11px] text-slate-500">Membandingkan kewajiban angsuran jatuh tempo setiap anggota dengan realisasi setoran di Kasir POS.</div>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" onclick="openWaShareLppAnggotaMacet()" class="px-3 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold text-[11px] flex items-center gap-1.5 transition">
+                    <i data-lucide="send" class="w-3.5 h-3.5"></i> Kirim WA Daftar Macet
+                  </button>
+                  <button type="button" onclick="printLppDetailAnggotaA4()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] flex items-center gap-1.5 transition">
+                    <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak LPP Anggota (A4)
+                  </button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <input value="${escapeHtmlAttr(lppKelompokUI.searchMember || '')}" oninput="lppKelompokUI.searchMember=this.value; renderCurrentPage()" placeholder="Cari nama anggota, NIK, HP, kelompok, No. SPK..." class="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl border bg-white text-xs" />
+                <select onchange="lppKelompokUI.filterDesa=this.value; renderCurrentPage()" class="px-2.5 py-1.5 rounded-xl border bg-white font-semibold">
+                  <option value="ALL">Semua Desa</option>
+                  ${DESA_SAMARANG.map(d => `<option value="${d}" ${lppKelompokUI.filterDesa===d?'selected':''}>Desa ${d}</option>`).join('')}
+                </select>
+                <select onchange="lppKelompokUI.filterGroupId=this.value; renderCurrentPage()" class="px-2.5 py-1.5 rounded-xl border bg-white font-semibold max-w-[210px]">
+                  <option value="ALL">Semua Kelompok (${uniqueGroups.length})</option>
+                  ${uniqueGroups.map(g => `<option value="${g.id}" ${lppKelompokUI.filterGroupId===g.id?'selected':''}>${g.nama} (Ds. ${g.desa})</option>`).join('')}
+                </select>
+                <select onchange="lppKelompokUI.filterMemberStatus=this.value; renderCurrentPage()" class="px-2.5 py-1.5 rounded-xl border bg-white font-bold">
+                  <option value="ALL" ${lppKelompokUI.filterMemberStatus==='ALL'?'selected':''}>Semua Status (${rows.length})</option>
+                  <option value="BERMASALAH" ${lppKelompokUI.filterMemberStatus==='BERMASALAH'?'selected':''}>⚠ Menunggak &amp; Macet Saja (${summary.countBermasalah})</option>
+                  <option value="MACET" ${lppKelompokUI.filterMemberStatus==='MACET'?'selected':''}>🔴 Macet ≥ 4 Bln (${summary.countMacet})</option>
+                  <option value="NUNGGAK" ${lppKelompokUI.filterMemberStatus==='NUNGGAK'?'selected':''}>🟠 Menunggak 1–3 Bln (${summary.countNunggak13})</option>
+                  <option value="MANGKIR" ${lppKelompokUI.filterMemberStatus==='MANGKIR'?'selected':''}>⚠ Pernah Mangkir di Kasir</option>
+                  <option value="LANCAR" ${lppKelompokUI.filterMemberStatus==='LANCAR'?'selected':''}>🟢 Lancar Saja</option>
+                  <option value="LUNAS" ${lppKelompokUI.filterMemberStatus==='LUNAS'?'selected':''}>✓ Lunas</option>
+                </select>
+                ${(lppKelompokUI.filterGroupId !== 'ALL' || lppKelompokUI.filterMemberStatus !== 'ALL' || lppKelompokUI.searchMember) ? `
+                  <button type="button" onclick="lppKelompokUI.filterGroupId='ALL'; lppKelompokUI.filterMemberStatus='ALL'; lppKelompokUI.searchMember=''; renderCurrentPage()" class="px-2.5 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-[11px]">Reset</button>
+                ` : ''}
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-[11.5px] text-left">
+                <thead class="bg-slate-100 uppercase border-b text-[10px]">
+                  <tr>
+                    <th class="p-2 text-center w-8">No</th>
+                    <th class="p-2">Nama Anggota &amp; Kontak</th>
+                    <th class="p-2">Kelompok &amp; SPK</th>
+                    <th class="p-2 text-right">Plafon Acc</th>
+                    <th class="p-2 text-right">Target s/d Tgl Ini</th>
+                    <th class="p-2 text-right">Setoran Kasir</th>
+                    <th class="p-2 text-right">Sisa Pokok</th>
+                    <th class="p-2 text-right bg-rose-50/70 text-rose-900">Tunggakan (P+J)</th>
+                    <th class="p-2 text-center">Status Deteksi</th>
+                    <th class="p-2 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y">
+                  ${filtered.length === 0 ? `
+                    <tr><td colspan="10" class="p-8 text-center text-slate-400">
+                      ${rows.length === 0
+                        ? 'Belum ada SPK Aktif dengan rincian anggota. Buat pengajuan & pencairan SPK terlebih dahulu atau migrasikan pinjaman berjalan.'
+                        : 'Tidak ada data anggota yang cocok dengan filter yang dipilih.'}
+                    </td></tr>
+                  ` : filtered.map((m, i) => `
+                    <tr class="${m.statusKey === 'MACET' ? 'bg-rose-50/60' : m.severity >= 2 ? 'bg-amber-50/35' : ''}">
+                      <td class="p-2 text-center font-semibold">${i + 1}</td>
+                      <td class="p-2">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          <b class="text-slate-900">${m.nama}</b>
+                          <span class="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 text-[9.5px] font-bold">${m.jabatan}</span>
+                        </div>
+                        <div class="text-[10px] text-slate-500 font-mono">${m.nik ? 'NIK ' + m.nik : 'NIK -'}${m.hp ? ' • HP ' + m.hp : ''}</div>
+                        ${m.mangkirTerakhir ? `<span class="inline-block mt-0.5 px-1.5 py-0.2 rounded bg-rose-600 text-white text-[9px] font-extrabold">⚠ Mangkir Setoran Terakhir</span>` : ''}
+                      </td>
+                      <td class="p-2">
+                        <b class="text-slate-800">${m.groupNama}</b>
+                        <div class="text-[10px] text-slate-500">Ds. ${m.desa} • <span class="font-mono">${m.noSPK}</span></div>
+                      </td>
+                      <td class="p-2 text-right tabular-nums">
+                        <b>${formatRp(m.plafon)}</b>
+                        <div class="text-[9.5px] text-slate-500">${formatRp(m.angPokokBln + m.angJasaBln)}/bln</div>
+                      </td>
+                      <td class="p-2 text-right tabular-nums">
+                        <div class="font-semibold text-slate-800">P: ${formatRp(m.targetPokokSd)}</div>
+                        <div class="text-[10px] text-slate-500">J: ${formatRp(m.targetJasaSd)} (${m.dueCount} bln)</div>
+                      </td>
+                      <td class="p-2 text-right tabular-nums">
+                        <div class="font-bold text-emerald-800">P: ${formatRp(m.realPokok)}</div>
+                        <div class="text-[10px] text-blue-700">J: ${formatRp(m.realJasa)}</div>
+                        <span class="inline-block px-1 py-0.2 rounded text-[9px] font-bold ${m.hasDetailData ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-500'}">${m.hasDetailData ? 'Aktual Kasir' : 'Kolektif'}</span>
+                      </td>
+                      <td class="p-2 text-right font-extrabold text-slate-900 tabular-nums">
+                        ${formatRp(m.sisaPokok)}
+                        <div class="text-[9.5px] text-slate-500">${m.pctKembali.toFixed(0)}% kembali</div>
+                      </td>
+                      <td class="p-2 text-right tabular-nums bg-rose-50/25">
+                        ${m.totalTunggakan > 0 ? `
+                          <b class="${m.statusKey==='MACET'?'text-rose-700 text-xs':'text-amber-900'}">${formatRp(m.totalTunggakan)}</b>
+                          <div class="text-[9.5px] text-rose-700">P: ${formatRp(m.tunggakanPokok)} | J: ${formatRp(m.tunggakanJasa)}</div>
+                        ` : '<span class="text-emerald-700 font-bold">Rp 0</span>'}
+                      </td>
+                      <td class="p-2 text-center">
+                        <span class="inline-block px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border ${m.statusBadgeCls} whitespace-nowrap">${m.statusLabel}</span>
+                        ${m.jmlMangkir > 0 ? `<div class="text-[9.5px] text-rose-700 font-bold mt-0.5">${m.jmlMangkir}x mangkir kasir</div>` : ''}
+                      </td>
+                      <td class="p-2 text-right whitespace-nowrap space-x-1">
+                        <button type="button" onclick="openMemberLppDetailModal('${m.loanId}', ${m.memberIdx})" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold">Riwayat</button>
+                        <button type="button" onclick="openWaShareMemberTunggakan('${m.loanId}', ${m.memberIdx})" title="Kirim Pengingat Tagihan / Tunggakan langsung ke WA Anggota ini" class="px-2 py-1 rounded-lg bg-green-600 hover:bg-green-700 text-white text-[10px] font-bold">WA</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+                ${filtered.length > 0 ? `
+                  <tfoot class="bg-slate-100 font-extrabold border-t-2 text-[11px]">
+                    <tr>
+                      <td colspan="3" class="p-2.5">TOTAL (${filtered.length} Anggota Ditampilkan)</td>
+                      <td class="p-2.5 text-right tabular-nums">${formatRp(subTotPlafon)}</td>
+                      <td class="p-2.5 text-right tabular-nums">-</td>
+                      <td class="p-2.5 text-right tabular-nums text-emerald-800">P: ${formatRp(subTotRealP)}<div class="text-[9.5px] text-blue-700">J: ${formatRp(subTotRealJ)}</div></td>
+                      <td class="p-2.5 text-right tabular-nums">${formatRp(subTotSisa)}</td>
+                      <td class="p-2.5 text-right tabular-nums text-rose-800">${formatRp(subTotTunggP + subTotTunggJ)}<div class="text-[9.5px]">P: ${formatRp(subTotTunggP)} | J: ${formatRp(subTotTunggJ)}</div></td>
+                      <td colspan="2"></td>
+                    </tr>
+                  </tfoot>
+                ` : ''}
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- Modal Riwayat Setoran Kasir Per Anggota (Kartu Kontrol Individu) ---
+    function openMemberLppDetailModal(loanId, memberIdx) {
+      const { rows } = buildLppDetailAnggotaRows('ALL', reportFilter.dateTo);
+      const m = rows.find(x => x.loanId === loanId && x.memberIdx === Number(memberIdx));
+      if (!m) return;
+
+      const body = `
+        <div class="space-y-4 text-xs">
+          <div class="p-4 rounded-2xl bg-slate-900 text-white grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div class="sm:col-span-2">
+              <div class="text-[10px] text-amber-300 font-bold uppercase">${m.groupNama} • DESA ${m.desa.toUpperCase()} • ${m.noSPK}</div>
+              <div class="text-base font-extrabold mt-0.5">${m.nama} <span class="text-xs font-normal text-slate-300">(${m.jabatan})</span></div>
+              <div class="text-[11px] text-slate-300 font-mono mt-0.5">NIK: ${m.nik || '-'} • HP: ${m.hp || '-'} • Usaha: ${m.usaha}</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-slate-400">Plafon / Sisa Pokok</div>
+              <div class="text-sm font-extrabold text-emerald-300 mt-0.5 tabular-nums">${formatRp(m.plafon)}</div>
+              <div class="text-[11px] text-white">Sisa: <b>${formatRp(m.sisaPokok)}</b></div>
+            </div>
+            <div>
+              <div class="text-[10px] text-slate-400">Tunggakan &amp; Status</div>
+              <div class="text-sm font-extrabold ${m.totalTunggakan > 0 ? 'text-rose-400' : 'text-emerald-400'} mt-0.5 tabular-nums">${formatRp(m.totalTunggakan)}</div>
+              <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${m.statusBadgeCls}">${m.statusLabel}</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div class="p-3 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Wajib Angsuran/Bln</div><b class="text-slate-900 tabular-nums">${formatRp(m.angPokokBln + m.angJasaBln)}</b><div class="text-[10px] text-slate-500">P ${formatRp(m.angPokokBln)} + J ${formatRp(m.angJasaBln)}</div></div>
+            <div class="p-3 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Target s/d ${formatDateID(reportFilter.dateTo)}</div><b class="text-slate-900 tabular-nums">${formatRp(m.targetTotalSd)}</b><div class="text-[10px] text-slate-500">${m.dueCount} bulan jatuh tempo</div></div>
+            <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200"><div class="text-[10px] text-emerald-700">Total Setoran Kasir</div><b class="text-emerald-900 tabular-nums">${formatRp(m.realPokok + m.realJasa)}</b><div class="text-[10px] text-emerald-700">${m.jmlSetorBayar}x setor • ${m.jmlMangkir}x mangkir</div></div>
+            <div class="p-3 rounded-xl ${m.totalTunggakan > 0 ? 'bg-rose-50 border-rose-200' : 'bg-slate-50 border'}"><div class="text-[10px] ${m.totalTunggakan > 0 ? 'text-rose-700' : 'text-slate-500'}">Tunggakan Saat Ini</div><b class="${m.totalTunggakan > 0 ? 'text-rose-700' : 'text-emerald-700'} tabular-nums">${formatRp(m.totalTunggakan)}</b><div class="text-[10px] text-slate-500">P ${formatRp(m.tunggakanPokok)} + J ${formatRp(m.tunggakanJasa)}</div></div>
+          </div>
+
+          <div>
+            <div class="font-bold text-slate-900 uppercase mb-2 flex items-center justify-between">
+              <span>Riwayat Transaksi Setoran Kasir Kelompok (${m.history.length} Kali)</span>
+              <span class="text-[10.5px] font-normal text-slate-500">Klik "Pecah/Ubah" jika setoran masih kolektif</span>
+            </div>
+            <div class="border rounded-xl overflow-hidden max-h-64 overflow-y-auto">
+              <table class="w-full text-[11px] text-left">
+                <thead class="bg-slate-100 uppercase sticky top-0">
+                  <tr>
+                    <th class="p-2">Tanggal &amp; Kuitansi</th>
+                    <th class="p-2 text-center">Angs #</th>
+                    <th class="p-2 text-right">Pokok Disetor</th>
+                    <th class="p-2 text-right">Jasa Disetor</th>
+                    <th class="p-2 text-right">Denda</th>
+                    <th class="p-2 text-center">Status &amp; Sumber</th>
+                    <th class="p-2 text-right">Koreksi</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y">
+                  ${m.history.length === 0 ? '<tr><td colspan="7" class="p-5 text-center text-slate-400">Belum ada transaksi setoran kasir pada SPK ini.</td></tr>' :
+                    m.history.map(h => `
+                      <tr class="${h.statusTx === 'MANGKIR' ? 'bg-rose-50/70' : ''}">
+                        <td class="p-2"><b>${formatDateID(h.tglSetor)}</b><div class="font-mono text-[10px] text-slate-500">${h.noKuitansi}</div></td>
+                        <td class="p-2 text-center font-bold">#${h.angsuranKe || '-'}</td>
+                        <td class="p-2 text-right tabular-nums font-semibold">${formatRp(h.bayarPokok)}</td>
+                        <td class="p-2 text-right tabular-nums">${formatRp(h.bayarJasa)}</td>
+                        <td class="p-2 text-right tabular-nums">${h.bayarDenda > 0 ? formatRp(h.bayarDenda) : '-'}</td>
+                        <td class="p-2 text-center">
+                          <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold ${h.statusTx==='MANGKIR'?'bg-rose-600 text-white':h.statusTx==='PENUH'?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-900'}">${h.statusTx}</span>
+                          <div class="text-[9px] text-slate-500 mt-0.5">${h.mode === 'DETAIL' ? 'Aktual Kasir' : 'Proporsional'}</div>
+                        </td>
+                        <td class="p-2 text-right">
+                          <button type="button" onclick="openSplitPaymentMemberModal('${h.payId}')" class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[10px] font-bold">Pecah/Ubah</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+
+      openModal(
+        `Kartu LPP &amp; Riwayat Setoran Anggota — ${m.nama}`,
+        body,
+        `<button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Tutup</button>
+         <button type="button" onclick="openWaShareMemberTunggakan('${m.loanId}', ${m.memberIdx})" class="px-4 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold">Kirim WA ke Anggota (TTD+Cap)</button>`,
+        'max-w-4xl'
+      );
+    }
+
+    // --- Modal Pecah / Edit Rincian Setoran Kasir Per Anggota (100% Sinkron Kuitansi & Neraca) ---
+    function openSplitPaymentMemberModal(payId) {
+      const pay = APP_STATE.payments.find(p => p.id === payId);
+      if (!pay) return;
+      const loan = APP_STATE.loans.find(l => l.id === pay.loanId);
+      if (!loan || !Array.isArray(loan.rincianAnggota) || loan.rincianAnggota.length === 0) {
+        showToast('Transaksi ini tidak memiliki rincian daftar anggota SPK.', 'warning');
+        return;
+      }
+      const grp = APP_STATE.groups.find(g => g.id === pay.groupId);
+      const currentRows = (Array.isArray(pay.rincianAnggotaBayar) && pay.rincianAnggotaBayar.length > 0)
+        ? pay.rincianAnggotaBayar
+        : buildProportionalMemberBreakdown(loan, pay.pokok, pay.jasa, pay.denda || 0);
+
+      const body = `
+        <form id="form-split-pay-member" class="space-y-3 text-xs">
+          <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-950 space-y-1">
+            <div class="font-extrabold">Pecah / Koreksi Rincian Setoran Per Anggota — ${pay.noKuitansi}</div>
+            <div class="text-[11px] text-indigo-800">
+              Kelompok: <b>${grp?.nama || '-'}</b> • Tanggal: <b>${formatDateLongID(pay.tglSetor)}</b> •
+              Total Kuitansi: <b>Pokok ${formatRp(pay.pokok)}</b> | <b>Jasa ${formatRp(pay.jasa)}</b>${pay.denda > 0 ? ` | <b>Denda ${formatRp(pay.denda)}</b>` : ''}
+            </div>
+            <div class="text-[10.5px] text-slate-600">Tidak mengubah Neraca/BKU — hanya mencatat siapa anggota yang benar-benar bayar dan siapa yang mangkir (Rp 0) agar LPP Detail Anggota 100% akurat!</div>
+          </div>
+
+          <div class="border rounded-xl overflow-hidden max-h-72 overflow-y-auto">
+            <table class="w-full text-[11px] text-left">
+              <thead class="bg-slate-100 uppercase sticky top-0">
+                <tr>
+                  <th class="p-2 text-center w-9">Bayar</th>
+                  <th class="p-2">Nama Anggota &amp; Plafon</th>
+                  <th class="p-2 text-right">Pokok Disetor</th>
+                  <th class="p-2 text-right">Jasa Disetor</th>
+                  <th class="p-2 text-right">Denda</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y">
+                ${currentRows.map(r => `
+                  <tr class="sp-row ${(r.bayarPokok + r.bayarJasa) <= 0 ? 'bg-rose-50/70' : ''}" data-idx="${r.idx}" data-nik="${escapeHtmlAttr(r.nik || '')}" data-nama="${escapeHtmlAttr(r.nama || '')}" data-jabatan="${escapeHtmlAttr(r.jabatan || 'Anggota')}" data-plafon="${r.plafon || 0}" data-target-pokok="${r.targetPokok || 0}" data-target-jasa="${r.targetJasa || 0}">
+                    <td class="p-2 text-center"><input type="checkbox" ${(r.bayarPokok + r.bayarJasa) > 0 ? 'checked' : ''} onchange="toggleSplitPayRow(this)" class="sp-chk w-4 h-4 accent-emerald-700" /></td>
+                    <td class="p-2"><b>${r.nama}</b><div class="text-[9.5px] text-slate-500">Plafon ${formatRp(r.plafon)} • Wajib P ${formatRp(r.targetPokok)} / J ${formatRp(r.targetJasa)}</div></td>
+                    <td class="p-2 text-right"><input type="text" inputmode="numeric" value="${formatRibuan(r.bayarPokok || 0)}" oninput="updateSplitPayTotal(${pay.pokok}, ${pay.jasa}, ${pay.denda || 0})" class="rp-input tabular-nums sp-pokok w-28 text-right px-2 py-1 border rounded font-bold bg-white" /></td>
+                    <td class="p-2 text-right"><input type="text" inputmode="numeric" value="${formatRibuan(r.bayarJasa || 0)}" oninput="updateSplitPayTotal(${pay.pokok}, ${pay.jasa}, ${pay.denda || 0})" class="rp-input tabular-nums sp-jasa w-24 text-right px-2 py-1 border rounded font-bold bg-white" /></td>
+                    <td class="p-2 text-right"><input type="text" inputmode="numeric" value="${formatRibuan(r.bayarDenda || 0)}" oninput="updateSplitPayTotal(${pay.pokok}, ${pay.jasa}, ${pay.denda || 0})" class="rp-input tabular-nums sp-denda w-20 text-right px-2 py-1 border rounded font-semibold bg-white" /></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <div id="split-pay-check-bar" class="p-3 rounded-xl border bg-slate-50 flex flex-wrap items-center justify-between gap-2 font-bold"></div>
+        </form>
+      `;
+
+      openModal(
+        `Rincian Setoran Kasir Per Anggota — ${pay.noKuitansi}`,
+        body,
+        `<button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Batal</button>
+         <button type="button" onclick="saveSplitPaymentMember('${pay.id}')" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Simpan Rincian Anggota</button>`,
+        'max-w-3xl'
+      );
+      updateSplitPayTotal(pay.pokok, pay.jasa, pay.denda || 0);
+    }
+
+    function toggleSplitPayRow(chk) {
+      const tr = chk?.closest('.sp-row');
+      if (!tr) return;
+      const pEl = tr.querySelector('.sp-pokok');
+      const jEl = tr.querySelector('.sp-jasa');
+      if (chk.checked) {
+        if (pEl) pEl.value = formatRibuan(Number(tr.dataset.targetPokok) || 0);
+        if (jEl) jEl.value = formatRibuan(Number(tr.dataset.targetJasa) || 0);
+        tr.classList.remove('bg-rose-50/70');
+      } else {
+        if (pEl) pEl.value = '0';
+        if (jEl) jEl.value = '0';
+        tr.classList.add('bg-rose-50/70');
+      }
+      const pInput = tr.querySelector('.sp-pokok');
+      if (pInput) pInput.dispatchEvent(new Event('input'));
+    }
+
+    function updateSplitPayTotal(reqPokok, reqJasa, reqDenda) {
+      let sp = 0, sj = 0, sd = 0, mangkir = 0;
+      document.querySelectorAll('#form-split-pay-member .sp-row').forEach(tr => {
+        const vp = parseRpInput(tr.querySelector('.sp-pokok')?.value);
+        const vj = parseRpInput(tr.querySelector('.sp-jasa')?.value);
+        const vd = parseRpInput(tr.querySelector('.sp-denda')?.value);
+        sp += vp; sj += vj; sd += vd;
+        if (vp + vj <= 0) { mangkir++; tr.classList.add('bg-rose-50/70'); }
+        else tr.classList.remove('bg-rose-50/70');
+      });
+      const diffP = sp - reqPokok;
+      const diffJ = sj - reqJasa;
+      const diffD = sd - reqDenda;
+      const ok = diffP === 0 && diffJ === 0 && diffD === 0;
+      const bar = document.getElementById('split-pay-check-bar');
+      if (bar) {
+        bar.className = `p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2 font-bold ${ok ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-amber-50 border-amber-300 text-amber-950'}`;
+        bar.innerHTML = `
+          <span>Jumlah Input: Pokok ${formatRp(sp)} | Jasa ${formatRp(sj)}${reqDenda > 0 ? ` | Denda ${formatRp(sd)}` : ''} • Mangkir: <b class="text-rose-700">${mangkir} Org</b></span>
+          <span>${ok ? '✓ Cocok 100% dengan Kuitansi' : `Selisih → Pokok: ${formatRp(diffP)}, Jasa: ${formatRp(diffJ)}`}</span>
+        `;
+      }
+    }
+
+    function saveSplitPaymentMember(payId) {
+      const pay = APP_STATE.payments.find(p => p.id === payId);
+      if (!pay) return;
+      let sp = 0, sj = 0, sd = 0;
+      const rows = Array.from(document.querySelectorAll('#form-split-pay-member .sp-row')).map(tr => {
+        const bp = parseRpInput(tr.querySelector('.sp-pokok')?.value);
+        const bj = parseRpInput(tr.querySelector('.sp-jasa')?.value);
+        const bd = parseRpInput(tr.querySelector('.sp-denda')?.value);
+        const tp = Number(tr.dataset.targetPokok) || 0;
+        const tj = Number(tr.dataset.targetJasa) || 0;
+        sp += bp; sj += bj; sd += bd;
+        return {
+          idx: Number(tr.dataset.idx) || 0,
+          nik: tr.dataset.nik || '',
+          nama: tr.dataset.nama || '-',
+          jabatan: tr.dataset.jabatan || 'Anggota',
+          plafon: Number(tr.dataset.plafon) || 0,
+          targetPokok: tp,
+          targetJasa: tj,
+          bayarPokok: bp,
+          bayarJasa: bj,
+          bayarDenda: bd,
+          statusBayar: (bp + bj <= 0) ? 'MANGKIR' : (bp >= tp && bj >= tj ? 'PENUH' : 'SEBAGIAN')
+        };
+      });
+
+      if (sp !== pay.pokok || sj !== pay.jasa || sd !== (pay.denda || 0)) {
+        showToast(`Total rincian anggota harus sama persis dengan Kuitansi! (Kuitansi: Pokok ${formatRp(pay.pokok)}, Jasa ${formatRp(pay.jasa)})`, 'error');
+        return;
+      }
+
+      pay.rincianAnggotaBayar = rows;
+      pay.modeSetorAnggota = 'DETAIL';
+      const mangkirCnt = rows.filter(x => (x.bayarPokok + x.bayarJasa) <= 0).length;
+      logAudit('LPP Detail Anggota', 'Pecah Setoran Per Anggota', `${pay.noKuitansi} dirinci untuk ${rows.length} anggota (${mangkirCnt} mangkir)`);
+      saveState();
+      closeModal();
+      showToast(`✓ Rincian setoran ${pay.noKuitansi} tersimpan! (${mangkirCnt} anggota mangkir terdeteksi di LPP)`);
+      renderCurrentPage();
+    }
+
+    // --- Cetak LPP Detail Anggota (A4 Resmi + TTD & Cap Digital) ---
+    function printLppDetailAnggotaA4() {
+      const { filtered, asOfDate } = getFilteredLppDetailAnggota();
+      const p = APP_STATE.settings.pejabat || {};
+      const subP = filtered.reduce((s, x) => s + x.plafon, 0);
+      const subRP = filtered.reduce((s, x) => s + x.realPokok, 0);
+      const subRJ = filtered.reduce((s, x) => s + x.realJasa, 0);
+      const subSisa = filtered.reduce((s, x) => s + x.sisaPokok, 0);
+      const subTungg = filtered.reduce((s, x) => s + x.totalTunggakan, 0);
+
+      const html = `
+        <p style="font-size:10px;margin-bottom:6px;">
+          <b>Posisi Per Tanggal:</b> ${formatDateLongID(asOfDate)} &nbsp;|&nbsp;
+          <b>Lingkup Dana:</b> ${fundLabel(globalFundFilter)} &nbsp;|&nbsp;
+          <b>Jumlah Anggota Ditampilkan:</b> ${filtered.length} Orang (Berdasarkan Realisasi Setoran Kasir)
+        </p>
+        <table class="print-table" style="font-size:8.4px;">
+          <thead>
+            <tr>
+              <th style="text-align:center;">No</th>
+              <th>Nama Anggota &amp; NIK</th>
+              <th>Kelompok / Desa / SPK</th>
+              <th style="text-align:right;">Plafon</th>
+              <th style="text-align:right;">Target (P+J)</th>
+              <th style="text-align:right;">Setor Kasir (P+J)</th>
+              <th style="text-align:right;">Sisa Pokok</th>
+              <th style="text-align:right;">Tunggakan</th>
+              <th style="text-align:center;">Status / Kolek</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.map((m, idx) => `
+              <tr>
+                <td style="text-align:center;">${idx + 1}</td>
+                <td><b>${m.nama}</b><br/><span style="font-family:monospace;font-size:7.5px;">${m.nik || '-'}${m.hp ? ' • ' + m.hp : ''}</span></td>
+                <td><b>${m.groupNama}</b><br/>Ds. ${m.desa} • ${m.noSPK}</td>
+                <td style="text-align:right;">${formatRpPlain(m.plafon)}</td>
+                <td style="text-align:right;">${formatRpPlain(m.targetTotalSd)}<br/><i>(${m.dueCount} bln)</i></td>
+                <td style="text-align:right;">P: ${formatRpPlain(m.realPokok)}<br/>J: ${formatRpPlain(m.realJasa)}</td>
+                <td style="text-align:right;font-weight:700;">${formatRpPlain(m.sisaPokok)}</td>
+                <td style="text-align:right;font-weight:700;color:${m.totalTunggakan > 0 ? '#b91c1c' : '#065f46'};">${formatRpPlain(m.totalTunggakan)}</td>
+                <td style="text-align:center;font-weight:700;">${m.statusLabel}${m.jmlMangkir > 0 ? `<br/>(${m.jmlMangkir}x mangkir)` : ''}</td>
+              </tr>
+            `).join('')}
+            <tr>
+              <th colspan="3" style="text-align:center;">TOTAL (${filtered.length} ANGGOTA)</th>
+              <th style="text-align:right;">${formatRpPlain(subP)}</th>
+              <th style="text-align:right;">-</th>
+              <th style="text-align:right;">P: ${formatRpPlain(subRP)}<br/>J: ${formatRpPlain(subRJ)}</th>
+              <th style="text-align:right;">${formatRpPlain(subSisa)}</th>
+              <th style="text-align:right;">${formatRpPlain(subTungg)}</th>
+              <th></th>
+            </tr>
+          </tbody>
+        </table>
+      `;
+      printA4('LAPORAN PERKEMBANGAN PERGULIRAN (LPP) DETAIL PER ANGGOTA', html, [
+        { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur || '-' },
+        { top: 'Diperiksa Oleh,', role: 'Manager Keuangan / UPDB', name: p.managerKeuangan || p.ketuaUPDB || '-' },
+        { top: 'Samarang, ' + formatDateLongID(asOfDate), role: 'Staf Kasir / Penagihan', name: p.stafKasir || '-' }
+      ]);
+    }
+
+    // --- Kirim WA Pengingat Tunggakan Langsung ke Nomor HP Anggota (Ber-TTD & Cap Digital) ---
+    function openWaShareMemberTunggakan(loanId, memberIdx) {
+      const { rows, asOfDate } = buildLppDetailAnggotaRows('ALL', reportFilter.dateTo);
+      const m = rows.find(x => x.loanId === loanId && x.memberIdx === Number(memberIdx));
+      if (!m) return;
+      const s = APP_STATE.settings || {};
+      const isLate = m.totalTunggakan > 0 || m.mangkirTerakhir;
+
+      const lines = [
+        `*${(s.namaLembaga || 'BUMDESMA LKD').toUpperCase()}*`,
+        isLate ? `*PEMBERITAHUAN TUNGGAKAN ANGSURAN ANGGOTA*` : `*INFORMASI STATUS ANGSURAN ANGGOTA*`,
+        `────────────────────────`,
+        `Kepada Yth. Bapak/Ibu *${m.nama}*`,
+        `Kelompok : *${m.groupNama}* (Ds. ${m.desa})`,
+        `No. SPK : ${m.noSPK}`,
+        `Posisi Per : ${formatDateLongID(asOfDate)}`,
+        `────────────────────────`,
+        `• Plafon Pinjaman : ${formatRp(m.plafon)} (${m.tenor} bln)`,
+        `• Kewajiban/Bulan : ${formatRp(m.angPokokBln + m.angJasaBln)}`,
+        `• Realisasi Setoran : Pokok ${formatRp(m.realPokok)} | Jasa ${formatRp(m.realJasa)}`,
+        `• Sisa Pokok : *${formatRp(m.sisaPokok)}*`,
+        ...(isLate ? [
+          `*• TUNGGAKAN SAAT INI : ${formatRp(m.totalTunggakan)}*`,
+          `  (Pokok ${formatRp(m.tunggakanPokok)} + Jasa ${formatRp(m.tunggakanJasa)})`,
+          `• Status Deteksi : *${m.statusLabel}*${m.jmlMangkir > 0 ? ` (${m.jmlMangkir}x mangkir)` : ''}`
+        ] : [`• Status : *${m.statusLabel}* (Terima kasih telah mengangsur tertib!)`]),
+        `────────────────────────`,
+        isLate
+          ? `Mohon segera menyelesaikan tunggakan angsuran melalui Pengurus Kelompok atau langsung ke Loket Kasir ${s.namaLembaga || 'BUMDesma'}. Terima kasih.`
+          : `Pertahankan ketertiban angsuran untuk mendapatkan fasilitas IPTW & kemudahan siklus berikutnya.`
+      ];
+
+      openWhatsAppShareModal({
+        groupId: m.groupId,
+        fileName: `LPP_Anggota_${m.nama.replace(/[^a-zA-Z0-9]/g, '_')}`,
+        cardTitle: isLate ? 'PEMBERITAHUAN TUNGGAKAN ANGGOTA' : 'KARTU STATUS ANGSURAN ANGGOTA',
+        cardSub: `${m.groupNama} (Ds. ${m.desa}) • ${m.noSPK}`,
+        rows: [
+          ['Nama Anggota / Jabatan', `${m.nama} (${m.jabatan})`],
+          ['Plafon Pinjaman', `${formatRp(m.plafon)} (${m.tenor} bln)`],
+          ['Target s/d ' + formatDateID(asOfDate), `${formatRp(m.targetTotalSd)} (${m.dueCount} bln)`],
+          ['Realisasi Setoran Kasir', `P: ${formatRp(m.realPokok)} | J: ${formatRp(m.realJasa)}`],
+          ['Sisa Pokok Pinjaman', formatRp(m.sisaPokok)],
+          ['Status Kolektibilitas', m.statusLabel]
+        ],
+        highlightBox: {
+          label: isLate ? 'TOTAL TUNGGAKAN ANGGOTA' : 'STATUS ANGSURAN LANCAR',
+          sub: isLate ? `Pokok ${formatRp(m.tunggakanPokok)} + Jasa ${formatRp(m.tunggakanJasa)}` : 'Tidak ada tunggakan jatuh tempo',
+          value: isLate ? formatRp(m.totalTunggakan) : 'Rp 0'
+        },
+        sigTop: 'Samarang, ' + formatDateLongID(asOfDate),
+        sigRoleKey: 'managerKeuangan',
+        sigRole: 'Manager Keuangan / UPDB',
+        sigName: s.pejabat?.managerKeuangan || '-',
+        message: lines.join('\n')
+      });
+
+      if (m.hp) {
+        setTimeout(() => {
+          const hpInp = document.getElementById('wa-target-phone');
+          if (hpInp) hpInp.value = m.hp;
+        }, 40);
+      }
+    }
+
+    // --- Kirim WA Rekap Daftar Anggota Macet / Menunggak ke WA Grup / Ketua Kelompok ---
+    function openWaShareLppAnggotaMacet() {
+      const { filtered, asOfDate } = getFilteredLppDetailAnggota();
+      const bermasalah = filtered.filter(m => m.severity >= 2);
+      const list = bermasalah.length > 0 ? bermasalah : filtered;
+      if (list.length === 0) {
+        showToast('Tidak ada data anggota untuk dikirim ke WhatsApp.', 'warning');
+        return;
+      }
+      const s = APP_STATE.settings || {};
+      const totTungg = list.reduce((sum, x) => sum + x.totalTunggakan, 0);
+      const singleGroupId = new Set(list.map(x => x.groupId)).size === 1 ? list[0].groupId : '';
+
+      const lines = [
+        `*${(s.namaLembaga || 'BUMDESMA LKD').toUpperCase()}*`,
+        `*DETEKSI LPP ANGGOTA MENUNGGAK / MACET*`,
+        `Per Tanggal : ${formatDateLongID(asOfDate)}`,
+        `────────────────────────`,
+        ...list.slice(0, 15).map((m, i) =>
+          `${i + 1}. *${m.nama}* (${m.groupNama}, Ds. ${m.desa}) — Tunggakan *${formatRp(m.totalTunggakan)}* [${m.statusLabel}]`
+        ),
+        ...(list.length > 15 ? [`...dan ${list.length - 15} anggota lainnya.`] : []),
+        `────────────────────────`,
+        `Total Anggota Bermasalah : *${list.length} Orang*`,
+        `*Total Tunggakan : ${formatRp(totTungg)}*`,
+        `Mohon pengurus kelompok & tim penagihan segera melakukan pembinaan lapangan.`
+      ];
+
+      openWhatsAppShareModal({
+        groupId: singleGroupId,
+        fileName: `Daftar_Anggota_Macet_${asOfDate}`,
+        cardTitle: 'DETEKSI ANGGOTA MENUNGGAK / MACET (LPP)',
+        cardSub: `Per ${formatDateLongID(asOfDate)} • Sumber: Data Setoran Kasir`,
+        rows: list.slice(0, 8).map((m, i) => [
+          `${i + 1}. ${m.nama} (${m.groupNama})`,
+          `${formatRp(m.totalTunggakan)} • ${m.bulanNunggak || 1} Bln`
+        ]),
+        highlightBox: {
+          label: `TOTAL TUNGGAKAN (${list.length} ANGGOTA)`,
+          sub: 'Berdasarkan realisasi setoran kasir s/d ' + formatDateLongID(asOfDate),
+          value: formatRp(totTungg)
+        },
+        sigTop: 'Samarang, ' + formatDateLongID(asOfDate),
+        sigRoleKey: 'direktur',
+        sigRole: 'Direktur BUMDesma',
+        sigName: s.pejabat?.direktur || '-',
+        message: lines.join('\n')
+      });
+    }
+
 
   </script>
 </body>
