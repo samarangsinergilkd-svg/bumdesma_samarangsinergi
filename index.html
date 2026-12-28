@@ -49,13 +49,33 @@
       font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
       letter-spacing: -0.02em;
     }
+    /* Pilihan Ukuran Huruf Aplikasi (Kecil · Sedang · Besar) */
+    :root {
+      --ui-table-fs: 12.5px;
+      --ui-th-fs: 11px;
+    }
+    html[data-font-size="small"] {
+      font-size: 14px;
+      --ui-table-fs: 11.5px;
+      --ui-th-fs: 10px;
+    }
+    html[data-font-size="medium"] {
+      font-size: 16px;
+      --ui-table-fs: 12.5px;
+      --ui-th-fs: 11px;
+    }
+    html[data-font-size="large"] {
+      font-size: 18px;
+      --ui-table-fs: 14px;
+      --ui-th-fs: 12px;
+    }
     table {
       font-family: 'Inter', 'Plus Jakarta Sans', sans-serif;
-      font-size: 12.5px;
+      font-size: var(--ui-table-fs);
     }
     th {
       font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-      font-size: 11px;
+      font-size: var(--ui-th-fs);
       letter-spacing: 0.04em;
       padding: 10px 12px !important;
       white-space: nowrap;
@@ -228,34 +248,55 @@
 
     #print-area { display: none; }
     @media print {
+      /* Reset ukuran huruf layar agar cetakan A4 selalu mengikuti standar pembukuan presisi */
+      html, html[data-font-size="small"], html[data-font-size="medium"], html[data-font-size="large"] { font-size: 16px !important; }
       body { background: #ffffff !important; color: #000000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; margin: 0 !important; padding: 0 !important; }
       #login-screen, #app-shell, #toast-container, #modal-overlay, #confirm-overlay { display: none !important; }
-      #print-area { display: block !important; width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; }
-      body.print-a4 { font-size: 10.5px; line-height: 1.45; }
-      body.print-a4 .overflow-x-auto { overflow: visible !important; }
+      #print-area { display: block !important; width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; overflow: visible !important; }
+
+      /* Standar Tipografi & Pembukuan A4 (Portrait & Landscape Anti-Terpotong Saat Dijilid) */
+      body.print-a4 { font-family: 'Segoe UI', Arial, Helvetica, sans-serif !important; font-size: 9.5pt; line-height: 1.42; color: #0f172a !important; }
+      body.print-a4.print-style-formal { font-family: 'Times New Roman', Times, serif !important; font-size: 11pt; line-height: 1.48; }
+      body.print-a4.print-style-formal p { text-align: justify; margin: 0 0 6pt 0; }
+      body.print-a4.print-a4-landscape { font-size: 8.8pt; line-height: 1.35; }
+      body.print-a4 .overflow-x-auto, body.print-a4 .responsive-table-wrap { overflow: visible !important; }
       body.print-a4 thead { display: table-header-group; }
+      body.print-a4 tfoot { display: table-row-group; }
       body.print-a4 tr { page-break-inside: avoid; break-inside: avoid; }
+      body.print-a4 .tabular-nums { font-variant-numeric: tabular-nums; }
+
       body.print-a4 .a4-report-print-wrap table {
         width: 100% !important;
         border-collapse: collapse !important;
-        font-size: 9px !important;
-        line-height: 1.3 !important;
+        font-size: 9pt !important;
+        line-height: 1.32 !important;
+        font-variant-numeric: tabular-nums;
+      }
+      body.print-a4.print-a4-landscape .a4-report-print-wrap table {
+        font-size: 8.2pt !important;
+        line-height: 1.28 !important;
       }
       body.print-a4 .a4-report-print-wrap th,
       body.print-a4 .a4-report-print-wrap td {
-        border: 1px solid #475569 !important;
-        padding: 3.5px 4.5px !important;
+        border: 1px solid #334155 !important;
+        padding: 3.5px 5px !important;
         word-break: break-word;
         white-space: normal !important;
+        vertical-align: middle;
       }
       body.print-a4 .a4-report-print-wrap th {
         background-color: #e2e8f0 !important;
         color: #0f172a !important;
         font-weight: 700 !important;
-        font-size: 8.5px !important;
+        font-size: 8pt !important;
+        text-transform: uppercase;
       }
+      body.print-a4 .a4-report-print-wrap .text-right { text-align: right !important; white-space: nowrap !important; }
+      body.print-a4 .a4-report-print-wrap .text-center { text-align: center !important; }
       body.print-a4 .a4-report-print-wrap .no-print-in-a4,
-      body.print-a4 .a4-report-print-wrap button {
+      body.print-a4 .a4-report-print-wrap button,
+      body.print-a4 .a4-report-print-wrap input[type="search"],
+      body.print-a4 .a4-report-print-wrap select {
         display: none !important;
       }
       body.print-thermal #print-area {
@@ -311,9 +352,11 @@
         font-size: 12pt !important;
         line-height: 1.5 !important;
       }
-      .print-table { width: 100%; border-collapse: collapse; margin-top: 6px; margin-bottom: 10px; }
-      .print-table th, .print-table td { border: 1px solid #334155; padding: 4px 6px !important; text-align: left; }
-      .print-table th { background-color: #e2e8f0 !important; font-weight: 700; }
+      .print-table { width: 100%; border-collapse: collapse; margin-top: 6px; margin-bottom: 10px; font-variant-numeric: tabular-nums; }
+      .print-table th, .print-table td { border: 1px solid #334155; padding: 4px 5.5px !important; text-align: left; vertical-align: middle; word-break: break-word; }
+      .print-table th { background-color: #e2e8f0 !important; color: #0f172a !important; font-weight: 700; }
+      body.print-a4.print-a4-landscape .print-table th,
+      body.print-a4.print-a4-landscape .print-table td { padding: 3.2px 4.5px !important; }
       .print-avoid-break { page-break-inside: avoid; break-inside: avoid; }
       .print-page-break { page-break-before: always; break-before: page; }
     }
@@ -996,7 +1039,7 @@
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <!-- Indikator Status Cloud Supabase (Tampil di HP, Tablet, Laptop & PC) -->
           <div class="inline-flex items-center gap-1">
-            <button type="button" id="header-cloud-pill" onclick="migrasiActiveTab='deploy'; navigate('migrasi')" title="Status Sinkronisasi Cloud Supabase (Klik untuk Pengaturan Cloud)"
+            <button type="button" id="header-cloud-pill" onclick="handleHeaderCloudPillClick()" title="Status Sinkronisasi Cloud, Supabase Auth &amp; Anti-Timpa Data (Klik untuk Detail)"
               class="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px] font-bold transition">
               <span id="header-cloud-dot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
               <span id="header-cloud-text" class="hidden sm:inline">Offline Lokal</span>
@@ -1032,7 +1075,22 @@
           <div class="hidden sm:block h-5 w-px bg-slate-200 mx-0.5"></div>
 
           <!-- Active Role Badge (Ringkas PC) -->
-          <div id="header-user-badge" class="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold"></div>
+          <div id="header-user-badge" class="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold"></div>
+
+          <!-- Cari Cepat Global (Ctrl+K) -->
+          <button type="button" onclick="openGlobalQuickSearchModal()" title="Pencarian Cepat Kelompok, Anggota, SPK &amp; Menu (Ctrl+K)"
+            class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 text-slate-600 flex items-center justify-center transition">
+            <i data-lucide="search" class="w-4 h-4"></i>
+          </button>
+
+          <!-- Pilihan Ukuran Huruf Aplikasi (Kecil · Sedang · Besar) -->
+          <div id="font-size-switcher" class="hidden sm:inline-flex items-center p-0.5 rounded-xl bg-slate-100 border border-slate-200 text-[10px] font-bold" title="Ukuran Huruf Aplikasi: Kecil / Sedang / Besar">
+            <button type="button" onclick="setAppFontSize('small')" data-fs="small" class="fs-pill-btn px-2 py-1 rounded-lg transition" title="Ukuran Huruf Kecil">Kecil</button>
+            <button type="button" onclick="setAppFontSize('medium')" data-fs="medium" class="fs-pill-btn px-2 py-1 rounded-lg transition" title="Ukuran Huruf Sedang (Standar)">Sedang</button>
+            <button type="button" onclick="setAppFontSize('large')" data-fs="large" class="fs-pill-btn px-2 py-1 rounded-lg transition" title="Ukuran Huruf Besar">Besar</button>
+          </div>
+          <button type="button" onclick="cycleAppFontSize()" id="btn-font-size-mobile" title="Ganti Ukuran Huruf (Kecil / Sedang / Besar)"
+            class="sm:hidden w-8 h-8 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-extrabold text-[11px] flex items-center justify-center transition">Aa</button>
 
           <!-- Toggle Mode Gelap / Terang -->
           <button type="button" onclick="toggleTheme()" id="btn-theme-toggle" title="Ganti Mode Gelap / Terang"
@@ -1144,12 +1202,30 @@
     };
 
     const ALL_PERGULIRAN_TABS = [
-      { id: 'pengajuan',    no: '01', label: 'Pengajuan Proposal' },
+      { id: 'pengajuan',    no: '01', label: 'Proposal Usulan' },
       { id: 'verifikasi',   no: '02', label: 'Verifikasi & Jadwal Verif' },
-      { id: 'sk_penetapan', no: '03', label: 'SK Penetapan' },
-      { id: 'jadwal_cair',  no: '04', label: 'Jadwal Pencairan' },
-      { id: 'berkas_cair',  no: '05', label: 'Berkas SPK & BA' },
-      { id: 'perguliran',   no: '06', label: 'Eksekusi Pencairan' }
+      { id: 'sk_penetapan', no: '03', label: 'SK Penetapan & Jadwal Cair' },
+      { id: 'berkas_cair',  no: '04', label: 'Berkas SPK & BA Pencairan' },
+      { id: 'perguliran',   no: '05', label: 'Eksekusi Pencairan Dana' }
+    ];
+
+    const ALL_LPP_TABS = [
+      { id: 'desa',     label: '1. LPP Resmi Per Desa' },
+      { id: 'kelompok', label: '2. Detail Perguliran Per Kelompok' },
+      { id: 'anggota',  label: '3. LPP Detail Anggota (Deteksi Macet)' },
+      { id: 'periodik', label: '4. Rekap Perguliran Periodik' },
+      { id: 'kolek',    label: '5. Kolektibilitas, CKPN & Form 84.a' }
+    ];
+
+    const ALL_PENGATURAN_TABS = [
+      { id: 'profil',      label: 'Identitas, Desa, Ukuran Huruf & Tahun Buku' },
+      { id: 'kelembagaan', label: 'Struktur 9 Unsur & Identitas SPK' },
+      { id: 'ttd_cap',     label: 'Tanda Tangan Digital, Cap & WA Grup' },
+      { id: 'kebijakan',   label: 'Kebijakan Pinjaman, Jasa, IPTW & Asuransi' },
+      { id: 'printer',     label: 'Pengaturan Printer Thermal' },
+      { id: 'backup',      label: 'Backup JSON, Restore & Reset' },
+      { id: 'akun',        label: 'Manajemen Akun & Hak Akses Pengguna' },
+      { id: 'audit',       label: 'Log Aktivitas / Audit Trail' }
     ];
 
     const ALL_MENUS = [
@@ -1171,36 +1247,55 @@
     }
 
     function getDefaultPermissionsForRole(role) {
+      const allLpp = ['desa', 'kelompok', 'anggota', 'periodik', 'kolek'];
+      const allPeng = ['profil', 'kelembagaan', 'ttd_cap', 'kebijakan', 'printer', 'backup', 'akun', 'audit'];
       const defaults = {
-        direktur:    { menus: ['dashboard', 'kelompok', 'perguliran_hub', 'kasir', 'asuransi', 'operasional', 'lpp_kelompok', 'laporan', 'laporan_narasi', 'migrasi', 'manajemen_akun', 'pengaturan'], perguliranTabs: ['pengajuan', 'verifikasi', 'sk_penetapan', 'jadwal_cair', 'berkas_cair', 'perguliran'], kasirTabs: ['loket', 'titipan', 'tagihan'], pengaturanTabs: ['profil', 'audit'] },
-        operasional: { menus: ['dashboard', 'kelompok', 'perguliran_hub', 'kasir', 'asuransi', 'lpp_kelompok', 'laporan', 'laporan_narasi'], perguliranTabs: ['pengajuan', 'verifikasi', 'sk_penetapan', 'jadwal_cair', 'berkas_cair', 'perguliran'], kasirTabs: ['titipan', 'tagihan'], pengaturanTabs: [] },
-        tu:          { menus: ['dashboard', 'kelompok', 'perguliran_hub', 'asuransi', 'lpp_kelompok', 'laporan_narasi'], perguliranTabs: ['pengajuan', 'sk_penetapan', 'jadwal_cair', 'berkas_cair'], kasirTabs: [], pengaturanTabs: [] },
-        verifikasi:  { menus: ['dashboard', 'kelompok', 'perguliran_hub', 'lpp_kelompok'], perguliranTabs: ['verifikasi', 'sk_penetapan'], kasirTabs: [], pengaturanTabs: [] },
-        keuangan:    { menus: ['dashboard', 'kelompok', 'perguliran_hub', 'asuransi', 'operasional', 'lpp_kelompok', 'laporan', 'laporan_narasi', 'migrasi'], perguliranTabs: ['sk_penetapan', 'jadwal_cair', 'perguliran'], kasirTabs: [], pengaturanTabs: [] },
-        kasir:       { menus: ['dashboard', 'kasir'], perguliranTabs: [], kasirTabs: ['loket', 'titipan', 'tagihan'], pengaturanTabs: [] },
-        penagihan:   { menus: ['dashboard', 'kelompok', 'kasir', 'lpp_kelompok'], perguliranTabs: [], kasirTabs: ['titipan', 'tagihan'], pengaturanTabs: [] },
-        pengawas:    { menus: ['dashboard', 'kelompok', 'perguliran_hub', 'lpp_kelompok', 'laporan', 'laporan_narasi', 'pengaturan'], perguliranTabs: ['verifikasi', 'sk_penetapan', 'jadwal_cair'], kasirTabs: [], pengaturanTabs: ['audit'] },
-        penasehat:   { menus: ['dashboard', 'kelompok', 'lpp_kelompok', 'laporan', 'laporan_narasi'], perguliranTabs: [], kasirTabs: [], pengaturanTabs: [] }
+        direktur:    { menus: ['dashboard', 'kelompok', 'perguliran_hub', 'kasir', 'asuransi', 'operasional', 'lpp_kelompok', 'laporan', 'laporan_narasi', 'migrasi', 'pengaturan'], perguliranTabs: ['pengajuan', 'verifikasi', 'sk_penetapan', 'berkas_cair', 'perguliran'], kasirTabs: ['loket', 'titipan', 'tagihan'], lppTabs: allLpp, pengaturanTabs: allPeng },
+        operasional: { menus: ['dashboard', 'kelompok', 'perguliran_hub', 'kasir', 'asuransi', 'lpp_kelompok', 'laporan', 'laporan_narasi'], perguliranTabs: ['pengajuan', 'verifikasi', 'sk_penetapan', 'berkas_cair', 'perguliran'], kasirTabs: ['titipan', 'tagihan'], lppTabs: allLpp, pengaturanTabs: [] },
+        tu:          { menus: ['dashboard', 'kelompok', 'perguliran_hub', 'asuransi', 'lpp_kelompok', 'laporan_narasi', 'pengaturan'], perguliranTabs: ['pengajuan', 'sk_penetapan', 'berkas_cair'], kasirTabs: [], lppTabs: allLpp, pengaturanTabs: ['ttd_cap', 'printer'] },
+        verifikasi:  { menus: ['dashboard', 'kelompok', 'perguliran_hub', 'lpp_kelompok'], perguliranTabs: ['verifikasi', 'sk_penetapan'], kasirTabs: [], lppTabs: ['desa', 'kelompok', 'anggota', 'kolek'], pengaturanTabs: [] },
+        keuangan:    { menus: ['dashboard', 'kelompok', 'perguliran_hub', 'asuransi', 'operasional', 'lpp_kelompok', 'laporan', 'laporan_narasi', 'migrasi', 'pengaturan'], perguliranTabs: ['sk_penetapan', 'perguliran'], kasirTabs: [], lppTabs: allLpp, pengaturanTabs: ['ttd_cap', 'printer', 'backup'] },
+        kasir:       { menus: ['dashboard', 'kasir', 'lpp_kelompok'], perguliranTabs: [], kasirTabs: ['loket', 'titipan', 'tagihan'], lppTabs: ['kelompok', 'anggota'], pengaturanTabs: [] },
+        penagihan:   { menus: ['dashboard', 'kelompok', 'kasir', 'lpp_kelompok'], perguliranTabs: [], kasirTabs: ['titipan', 'tagihan'], lppTabs: ['desa', 'kelompok', 'anggota', 'kolek'], pengaturanTabs: [] },
+        pengawas:    { menus: ['dashboard', 'kelompok', 'perguliran_hub', 'lpp_kelompok', 'laporan', 'laporan_narasi', 'pengaturan'], perguliranTabs: ['verifikasi', 'sk_penetapan'], kasirTabs: [], lppTabs: allLpp, pengaturanTabs: ['audit'] },
+        penasehat:   { menus: ['dashboard', 'kelompok', 'lpp_kelompok', 'laporan', 'laporan_narasi'], perguliranTabs: [], kasirTabs: [], lppTabs: allLpp, pengaturanTabs: [] }
       };
-      const d = defaults[role] || { menus: ['dashboard'], perguliranTabs: [], kasirTabs: [], pengaturanTabs: [] };
+      const d = defaults[role] || { menus: ['dashboard'], perguliranTabs: [], kasirTabs: [], lppTabs: ['desa', 'kelompok', 'anggota'], pengaturanTabs: [] };
       return {
         menus: [...d.menus],
         perguliranTabs: [...d.perguliranTabs],
         kasirTabs: [...d.kasirTabs],
+        lppTabs: [...d.lppTabs],
         pengaturanTabs: [...d.pengaturanTabs]
       };
     }
 
     function ensureUserPermissions(user) {
-      if (!user) return { menus: ['dashboard'], perguliranTabs: [], kasirTabs: [], pengaturanTabs: [] };
+      if (!user) return { menus: ['dashboard'], perguliranTabs: [], kasirTabs: [], lppTabs: [], pengaturanTabs: [] };
       const def = getDefaultPermissionsForRole(user.role);
       if (!user.permissions || !Array.isArray(user.permissions.menus)) {
         user.permissions = def;
       } else {
+        // Bersihkan menu lama 'manajemen_akun' yang sudah disatukan ke 'pengaturan'
+        if (user.permissions.menus.includes('manajemen_akun')) {
+          user.permissions.menus = user.permissions.menus.filter(m => m !== 'manajemen_akun');
+          if (!user.permissions.menus.includes('pengaturan')) user.permissions.menus.push('pengaturan');
+        }
         if (!user.permissions.menus.includes('dashboard')) user.permissions.menus.unshift('dashboard');
         if (!Array.isArray(user.permissions.perguliranTabs)) user.permissions.perguliranTabs = def.perguliranTabs;
         if (!Array.isArray(user.permissions.kasirTabs)) user.permissions.kasirTabs = def.kasirTabs;
-        if (!Array.isArray(user.permissions.pengaturanTabs)) user.permissions.pengaturanTabs = def.pengaturanTabs;
+        if (!Array.isArray(user.permissions.lppTabs)) user.permissions.lppTabs = def.lppTabs;
+        if (!Array.isArray(user.permissions.pengaturanTabs)) {
+          user.permissions.pengaturanTabs = def.pengaturanTabs;
+        } else if (user.permissions.pengaturanTabs.includes('profil') && !user.permissions.pengaturanTabs.includes('ttd_cap')) {
+          // Migrasi mulus akun lama yang punya 'profil' agar otomatis dapat tab turunan baru
+          ['kelembagaan', 'ttd_cap', 'kebijakan', 'printer', 'backup'].forEach(t => {
+            if (!user.permissions.pengaturanTabs.includes(t)) user.permissions.pengaturanTabs.push(t);
+          });
+          if (user.role === 'direktur' && !user.permissions.pengaturanTabs.includes('akun')) {
+            user.permissions.pengaturanTabs.push('akun');
+          }
+        }
       }
       return user.permissions;
     }
@@ -1933,9 +2028,10 @@
 
     function runSystemSyncAudit(asOfDate = null) {
       const dt = asOfDate || reportFilter.dateTo || '2026-11-30';
-      const accAll = computeAccounting('ALL', '2026-01-01', dt);
-      const accDbm = computeAccounting('DBM', '2026-01-01', dt);
-      const accLkd = computeAccounting('MODAL_DESA', '2026-01-01', dt);
+      const fyStart = `${getActiveFiscalYear()}-01-01`;
+      const accAll = computeAccounting('ALL', fyStart, dt);
+      const accDbm = computeAccounting('DBM', fyStart, dt);
+      const accLkd = computeAccounting('MODAL_DESA', fyStart, dt);
       const lppAll = computeDynamicLPP('ALL', dt);
 
       const c1 = accAll.isBalanced && accDbm.isBalanced && accLkd.isBalanced;
@@ -5433,13 +5529,14 @@
       syncLogoEverywhere();
       updateBalanceBadge();
       const rm = getRoleMeta(user.role);
-      if (user.role === 'kasir') {
+      const startRoute = user.defaultRoute || (user.role === 'kasir' ? 'kasir' : 'dashboard');
+      if (startRoute === 'kasir') {
         kasirViewTab = 'loket';
         kasirState.posFullscreen = window.innerWidth >= 1024;
         navigate('kasir');
       } else {
         kasirState.posFullscreen = false;
-        navigate('dashboard');
+        navigate(startRoute);
       }
       showToast(`Selamat datang, ${user.displayName} (${rm.label})`);
       if (typeof checkCloudForUpdates === 'function') {
@@ -5854,6 +5951,7 @@
                 <button type="button" onclick="toggleKasirPosMode(false)" title="Tampilkan Sidebar & Menu Lengkap" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 text-[11px] font-bold flex items-center gap-1.5 transition">
                   <i data-lucide="panel-left" class="w-3.5 h-3.5"></i> <span class="hidden md:inline">Sidebar</span>
                 </button>
+                <button type="button" onclick="cycleAppFontSize()" title="Ubah Ukuran Huruf Aplikasi (Kecil / Sedang / Besar)" class="px-2 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 text-[11px] font-extrabold flex items-center justify-center transition">Aa</button>
                 <button type="button" onclick="toggleTheme()" title="Ganti Mode Gelap / Terang" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center transition">
                   <i data-lucide="moon" class="w-3.5 h-3.5"></i>
                 </button>
@@ -5906,27 +6004,19 @@
       const perms = ensureUserPermissions(currentUser);
       const allowedPengTabs = (perms.pengaturanTabs && perms.pengaturanTabs.length)
         ? perms.pengaturanTabs
-        : (currentUser.role === 'direktur' ? ['profil', 'audit'] : ['audit']);
-      const canProfil = allowedPengTabs.includes('profil');
-      const canAudit = allowedPengTabs.includes('audit');
+        : (currentUser.role === 'direktur' ? ALL_PENGATURAN_TABS.map(x => x.id) : ['audit']);
 
-      const tabDefs = [];
-      if (canProfil) {
-        tabDefs.push(
-          { id: 'profil',      icon: 'calendar-range', label: 'Identitas, Desa & Tahun Buku' },
-          { id: 'kelembagaan', icon: 'users',          label: '9 Unsur & SPK' },
-          { id: 'ttd_cap',     icon: 'pen-tool',       label: 'TTD, Cap Digital & WA' },
-          { id: 'kebijakan',   icon: 'sliders',        label: 'Kebijakan Pinjaman' },
-          { id: 'printer',     icon: 'printer',        label: 'Printer Thermal' },
-          { id: 'backup',      icon: 'hard-drive',     label: 'Backup & Reset' }
-        );
-      }
-      if (currentUser?.role === 'direktur') {
-        tabDefs.push({ id: 'akun', icon: 'user-cog', label: `Manajemen Akun (${APP_STATE.users.length})` });
-      }
-      if (canAudit) {
-        tabDefs.push({ id: 'audit', icon: 'history', label: `Audit Trail (${APP_STATE.auditLogs.length})` });
-      }
+      const allTabDefs = [
+        { id: 'profil',      icon: 'calendar-range', label: 'Identitas, Desa & Tahun Buku' },
+        { id: 'kelembagaan', icon: 'users',          label: '9 Unsur & SPK' },
+        { id: 'ttd_cap',     icon: 'pen-tool',       label: 'TTD, Cap Digital & WA' },
+        { id: 'kebijakan',   icon: 'sliders',        label: 'Kebijakan Pinjaman' },
+        { id: 'printer',     icon: 'printer',        label: 'Printer Thermal' },
+        { id: 'backup',      icon: 'hard-drive',     label: 'Backup & Reset' },
+        { id: 'akun',        icon: 'user-cog',       label: `Manajemen Akun (${APP_STATE.users.length})` },
+        { id: 'audit',       icon: 'history',        label: `Audit Trail (${APP_STATE.auditLogs.length})` }
+      ];
+      const tabDefs = allTabDefs.filter(t => allowedPengTabs.includes(t.id) || (t.id === 'akun' && currentUser?.role === 'direktur'));
       if (!tabDefs.some(t => t.id === pengaturanActiveTab)) pengaturanActiveTab = tabDefs[0]?.id || 'audit';
 
       el.innerHTML = `
@@ -10092,8 +10182,8 @@
       `;
       printA4(levelTitle, html, [
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur || '-' },
-        { top: (APP_STATE.settings.wilayah || 'Samarang').split(',')[0] + ', ' + formatDateLongID(rec.date), role: 'Manager Operasional / Staf Penagihan', name: p.managerOperasional || p.stafPenagihan || rec.petugas }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(rec.date), role: 'Manager Operasional / Staf Penagihan', name: p.managerOperasional || p.stafPenagihan || rec.petugas }
+      ], { orientation: 'portrait', style: 'formal' });
     }
 
     function openRestrukturModal(loanId) {
@@ -10235,9 +10325,9 @@
       `;
       printA4('ADDENDUM SPK & BERITA ACARA RESTRUKTURISASI PINJAMAN', html, [
         { top: 'Pihak Kedua (Kelompok),', role: g?.nama || 'Ketua Kelompok', name: g?.pengurus?.ketua?.nama || '........................' },
-        { top: 'Disetujui Oleh,', role: 'Manager Operasional', name: p.managerOperasional || 'Dede Mulyadi' },
+        { top: 'Disetujui Oleh,', role: 'Manager Operasional', name: p.managerOperasional || 'Manager Operasional' },
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur || '-' }
-      ]);
+      ], { orientation: 'portrait', style: 'formal' });
     }
 
 
@@ -10637,8 +10727,8 @@
       `;
       printA4('BUKTI PEMBAYARAN PREMI ASURANSI KREDIT', html, [
         { top: 'Penyetor / Pengurus Klp,', role: g?.nama || 'Kelompok Peminjam', name: g?.pengurus?.ketua?.nama || '........................' },
-        { top: 'Samarang, ' + formatDateLongID(r.date), role: 'Pengelola Asuransi / Kasir', name: r.createdBy || p.managerKeuangan }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(r.date), role: 'Pengelola Asuransi / Kasir', name: r.createdBy || p.managerKeuangan }
+      ], { orientation: 'portrait', style: 'bookkeeping' });
     }
 
     function openTarifPremiAsuransiModal() {
@@ -11633,8 +11723,8 @@
       printA4('BUKU KAS UMUM (BKU) & LAPORAN ASURANSI KREDIT (INTERNAL PENGURUS INTI)', html, [
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur },
         { top: 'Menyetujui,', role: 'Manager Operasional', name: p.managerOperasional },
-        { top: (APP_STATE.settings.wilayah || 'Samarang').split(',')[0] + ', ' + formatDateLongID(todayISO()), role: 'Manager Keuangan / Pengelola Asuransi', name: p.managerKeuangan }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(todayISO()), role: 'Manager Keuangan / Pengelola Asuransi', name: p.managerKeuangan }
+      ], { orientation: 'landscape', style: 'bookkeeping' });
     }
 
     function computeInsuranceAccountLedgers(dateFrom = null, dateTo = null) {
@@ -11697,8 +11787,8 @@
       printA4(title, html, [
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur || '-' },
         { top: 'Menyetujui,', role: 'Manager Operasional', name: p.managerOperasional || '-' },
-        { top: (APP_STATE.settings.wilayah || 'Samarang').split(',')[0] + ', ' + formatDateLongID(todayISO()), role: 'Manager Keuangan / Pengelola Asuransi', name: p.managerKeuangan || '-' }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(todayISO()), role: 'Manager Keuangan / Pengelola Asuransi', name: p.managerKeuangan || '-' }
+      ], { orientation: 'landscape', style: 'bookkeeping' });
     }
 
     function printBAKlaimAsuransiA4(entryId) {
@@ -11724,8 +11814,8 @@
       printA4('BERITA ACARA PENYELESAIAN KLAIM ASURANSI KREDIT', html, [
         { top: 'Ahli Waris / Pengurus Klp,', role: g?.nama || 'Penerima Manfaat', name: g?.pengurus?.ketua?.nama || '........................' },
         { top: 'Menyetujui,', role: 'Direktur BUMDesma', name: p.direktur },
-        { top: 'Samarang, ' + formatDateLongID(r.date), role: 'Pengelola Asuransi / Keuangan', name: p.managerKeuangan }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(r.date), role: 'Pengelola Asuransi / Keuangan', name: p.managerKeuangan }
+      ], { orientation: 'portrait', style: 'formal' });
     }
 
     // =========================================================================
@@ -12056,8 +12146,8 @@
       `;
       printA4('BUKTI JURNAL PENYESUAIAN / MEMORIAL', html, [
         { top: 'Mengetahui / Menyetujui,', role: 'Direktur BUMDesma', name: p.direktur || '-' },
-        { top: (APP_STATE.settings.wilayah || 'Samarang').split(',')[0] + ', ' + formatDateLongID(j.date), role: 'Manager Keuangan', name: p.managerKeuangan || '-' }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(j.date), role: 'Manager Keuangan', name: p.managerKeuangan || '-' }
+      ], { orientation: 'portrait', style: 'bookkeeping' });
     }
 
     // =========================================================================
@@ -12081,7 +12171,7 @@
           ['titipan_angsuran', '11. Buku Titipan Kembalian']
         ]
       };
-      if (['narasi_bulanan', 'narasi_tahunan', 'lhp_pengawas', 'asuransi_kredit'].includes(currentReportTab)) currentReportTab = 'neraca';
+      if (['narasi_bulanan', 'narasi_tahunan', 'lhp_pengawas', 'asuransi_kredit', 'kolek', 'rekap_perguliran'].includes(currentReportTab)) currentReportTab = 'neraca';
       if (catMap.keuangan.some(([id]) => id === currentReportTab)) reportGroupTab = 'keuangan';
       else reportGroupTab = 'operasional';
 
@@ -12135,7 +12225,7 @@
                 </button>
                 <button onclick="exportReportExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold transition">Excel Tab Ini</button>
                 <button type="button" onclick="openWaShareLaporanKeuangan()" title="Kirim Ringkasan Laporan Keuangan (Ber-TTD &amp; Cap Digital) ke WA Grup" class="px-3 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold transition flex items-center gap-1.5"><i data-lucide="send" class="w-3.5 h-3.5"></i> Kirim WA Grup</button>
-                <button onclick="printCurrentReportA4()" title="Cetak Kertas A4 — Margin Resmi: Atas 2 cm, Bawah 2,5 cm, Kiri 3,5 cm (Jilid), Kanan 2 cm" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold transition flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak A4 (2/2,5/3,5/2 cm)</button>
+                <button onclick="printCurrentReportA4()" title="Cetak A4 Otomatis Portrait/Landscape dengan Margin Jilid Aman" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold transition flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak A4 (${['bku','bank','opr','inventaris','kolek','rekap_perguliran','titipan_angsuran'].includes(currentReportTab)?'Landscape':'Portrait'})</button>
               </div>
             </div>
 
@@ -13189,7 +13279,7 @@
                 <div>
                   <b>Catatan Kehati-hatian Audit (CKPN / Risiko Piutang):</b> Piutang Kol III–V tercatat sebesar <b>${formatRp(ck.piutangBermasalah)}</b> (NPL ${ck.nplPct.toFixed(1)}%) dengan rekomendasi Cadangan Risiko Kredit (CKPN) <b>${formatRp(ck.totalCKPN)}</b>. Pastikan porsi Penambahan Modal / Cadangan memadai sebelum menetapkan pembagian PADes di forum MAD.
                 </div>
-                <button type="button" onclick="currentReportTab='kolek'; renderCurrentPage()" class="px-3 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold shrink-0">Lihat Rincian CKPN →</button>
+                <button type="button" onclick="lppKelompokUI.tab='kolek'; navigate('lpp_kelompok')" class="px-3 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold shrink-0">Lihat Rincian CKPN →</button>
               </div>
             `;
           })()}
@@ -14959,12 +15049,28 @@
                 </div>
               </div>
 
+              <div class="bg-white rounded-2xl border p-5 shadow-sm space-y-3">
+                <div class="border-b pb-2">
+                  <h3 class="font-bold text-slate-900 text-sm flex items-center gap-1.5"><i data-lucide="type" class="w-4 h-4 text-emerald-700"></i> Ukuran Huruf Tampilan Aplikasi</h3>
+                  <p class="text-[11px] text-slate-500">Atur kenyamanan baca layar tanpa mengubah standar ukuran huruf cetakan A4.</p>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  ${[['small','Kecil','Padat · muat banyak kolom'],['medium','Sedang','Standar (Direkomendasikan)'],['large','Besar','Nyaman dibaca jelas']].map(([k,lbl,sub]) => {
+                    const act = getCurrentAppFontSize() === k;
+                    return `<button type="button" onclick="setAppFontSize('${k}'); renderCurrentPage()" class="p-2.5 rounded-xl border text-left transition ${act ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm' : 'bg-slate-50 hover:bg-white text-slate-800 border-slate-200'}">
+                      <div class="font-extrabold text-xs">${lbl}</div>
+                      <div class="text-[10px] ${act ? 'text-emerald-100' : 'text-slate-500'} mt-0.5">${sub}</div>
+                    </button>`;
+                  }).join('')}
+                </div>
+              </div>
+
               <div class="bg-white rounded-2xl border p-5 shadow-sm flex items-center justify-between gap-3">
                 <div>
                   <div class="font-bold text-slate-900 text-sm">Manajemen Akun (${APP_STATE.users.length} Akun)</div>
                   <p class="text-[11px] text-slate-500 mt-0.5">Atur username, password &amp; hak akses menu pengurus dan kelembagaan.</p>
                 </div>
-                <button type="button" onclick="navigate('manajemen_akun')" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-emerald-700 text-white text-xs font-bold shrink-0 transition">Kelola Akun →</button>
+                <button type="button" onclick="pengaturanActiveTab='akun'; renderCurrentPage()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-emerald-700 text-white text-xs font-bold shrink-0 transition">Kelola Akun →</button>
               </div>
             </div>
           </div>
@@ -15253,6 +15359,7 @@
         verifikasi: [oldPejabat.ketuaTV, APP_STATE.settings.pejabat.ketuaTV],
         keuangan: [oldPejabat.managerKeuangan, APP_STATE.settings.pejabat.managerKeuangan],
         kasir: [oldPejabat.stafKasir, APP_STATE.settings.pejabat.stafKasir],
+        penagihan: [oldPejabat.stafPenagihan, APP_STATE.settings.pejabat.stafPenagihan],
         pengawas: [oldPejabat.badanPengawas, APP_STATE.settings.pejabat.badanPengawas],
         penasehat: [oldPejabat.badanPenasehat, APP_STATE.settings.pejabat.badanPenasehat]
       };
@@ -15459,6 +15566,7 @@
         verifikasi: [oldPejabat.ketuaTV, APP_STATE.settings.pejabat.ketuaTV],
         keuangan: [oldPejabat.managerKeuangan, APP_STATE.settings.pejabat.managerKeuangan],
         kasir: [oldPejabat.stafKasir, APP_STATE.settings.pejabat.stafKasir],
+        penagihan: [oldPejabat.stafPenagihan, APP_STATE.settings.pejabat.stafPenagihan],
         pengawas: [oldPejabat.badanPengawas, APP_STATE.settings.pejabat.badanPengawas],
         penasehat: [oldPejabat.badanPenasehat, APP_STATE.settings.pejabat.badanPenasehat]
       };
@@ -15481,6 +15589,7 @@
       const u = userId ? APP_STATE.users.find(x => x.id === userId) : null;
       const roleVal = u ? u.role : 'verifikasi';
       const perms = u ? ensureUserPermissions(u) : getDefaultPermissionsForRole(roleVal);
+      const defLanding = u?.defaultRoute || (roleVal === 'kasir' ? 'kasir' : 'dashboard');
 
       const body = `
         <form id="form-user-account" class="space-y-4 text-xs">
@@ -15493,63 +15602,119 @@
             </div>
             <div>
               <label class="font-semibold text-slate-600 block mb-0.5">Label Jabatan Spesifik (Opsional)</label>
-              <input name="jabatanLabel" value="${u?.jabatanLabel || ''}" placeholder="Mis. Anggota Tim Verifikasi 1 / Ketua Pengawas" class="w-full px-3 py-2 rounded-xl border" />
+              <input name="jabatanLabel" value="${escapeHtmlAttr(u?.jabatanLabel || '')}" placeholder="Mis. Anggota Tim Verifikasi 1 / Staf Kasir 2" class="w-full px-3 py-2 rounded-xl border" />
             </div>
             <div class="sm:col-span-2">
               <label class="font-semibold text-slate-600 block mb-0.5">Nama Lengkap Petugas *</label>
-              <input name="displayName" value="${u?.displayName || ''}" required placeholder="Nama lengkap yang tampil di Verifikasi / Kuitansi / Audit" class="w-full px-3 py-2 rounded-xl border font-bold" />
+              <input name="displayName" value="${escapeHtmlAttr(u?.displayName || '')}" required placeholder="Nama lengkap yang tampil di Verifikasi / Kuitansi / Audit" class="w-full px-3 py-2 rounded-xl border font-bold" />
             </div>
             <div>
               <label class="font-semibold text-slate-600 block mb-0.5">Username Login *</label>
-              <input name="username" value="${u?.username || ''}" required placeholder="tanpa spasi, mis. verif_budi" class="w-full px-3 py-2 rounded-xl border font-mono font-bold" />
+              <input name="username" value="${escapeHtmlAttr(u?.username || '')}" required placeholder="tanpa spasi, mis. verif_budi" class="w-full px-3 py-2 rounded-xl border font-mono font-bold" />
             </div>
             <div>
               <label class="font-semibold text-slate-600 block mb-0.5">Password Login ${u ? '(Kosongkan jika tidak ganti)' : '*'}</label>
               <input name="password" type="password" value="" ${u ? '' : 'required'} placeholder="${u ? '•••••••• (biarkan kosong jika tetap)' : 'Buat password sendiri'}" class="w-full px-3 py-2 rounded-xl border font-mono font-bold" />
               <div class="text-[10px] text-emerald-700 mt-0.5">Otomatis disimpan terenkripsi SHA-256</div>
             </div>
+            <div class="sm:col-span-2">
+              <label class="font-semibold text-slate-600 block mb-0.5">Halaman Awal Saat Login (Dropdown Semua Menu)</label>
+              <select id="uf-default-route" name="defaultRoute" class="w-full px-3 py-2 rounded-xl border bg-white font-bold">
+                ${ALL_MENUS.map(m => `<option value="${m.id}" ${defLanding === m.id ? 'selected' : ''}>${m.group} — ${m.label}</option>`).join('')}
+              </select>
+            </div>
           </div>
 
+          <!-- DROPDOWN PILIH CEPAT SEMUA MENU & SUB-FITUR + MATRIKS HAK AKSES LENGKAP -->
           <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="font-bold text-slate-900 uppercase text-[11px]">Hak Akses Menu Tersendiri (Centang Sesuai Kewenangan)</span>
-              <button type="button" onclick="applyRoleDefaultPermsToForm(document.getElementById('uf-role').value)" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100">Reset Default Jabatan</button>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-              ${ALL_MENUS.map(m => `
-                <label class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 cursor-pointer hover:border-emerald-400">
-                  <input type="checkbox" class="uf-menu-chk" name="perm_menu" value="${m.id}" ${perms.menus.includes(m.id) ? 'checked' : ''} ${m.id === 'dashboard' ? 'checked onclick="return false"' : ''} />
-                  <span class="font-semibold text-slate-800">${m.label}${m.id === 'asuransi' ? ' <span class="text-[9px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold">Pengurus Inti</span>' : ''}</span>
-                </label>
-              `).join('')}
+              <span class="font-extrabold text-slate-900 uppercase text-[11px]">Hak Akses Lengkap Semua Menu &amp; Sub-Fitur</span>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="selectAllUserPermsForm(true)" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-bold">Pilih Semua</button>
+                <button type="button" onclick="applyRoleDefaultPermsToForm(document.getElementById('uf-role').value)" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100">Reset Default Jabatan</button>
+              </div>
             </div>
 
-            <div class="pt-2 border-t border-slate-200">
-              <div class="font-bold text-purple-900 uppercase text-[10px] mb-1.5">Hak Akses Sub-Tahap Proses Perguliran</div>
+            <!-- DROPDOWN TAMBAH CEPAT MENU / SUB-FITUR -->
+            <div class="p-2.5 rounded-xl bg-white border border-emerald-200 flex flex-wrap items-center gap-2">
+              <select id="uf-quick-menu-picker" class="flex-1 min-w-[220px] px-2.5 py-1.5 rounded-lg border bg-slate-50 text-xs font-semibold">
+                <option value="">-- Dropdown Pilih Cepat Menu / Fitur untuk Diaktifkan --</option>
+                <optgroup label="MENU UTAMA APLIKASI (${ALL_MENUS.length} Menu)">
+                  ${ALL_MENUS.map(m => `<option value="menu:${m.id}">${m.label} (${m.group})</option>`).join('')}
+                </optgroup>
+                <optgroup label="SUB-TAHAP PROSES PERGULIRAN (5 Tahap)">
+                  ${ALL_PERGULIRAN_TABS.map(t => `<option value="ptab:${t.id}">${t.no}· ${t.label}</option>`).join('')}
+                </optgroup>
+                <optgroup label="SUB-FITUR KASIR & SETORAN POS (3 Fitur)">
+                  <option value="ktab:loket">Kasir: Loket Setoran &amp; IPTW</option>
+                  <option value="ktab:titipan">Kasir: Titipan Kembalian Kelompok</option>
+                  <option value="ktab:tagihan">Kasir: Daftar Tagihan Aktif &amp; SP 1–3</option>
+                </optgroup>
+                <optgroup label="SUB-FITUR LAPORAN PERGULIRAN / LPP (5 Fitur)">
+                  ${ALL_LPP_TABS.map(t => `<option value="ltab:${t.id}">LPP: ${t.label}</option>`).join('')}
+                </optgroup>
+                <optgroup label="SUB-FITUR PENGATURAN, TTD & AKUN (8 Fitur)">
+                  ${ALL_PENGATURAN_TABS.map(t => `<option value="stab:${t.id}">Pengaturan: ${t.label}</option>`).join('')}
+                </optgroup>
+              </select>
+              <button type="button" onclick="quickToggleUserPermFromDropdown(true)" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] shrink-0">+ Aktifkan</button>
+              <button type="button" onclick="quickToggleUserPermFromDropdown(false)" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] shrink-0">− Nonaktifkan</button>
+            </div>
+
+            <!-- 1. MENU UTAMA -->
+            <div>
+              <div class="font-bold text-slate-700 uppercase text-[10px] mb-1.5">1. Menu Utama Sidebar (${ALL_MENUS.length} Menu)</div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                ${ALL_PERGULIRAN_TABS.map(t => `
-                  <label class="flex items-center gap-2 p-1.5 rounded-lg bg-white border border-slate-200 cursor-pointer text-[11px]">
-                    <input type="checkbox" class="uf-ptab-chk" name="perm_ptab" value="${t.id}" ${perms.perguliranTabs.includes(t.id) ? 'checked' : ''} />
-                    <span><b>${t.no}·</b> ${t.label}</span>
+                ${ALL_MENUS.map(m => `
+                  <label class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 cursor-pointer hover:border-emerald-400">
+                    <input type="checkbox" class="uf-menu-chk" name="perm_menu" value="${m.id}" ${perms.menus.includes(m.id) ? 'checked' : ''} ${m.id === 'dashboard' ? 'checked onclick="return false"' : ''} />
+                    <span class="font-semibold text-slate-800">${m.label}${m.id === 'asuransi' ? ' <span class="text-[9px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold">Pengurus Inti</span>' : ''}</span>
                   </label>
                 `).join('')}
               </div>
             </div>
 
+            <!-- 2. SUB-TAHAP PERGULIRAN & LPP DETAIL ANGGOTA -->
             <div class="pt-2 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <div class="font-bold text-emerald-900 uppercase text-[10px] mb-1">Sub-Tab Kasir &amp; Setoran</div>
+                <div class="font-bold text-purple-900 uppercase text-[10px] mb-1.5">2. Sub-Tahap Proses Perguliran</div>
                 <div class="space-y-1 text-[11px]">
-                  ${[['loket','Loket Setoran & IPTW'],['titipan','Titipan Kembalian Kelompok'],['tagihan','Daftar Tagihan Aktif']].map(([k,lbl]) => `
-                    <label class="flex items-center gap-1.5"><input type="checkbox" class="uf-ktab-chk" name="perm_ktab" value="${k}" ${perms.kasirTabs.includes(k) ? 'checked' : ''} /> ${lbl}</label>
+                  ${ALL_PERGULIRAN_TABS.map(t => `
+                    <label class="flex items-center gap-1.5 p-1.5 rounded-lg bg-white border border-slate-200 cursor-pointer">
+                      <input type="checkbox" class="uf-ptab-chk" name="perm_ptab" value="${t.id}" ${perms.perguliranTabs.includes(t.id) ? 'checked' : ''} />
+                      <span><b>${t.no}·</b> ${t.label}</span>
+                    </label>
                   `).join('')}
                 </div>
               </div>
               <div>
-                <div class="font-bold text-slate-800 uppercase text-[10px] mb-1">Sub-Tab Pengaturan &amp; Audit</div>
+                <div class="font-bold text-rose-900 uppercase text-[10px] mb-1.5">3. Sub-Tab Laporan Perguliran (LPP)</div>
                 <div class="space-y-1 text-[11px]">
-                  ${[['profil','Kelembagaan, Akun & Backup'],['audit','Log Aktivitas / Audit Trail']].map(([k,lbl]) => `
-                    <label class="flex items-center gap-1.5"><input type="checkbox" class="uf-stab-chk" name="perm_stab" value="${k}" ${perms.pengaturanTabs.includes(k) ? 'checked' : ''} /> ${lbl}</label>
+                  ${ALL_LPP_TABS.map(t => `
+                    <label class="flex items-center gap-1.5 p-1.5 rounded-lg bg-white border border-slate-200 cursor-pointer">
+                      <input type="checkbox" class="uf-ltab-chk" name="perm_ltab" value="${t.id}" ${(perms.lppTabs || []).includes(t.id) ? 'checked' : ''} />
+                      <span>${t.label}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. SUB-TAB KASIR & PENGATURAN -->
+            <div class="pt-2 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <div class="font-bold text-emerald-900 uppercase text-[10px] mb-1.5">4. Sub-Tab Kasir &amp; Setoran POS</div>
+                <div class="space-y-1 text-[11px]">
+                  ${[['loket','Loket Setoran, Per Anggota & IPTW'],['titipan','Titipan Kembalian Kelompok'],['tagihan','Daftar Tagihan Aktif & SP 1–3']].map(([k,lbl]) => `
+                    <label class="flex items-center gap-1.5 p-1.5 rounded-lg bg-white border border-slate-200 cursor-pointer"><input type="checkbox" class="uf-ktab-chk" name="perm_ktab" value="${k}" ${perms.kasirTabs.includes(k) ? 'checked' : ''} /> <span>${lbl}</span></label>
+                  `).join('')}
+                </div>
+              </div>
+              <div>
+                <div class="font-bold text-indigo-900 uppercase text-[10px] mb-1.5">5. Sub-Tab Pengaturan, TTD &amp; Akun</div>
+                <div class="space-y-1 text-[11px] max-h-40 overflow-y-auto pr-1">
+                  ${ALL_PENGATURAN_TABS.map(t => `
+                    <label class="flex items-center gap-1.5 p-1.5 rounded-lg bg-white border border-slate-200 cursor-pointer"><input type="checkbox" class="uf-stab-chk" name="perm_stab" value="${t.id}" ${perms.pengaturanTabs.includes(t.id) ? 'checked' : ''} /> <span>${t.label}</span></label>
                   `).join('')}
                 </div>
               </div>
@@ -15562,8 +15727,39 @@
         body,
         `<button onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Batal</button>
          <button onclick="saveUserAccount('${userId}')" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">${u ? 'Simpan Perubahan Akun' : 'Buat Akun Sekarang'}</button>`,
-        'max-w-2xl'
+        'max-w-3xl'
       );
+    }
+
+    function quickToggleUserPermFromDropdown(enable = true) {
+      const sel = document.getElementById('uf-quick-menu-picker');
+      const val = sel?.value || '';
+      if (!val) { showToast('Pilih salah satu menu/fitur dari dropdown terlebih dahulu.', 'warning'); return; }
+      const [kind, id] = val.split(':');
+      const clsMap = { menu: '.uf-menu-chk', ptab: '.uf-ptab-chk', ktab: '.uf-ktab-chk', ltab: '.uf-ltab-chk', stab: '.uf-stab-chk' };
+      const parentMenuMap = { ptab: 'perguliran_hub', ktab: 'kasir', ltab: 'lpp_kelompok', stab: 'pengaturan' };
+      const target = document.querySelector(`${clsMap[kind]}[value="${id}"]`);
+      if (target) {
+        if (kind === 'menu' && id === 'dashboard' && !enable) { showToast('Menu Dashboard wajib aktif.', 'info'); return; }
+        target.checked = enable;
+        if (enable && parentMenuMap[kind]) {
+          const pChk = document.querySelector(`.uf-menu-chk[value="${parentMenuMap[kind]}"]`);
+          if (pChk) pChk.checked = true;
+        }
+        const txt = sel.options[sel.selectedIndex]?.textContent || id;
+        showToast(`${enable ? '✓ Diaktifkan' : '− Dinonaktifkan'}: ${txt}`, enable ? 'success' : 'info');
+      }
+    }
+
+    function selectAllUserPermsForm(checked = true) {
+      const role = document.getElementById('uf-role')?.value || '';
+      const isCore = ['direktur', 'operasional', 'tu', 'keuangan'].includes(role);
+      document.querySelectorAll('.uf-menu-chk').forEach(chk => {
+        if (chk.value === 'dashboard') chk.checked = true;
+        else if (chk.value === 'asuransi' && !isCore) chk.checked = false;
+        else chk.checked = checked;
+      });
+      document.querySelectorAll('.uf-ptab-chk, .uf-ktab-chk, .uf-ltab-chk, .uf-stab-chk').forEach(chk => { chk.checked = checked; });
     }
 
     function applyRoleDefaultPermsToForm(role) {
@@ -15571,7 +15767,10 @@
       document.querySelectorAll('.uf-menu-chk').forEach(chk => { chk.checked = chk.value === 'dashboard' || def.menus.includes(chk.value); });
       document.querySelectorAll('.uf-ptab-chk').forEach(chk => { chk.checked = def.perguliranTabs.includes(chk.value); });
       document.querySelectorAll('.uf-ktab-chk').forEach(chk => { chk.checked = def.kasirTabs.includes(chk.value); });
+      document.querySelectorAll('.uf-ltab-chk').forEach(chk => { chk.checked = (def.lppTabs || []).includes(chk.value); });
       document.querySelectorAll('.uf-stab-chk').forEach(chk => { chk.checked = def.pengaturanTabs.includes(chk.value); });
+      const lr = document.getElementById('uf-default-route');
+      if (lr) lr.value = role === 'kasir' ? 'kasir' : 'dashboard';
     }
 
     function saveUserAccount(userId = '') {
@@ -15583,6 +15782,7 @@
       const jabatanLabel = (fd.get('jabatanLabel') || '').trim();
       const username = fd.get('username').trim().replace(/\s+/g, '');
       const rawPassword = (fd.get('password') || '').trim();
+      const defaultRoute = fd.get('defaultRoute') || (role === 'kasir' ? 'kasir' : 'dashboard');
       const existingU = userId ? APP_STATE.users.find(x => x.id === userId) : null;
       if (!username || (!existingU && !rawPassword)) { showToast('Username dan Password wajib diisi!', 'error'); return; }
       const password = rawPassword ? hashPasswordV30(rawPassword) : (existingU?.password || '');
@@ -15596,9 +15796,16 @@
       }
       const perguliranTabs = Array.from(document.querySelectorAll('.uf-ptab-chk:checked')).map(c => c.value);
       const kasirTabs = Array.from(document.querySelectorAll('.uf-ktab-chk:checked')).map(c => c.value);
+      const lppTabs = Array.from(document.querySelectorAll('.uf-ltab-chk:checked')).map(c => c.value);
       const pengaturanTabs = Array.from(document.querySelectorAll('.uf-stab-chk:checked')).map(c => c.value);
 
-      const permissions = { menus, perguliranTabs, kasirTabs, pengaturanTabs };
+      // Pastikan menu induk otomatis aktif jika sub-tabnya dicentang
+      if (perguliranTabs.length && !menus.includes('perguliran_hub')) menus.push('perguliran_hub');
+      if (kasirTabs.length && !menus.includes('kasir')) menus.push('kasir');
+      if (lppTabs.length && !menus.includes('lpp_kelompok')) menus.push('lpp_kelompok');
+      if (pengaturanTabs.length && !menus.includes('pengaturan')) menus.push('pengaturan');
+
+      const permissions = { menus, perguliranTabs, kasirTabs, lppTabs, pengaturanTabs };
 
       if (userId) {
         const u = APP_STATE.users.find(x => x.id === userId);
@@ -15608,16 +15815,16 @@
         u.jabatanLabel = jabatanLabel;
         u.username = username;
         u.password = password;
+        u.defaultRoute = menus.includes(defaultRoute) ? defaultRoute : 'dashboard';
         u.permissions = permissions;
         if (currentUser && currentUser.id === u.id) {
           currentUser = u;
-          const nmEl = document.getElementById('sidebar-user-name');
-          if (nmEl) nmEl.textContent = u.displayName;
+          syncActiveUserHeaderUI(u);
         }
         logAudit('Manajemen Akun', 'Edit Akun & Hak Akses', `Memperbarui akun @${username} (${displayName} • ${getRoleMeta(role).label}) — ${menus.length} menu`);
         showToast(`Akun @${username} berhasil diperbarui!`);
       } else {
-        const newUser = { id: uid('USR'), role, displayName, jabatanLabel, username, password, permissions };
+        const newUser = { id: uid('USR'), role, displayName, jabatanLabel, username, password, defaultRoute: menus.includes(defaultRoute) ? defaultRoute : 'dashboard', permissions };
         APP_STATE.users.push(newUser);
         logAudit('Manajemen Akun', 'Tambah Akun Baru', `Menambahkan akun @${username} (${displayName} • ${getRoleMeta(role).label}) — ${menus.length} menu`);
         showToast(`Akun baru @${username} (${displayName}) berhasil dibuat!`);
@@ -15763,7 +15970,7 @@
       try {
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
-          if (k && k !== STORAGE_KEY) {
+          if (k && k !== STORAGE_KEY && k !== 'bumdesma_supabase_auth_v11') {
             extras[k] = localStorage.getItem(k);
           }
         }
@@ -16045,6 +16252,7 @@
       const payload = pendingFullRestorePayload;
       const prevUsername = currentUser?.username || '';
       const prevCloudCfgRaw = localStorage.getItem(SUPABASE_CFG_KEY);
+      const prevCloudAuthRaw = localStorage.getItem(SUPABASE_AUTH_KEY);
 
       // 1. Bersihkan total penyimpanan lama agar 0% residu tercampur
       try { localStorage.clear(); } catch (e) { console.error(e); }
@@ -16059,6 +16267,9 @@
       });
       if (!localStorage.getItem(SUPABASE_CFG_KEY) && prevCloudCfgRaw) {
         try { localStorage.setItem(SUPABASE_CFG_KEY, prevCloudCfgRaw); } catch (_) {}
+      }
+      if (prevCloudAuthRaw) {
+        try { localStorage.setItem(SUPABASE_AUTH_KEY, prevCloudAuthRaw); } catch (_) {}
       }
 
       // 3. Muat 100% salinan utuh APP_STATE dari file backup
@@ -16118,7 +16329,7 @@
       // Langsung kirim hasil Restore ke Supabase Cloud agar seluruh Laptop/HP/Tablet lain ikut terbarui otomatis
       const cfg = typeof getSupabaseConfig === 'function' ? getSupabaseConfig() : null;
       if (cfg && cfg.url && cfg.anonKey && cfg.autoSync && typeof pushStateToSupabase === 'function') {
-        await pushStateToSupabase(false, { forceSyncVault: true });
+        await pushStateToSupabase(false, { forceSyncVault: true, forceOverwrite: true, autoSnapshotLabel: `Auto-Snapshot Sebelum Restore Backup (${payload.fileName})` });
       }
     }
 
@@ -16186,6 +16397,7 @@
       }
       const alsoResetCloud = !!document.getElementById('confirm-reset-cloud')?.checked;
       const savedCloudCfgRaw = localStorage.getItem(SUPABASE_CFG_KEY);
+      const savedCloudAuthRaw = localStorage.getItem(SUPABASE_AUTH_KEY);
       const execBtn = document.getElementById('btn-exec-full-reset');
       if (execBtn) { execBtn.disabled = true; execBtn.textContent = 'Menghapus & Menyinkronkan...'; }
 
@@ -16209,6 +16421,9 @@
           parsedCfg.lastResetToken = emptyState.settings.resetToken;
           localStorage.setItem(SUPABASE_CFG_KEY, JSON.stringify(parsedCfg));
         } catch (_) {}
+      }
+      if (savedCloudAuthRaw) {
+        try { localStorage.setItem(SUPABASE_AUTH_KEY, savedCloudAuthRaw); } catch (_) {}
       }
 
       // 4. Terapkan state kosong 100% ke memori
@@ -16240,7 +16455,7 @@
 
       // 7. Kirim status Reset Total ke Supabase Cloud (Tabel Utama + Brankas Asuransi) agar SEMUA Laptop/HP/Tablet lain ikut ter-reset otomatis!
       if (alsoResetCloud && typeof pushStateToSupabase === 'function') {
-        const pushedOk = await pushStateToSupabase(true, { forceResetVault: true, isGlobalReset: true });
+        const pushedOk = await pushStateToSupabase(true, { forceResetVault: true, isGlobalReset: true, forceOverwrite: true, autoSnapshotLabel: 'Auto-Snapshot Sebelum Reset Total (Rp 0)' });
         if (pushedOk) {
           showToast('✓ 100% data dihapus bersih & tersinkron ke Cloud! Semua Laptop/HP/Tablet lain otomatis ikut ter-reset.', 'warning');
         } else {
@@ -16267,35 +16482,80 @@
     // =========================================================================
     // 18. PRINT ENGINE (A4 RESMI & THERMAL 58mm/80mm)
     // =========================================================================
+    function getCityNameFromSettings() {
+      const w = String(APP_STATE?.settings?.wilayah || 'Samarang');
+      return w.split(',')[0].replace(/^Kec(?:amatan)?\.?\s*/i, '').trim() || 'Samarang';
+    }
+
+    function detectBestPrintOrientation(bodyHtml = '') {
+      // Auto-deteksi kelayakan Portrait vs Landscape berdasarkan jumlah kolom tabel
+      try {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = bodyHtml;
+        let maxCols = 0;
+        tmp.querySelectorAll('table').forEach(tbl => {
+          tbl.querySelectorAll('tr').forEach(tr => {
+            let cols = 0;
+            tr.querySelectorAll('th, td').forEach(cell => {
+              cols += Math.max(1, parseInt(cell.getAttribute('colspan') || '1', 10) || 1);
+            });
+            if (cols > maxCols) maxCols = cols;
+          });
+        });
+        return maxCols >= 8 ? 'landscape' : 'portrait';
+      } catch (_) {
+        return 'portrait';
+      }
+    }
+
     function setPrintPageRule(mode = 'a4', paperWidth = '58mm') {
       const st = document.getElementById('dynamic-print-page-style');
       if (!st) return;
       if (mode === 'thermal') {
         st.textContent = `@page { size: ${paperWidth === '80mm' ? '80mm' : '58mm'} auto; margin: 2mm; }`;
+      } else if (mode === 'a4-landscape' || mode === 'landscape') {
+        // Standar A4 Landscape Pembukuan (Aman Jilid Atas 2,6cm & Jilid Kiri 2,6cm, Kanan 1,8cm, Bawah 1,8cm — lebar cetak 253mm anti terpotong)
+        st.textContent = `@page { size: A4 landscape; margin: 26mm 18mm 18mm 26mm; }`;
       } else {
-        // Standar A4 Resmi BUMDesma (dilihat dari sisi pembaca): Atas 2 cm, Kanan 2 cm, Bawah 2,5 cm, Kiri 3,5 cm (Sisi Jilid)
+        // Standar A4 Portrait Pembukuan / Surat Resmi (Atas 2cm, Kanan 2cm, Bawah 2,5cm, Kiri 3,5cm Sisi Jilid — anti tertutupi jilid)
         st.textContent = `@page { size: A4 portrait; margin: 20mm 20mm 25mm 35mm; }`;
       }
     }
 
-    function printA4(title, bodyHtml, sigs = []) {
+    function printA4(title, bodyHtml, sigs = [], options = {}) {
       const s = APP_STATE.settings;
-      setPrintPageRule('a4');
-      document.body.classList.remove('print-thermal', 'paper-58mm', 'paper-80mm', 'font-10', 'font-11', 'font-12');
-      document.body.classList.add('print-a4');
-      const sigHtml = sigs.length ? `<div class="print-avoid-break" style="display:grid;grid-template-columns:repeat(${sigs.length},1fr);gap:14px;margin-top:26px;text-align:center;">
+      const orientation = (options.orientation && options.orientation !== 'auto')
+        ? options.orientation
+        : detectBestPrintOrientation(bodyHtml);
+      const docStyle = options.style || 'bookkeeping'; // 'bookkeeping' | 'formal'
+      const isLandscape = orientation === 'landscape';
+
+      setPrintPageRule(isLandscape ? 'a4-landscape' : 'a4-portrait');
+      document.body.classList.remove(
+        'print-thermal', 'paper-58mm', 'paper-80mm', 'font-10', 'font-11', 'font-12',
+        'print-a4-portrait', 'print-a4-landscape', 'print-style-bookkeeping', 'print-style-formal', 'print-narrative'
+      );
+      document.body.classList.add('print-a4', isLandscape ? 'print-a4-landscape' : 'print-a4-portrait', docStyle === 'formal' ? 'print-style-formal' : 'print-style-bookkeeping');
+
+      const kopLogoSize = isLandscape ? 48 : 54;
+      const titleFs = isLandscape ? '12pt' : '12.5pt';
+      const sigGap = isLandscape ? '10px' : '14px';
+      const sigTopMargin = isLandscape ? '18px' : '24px';
+
+      const sigHtml = sigs.length ? `<div class="print-avoid-break" style="display:grid;grid-template-columns:repeat(${sigs.length},1fr);gap:${sigGap};margin-top:${sigTopMargin};text-align:center;font-size:${isLandscape ? '8.8pt' : '9.5pt'};">
         ${sigs.map(sg => renderDigitalSigPrintCell(sg.top || '&nbsp;', sg.role, sg.name)).join('')}
       </div>` : '';
+
       document.getElementById('print-area').innerHTML = `
-        <div style="border-bottom:3px double #0f172a;padding-bottom:8px;margin-bottom:12px;display:flex;align-items:center;justify-content:center;gap:14px;">
-          ${s.logoDataUrl ? `<img src="${s.logoDataUrl}" style="width:56px;height:56px;object-fit:contain;" />` : getLogoBumdesmaSVG(56)}
+        <div style="border-bottom:2.5px double #0f172a;padding-bottom:7px;margin-bottom:10px;display:flex;align-items:center;justify-content:center;gap:12px;">
+          ${s.logoDataUrl ? `<img src="${s.logoDataUrl}" style="width:${kopLogoSize}px;height:${kopLogoSize}px;object-fit:contain;flex-shrink:0;" />` : getLogoBumdesmaSVG(kopLogoSize)}
           <div style="text-align:center;">
-          <div style="font-size:16px;font-weight:800;text-transform:uppercase;">${s.namaLembaga}</div>
-          <div style="font-size:11px;">${s.alamat}</div>
-          <div style="font-size:10px;">Badan Hukum: ${s.noBadanHukum} • Telp: ${s.telepon}</div>
+            <div style="font-size:${isLandscape ? '13.5pt' : '14.5pt'};font-weight:800;text-transform:uppercase;letter-spacing:0.4px;line-height:1.2;">${s.namaLembaga || 'BUMDESMA LKD'}</div>
+            <div style="font-size:${isLandscape ? '8.5pt' : '9pt'};line-height:1.3;margin-top:2px;">${s.alamat || ''}</div>
+            <div style="font-size:${isLandscape ? '8pt' : '8.5pt'};color:#334155;">Badan Hukum: ${s.noBadanHukum || '-'} • Telp: ${s.telepon || '-'}</div>
           </div>
         </div>
-        <div style="text-align:center;font-size:13px;font-weight:800;text-transform:uppercase;margin-bottom:12px;">${title}</div>
+        <div style="text-align:center;font-size:${titleFs};font-weight:800;text-transform:uppercase;letter-spacing:0.3px;margin-bottom:10px;">${title}</div>
         ${bodyHtml}${sigHtml}`;
       window.print();
     }
@@ -16315,8 +16575,8 @@
         </table>`;
       printA4('SURAT TUGAS VERIFIKASI & FORM SURVEY LAPANGAN', html, [
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur },
-        { top: 'Samarang, ' + formatDateLongID(todayISO()), role: 'Manager Tata Usaha', name: p.managerTU }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(todayISO()), role: 'Manager Tata Usaha', name: p.managerTU }
+      ], { orientation: 'portrait', style: 'formal' });
     }
 
     function printBAV(loanId) {
@@ -16369,7 +16629,7 @@
             { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur },
             { top: 'Samarang, ' + formatDateLongID(v.tgl), role: 'Ketua Tim Verifikasi / Verifikator', name: verifName }
           ];
-      printA4('BERITA ACARA VERIFIKASI (BAV) PINJAMAN KELOMPOK', html, bavSigs);
+      printA4('BERITA ACARA VERIFIKASI (BAV) PINJAMAN KELOMPOK', html, bavSigs, { orientation: 'portrait', style: 'bookkeeping' });
     }
 
     function printJadwalVerifikasiA4() {
@@ -16422,8 +16682,8 @@
       `;
       printA4('JADWAL VERIFIKASI LAPANGAN PROPOSAL PINJAMAN', html, [
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur },
-        { top: 'Samarang, ' + formatDateLongID(todayISO()), role: 'Ketua Tim Verifikasi', name: p.ketuaTV }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(todayISO()), role: 'Ketua Tim Verifikasi', name: p.ketuaTV }
+      ], { orientation: 'landscape', style: 'bookkeeping' });
     }
 
     function printJadwalPencairanA4() {
@@ -16476,8 +16736,8 @@
       `;
       printA4('JADWAL PENCAIRAN PINJAMAN DANA BERGULIR', html, [
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur },
-        { top: 'Samarang, ' + formatDateLongID(todayISO()), role: 'Manager Operasional', name: p.managerOperasional || 'Manager Operasional' }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(todayISO()), role: 'Manager Operasional', name: p.managerOperasional || 'Manager Operasional' }
+      ], { orientation: 'landscape', style: 'bookkeeping' });
     }
 
     function printSuratUndanganPencairanA4(scheduleId) {
@@ -16529,8 +16789,8 @@
 
       printA4('SURAT UNDANGAN PENCAIRAN PINJAMAN', html, [
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur || '-' },
-        { top: (APP_STATE.settings.wilayah || 'Samarang').split(',')[0] + ', ' + formatDateLongID(todayISO()), role: 'Manager Operasional', name: p.managerOperasional || 'Dede Mulyadi' }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(todayISO()), role: 'Manager Operasional', name: p.managerOperasional || 'Manager Operasional' }
+      ], { orientation: 'portrait', style: 'formal' });
     }
 
     function printDatabaseKelompokA4(groupId) {
@@ -16596,9 +16856,9 @@
       `;
       printA4(`DATABASE ANGGOTA SESUAI KTP & RIWAYAT PINJAMAN — ${g.nama.toUpperCase()}`, html, [
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur },
-        { top: 'Samarang, ' + formatDateLongID(todayISO()), role: 'Manager Tata Usaha', name: p.managerTU },
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(todayISO()), role: 'Manager Tata Usaha', name: p.managerTU },
         { top: 'Ketua Kelompok,', role: g.nama, name: g.pengurus.ketua.nama }
-      ]);
+      ], { orientation: 'landscape', style: 'bookkeeping' });
     }
 
     function printRiwayatAnggotaA4(nik, nama, groupId = '') {
@@ -16650,8 +16910,8 @@
       `;
       printA4('KARTU IDENTITAS KTP & RIWAYAT PINJAMAN ANGGOTA', html, [
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur },
-        { top: 'Samarang, ' + formatDateLongID(todayISO()), role: 'Manager Tata Usaha', name: p.managerTU }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(todayISO()), role: 'Manager Tata Usaha', name: p.managerTU }
+      ], { orientation: 'portrait', style: 'bookkeeping' });
     }
 
     function printPaketBerkasPencairan(loanId) {
@@ -18280,8 +18540,8 @@
       </table>`;
       printA4('KUITANSI SETORAN ANGSURAN PINJAMAN', html, [
         { top: 'Penyetor,', role: 'Pengurus Kelompok', name: p.penyetor },
-        { top: 'Samarang, ' + formatDateLongID(p.tglSetor), role: 'Staf Kasir', name: p.kasir }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(p.tglSetor), role: 'Staf Kasir', name: p.kasir }
+      ], { orientation: 'portrait', style: 'bookkeeping' });
     }
 
     // =========================================================================
@@ -18806,8 +19066,8 @@
       printA4(closing ? 'LAPORAN TUTUP KAS & BERITA ACARA HITUNG FISIK LACI KASIR' : 'REKAPITULASI TUTUP KAS HARIAN KASIR', html, [
         { top: 'Mengetahui,', role: 'Direktur', name: p.direktur || '-' },
         { top: 'Diperiksa / Diterima,', role: 'Manager Keuangan', name: p.managerKeuangan || '-' },
-        { top: (APP_STATE.settings.wilayah || 'Samarang').split(',')[0] + ', ' + formatDateLongID(dt), role: 'Staf Kasir', name: closing?.kasir || currentUser?.displayName || '-' }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(dt), role: 'Staf Kasir', name: closing?.kasir || currentUser?.displayName || '-' }
+      ], { orientation: 'portrait', style: 'bookkeeping' });
     }
 
 
@@ -20236,15 +20496,33 @@
 
     function printCurrentReportA4() {
       const p = APP_STATE.settings.pejabat || {};
-      const wil = (APP_STATE.settings.wilayah || 'Samarang').split(',')[0].replace(/^Kec\.?\s*/i, '').trim() || 'Samarang';
-      const titles = { bku: 'BUKU KAS UMUM (BKU)', bank: 'BUKU BANK', opr: 'BUKU OPERASIONAL', lr: 'LAPORAN LABA RUGI & SHU', neraca: 'NERACA (LAPORAN POSISI KEUANGAN)', aruskas: 'LAPORAN ARUS KAS (ARUS DANA)', ekuitas: 'LAPORAN PERUBAHAN EKUITAS (MODAL)', calk: 'CATATAN ATAS LAPORAN KEUANGAN (CaLK)', kolek: 'LAPORAN PERKEMBANGAN PINJAMAN (LPP) & KOLEKTIBILITAS', inventaris: 'LAPORAN DAFTAR INVENTARIS & PENYUSUTAN ASET', lpj_shu: 'LAPORAN TAHUNAN (LPJ) & PENETAPAN PEMBAGIAN SHU (MAD)', rekap_perguliran: 'REKAPITULASI PERGULIRAN (BULANAN / SEMESTER / TAHUNAN)', asuransi_kredit: 'LAPORAN BUKU KAS & BANK ASURANSI KREDIT (TERPISAH)' };
+      const wil = getCityNameFromSettings();
+      const titles = {
+        bku: 'BUKU KAS UMUM (BKU)',
+        bank: 'BUKU BANK',
+        opr: 'BUKU OPERASIONAL',
+        lr: 'LAPORAN LABA RUGI & SHU',
+        neraca: 'NERACA (LAPORAN POSISI KEUANGAN)',
+        aruskas: 'LAPORAN ARUS KAS (ARUS DANA)',
+        ekuitas: 'LAPORAN PERUBAHAN EKUITAS (MODAL)',
+        calk: 'CATATAN ATAS LAPORAN KEUANGAN (CaLK)',
+        kolek: 'LAPORAN PERKEMBANGAN PINJAMAN (LPP) & KOLEKTIBILITAS',
+        inventaris: 'LAPORAN DAFTAR INVENTARIS & PENYUSUTAN ASET',
+        lpj_shu: 'LAPORAN TAHUNAN (LPJ) & PENETAPAN PEMBAGIAN SHU (MAD)',
+        rekap_perguliran: 'REKAPITULASI PERGULIRAN (BULANAN / SEMESTER / TAHUNAN)',
+        titipan_angsuran: 'BUKU PEMBANTU TITIPAN KEMBALIAN ANGSURAN KELOMPOK',
+        asuransi_kredit: 'LAPORAN BUKU KAS & BANK ASURANSI KREDIT (TERPISAH)'
+      };
+      // Tentukan orientasi kertas A4 paling layak untuk tiap jenis laporan
+      const landscapeTabs = new Set(['bku', 'bank', 'opr', 'inventaris', 'kolek', 'rekap_perguliran', 'titipan_angsuran', 'asuransi_kredit']);
+      const orientation = landscapeTabs.has(currentReportTab) ? 'landscape' : 'portrait';
       const bodyRaw = document.getElementById('report-content')?.innerHTML || '';
       printA4(titles[currentReportTab] || 'LAPORAN KEUANGAN', `<div class="a4-report-print-wrap">${bodyRaw}</div>`, [
         { top: 'Mengetahui,', role: 'Badan Penasehat', name: p.badanPenasehat || '-' },
         { top: 'Diperiksa Oleh,', role: 'Badan Pengawas', name: p.badanPengawas || '-' },
         { top: 'Menyetujui,', role: 'Direktur BUMDesma', name: p.direktur || '-' },
         { top: wil + ', ' + formatDateLongID(todayISO()), role: 'Manager Keuangan', name: p.managerKeuangan || '-' }
-      ]);
+      ], { orientation, style: currentReportTab === 'calk' ? 'formal' : 'bookkeeping' });
     }
 
     // =========================================================================
@@ -20275,6 +20553,7 @@
     function initApp() {
       try {
         applySavedTheme();
+        applySavedFontSize();
         loadState();
         renderLoginScreen();
         if (typeof startCloudRealtimeWatcher === 'function') {
@@ -20529,16 +20808,23 @@
             const cntBermasalah = memAggBadge.summary.countBermasalah;
             return `
           <div class="bg-white rounded-2xl border p-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            ${(() => {
+              const allowedLpp = (ensureUserPermissions(currentUser).lppTabs && ensureUserPermissions(currentUser).lppTabs.length)
+                ? ensureUserPermissions(currentUser).lppTabs
+                : ALL_LPP_TABS.map(x => x.id);
+              if (!allowedLpp.includes(lppKelompokUI.tab)) lppKelompokUI.tab = allowedLpp[0] || 'desa';
+              return `
             <div class="inline-flex flex-wrap p-1 rounded-xl bg-slate-100 border gap-1 font-bold">
-              <button type="button" onclick="lppKelompokUI.tab='desa'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='desa'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">1. LPP Per Desa</button>
-              <button type="button" onclick="lppKelompokUI.tab='kelompok'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='kelompok'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">2. Detail Per Kelompok</button>
-              <button type="button" onclick="lppKelompokUI.tab='anggota'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition flex items-center gap-1.5 ${lppKelompokUI.tab==='anggota'?'bg-rose-700 text-white shadow-sm':'text-slate-700 hover:bg-white'}">
+              ${allowedLpp.includes('desa') ? `<button type="button" onclick="lppKelompokUI.tab='desa'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='desa'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">1. LPP Per Desa</button>` : ''}
+              ${allowedLpp.includes('kelompok') ? `<button type="button" onclick="lppKelompokUI.tab='kelompok'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='kelompok'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">2. Detail Per Kelompok</button>` : ''}
+              ${allowedLpp.includes('anggota') ? `<button type="button" onclick="lppKelompokUI.tab='anggota'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition flex items-center gap-1.5 ${lppKelompokUI.tab==='anggota'?'bg-rose-700 text-white shadow-sm':'text-slate-700 hover:bg-white'}">
                 <span>3. LPP Detail Anggota</span>
                 ${cntBermasalah > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${lppKelompokUI.tab==='anggota'?'bg-white text-rose-800':'bg-rose-600 text-white'}">${cntBermasalah} Nunggak</span>` : `<span class="px-1.5 py-0.2 rounded-full text-[10px] ${lppKelompokUI.tab==='anggota'?'bg-white/20 text-white':'bg-emerald-100 text-emerald-800'}">${memAggBadge.summary.totalAnggota}</span>`}
-              </button>
-              <button type="button" onclick="lppKelompokUI.tab='periodik'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='periodik'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">4. Rekap Periodik</button>
-              <button type="button" onclick="lppKelompokUI.tab='kolek'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='kolek'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">5. Kolek &amp; Form 84.a</button>
-            </div>
+              </button>` : ''}
+              ${allowedLpp.includes('periodik') ? `<button type="button" onclick="lppKelompokUI.tab='periodik'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='periodik'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">4. Rekap Periodik</button>` : ''}
+              ${allowedLpp.includes('kolek') ? `<button type="button" onclick="lppKelompokUI.tab='kolek'; renderCurrentPage()" class="px-3 py-2 rounded-lg transition ${lppKelompokUI.tab==='kolek'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">5. Kolek &amp; Form 84.a</button>` : ''}
+            </div>`;
+            })()}
             <div class="flex flex-wrap items-center gap-2">
               <div class="flex items-center gap-1.5">
                 <label class="text-[11px] font-semibold text-slate-500">Posisi Per:</label>
@@ -20552,7 +20838,7 @@
                 <i data-lucide="send" class="w-3.5 h-3.5"></i> Kirim WA Grup
               </button>
               <button type="button" onclick="printLppKelompokA4()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold flex items-center gap-1.5 transition">
-                <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak LPP (A4)
+                <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak LPP (A4 Landscape)
               </button>
             </div>
           </div>
@@ -20836,6 +21122,9 @@
     }
 
     function printLppKelompokA4() {
+      if (lppKelompokUI.tab === 'anggota') { printLppDetailAnggotaA4(); return; }
+      if (lppKelompokUI.tab === 'periodik') { const b = document.getElementById('lpp-periodik-embed')?.innerHTML || ''; const p = APP_STATE.settings.pejabat || {}; printA4('REKAPITULASI PERGULIRAN PERIODIK (LPP)', `<div class="a4-report-print-wrap">${b}</div>`, [{ top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur || '-' }, { top: 'Diperiksa Oleh,', role: 'Badan Pengawas', name: p.badanPengawas || '-' }, { top: getCityNameFromSettings() + ', ' + formatDateLongID(reportFilter.dateTo), role: 'Manager Keuangan', name: p.managerKeuangan || '-' }], { orientation: 'landscape', style: 'bookkeeping' }); return; }
+      if (lppKelompokUI.tab === 'kolek') { const b = document.getElementById('lpp-kolek-embed')?.innerHTML || ''; const p = APP_STATE.settings.pejabat || {}; printA4('LAPORAN KOLEKTIBILITAS, CKPN & KELEMBAGAAN (FORM 84.A)', `<div class="a4-report-print-wrap">${b}</div>`, [{ top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur || '-' }, { top: 'Diperiksa Oleh,', role: 'Badan Pengawas', name: p.badanPengawas || '-' }, { top: getCityNameFromSettings() + ', ' + formatDateLongID(reportFilter.dateTo), role: 'Manager Keuangan', name: p.managerKeuangan || '-' }], { orientation: 'landscape', style: 'bookkeeping' }); return; }
       const skemaMode = lppKelompokUI.skemaLpp || 'ALL';
       const { rows, tot } = buildLppPerguliranRows(skemaMode, globalFundFilter, reportFilter.dateTo);
       const p = APP_STATE.settings.pejabat || {};
@@ -20907,8 +21196,8 @@
       printA4('LAPORAN PERKEMBANGAN PERGULIRAN (LPP)', html, [
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur || '-' },
         { top: 'Diperiksa Oleh,', role: 'Badan Pengawas', name: p.badanPengawas || '-' },
-        { top: 'Samarang, ' + formatDateLongID(reportFilter.dateTo), role: 'Manager Keuangan / UPDB', name: p.managerKeuangan || p.ketuaUPDB || '-' }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(reportFilter.dateTo), role: 'Manager Keuangan / UPDB', name: p.managerKeuangan || p.ketuaUPDB || '-' }
+      ], { orientation: 'landscape', style: 'bookkeeping' });
     }
 
     // =========================================================================
@@ -21632,8 +21921,8 @@
       printA4('REKAPITULASI BUKU TITIPAN KEMBALIAN ANGSURAN KELOMPOK', html, [
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur || '-' },
         { top: 'Diperiksa Oleh,', role: 'Manager Keuangan', name: p.managerKeuangan || '-' },
-        { top: 'Samarang, ' + formatDateLongID(todayISO()), role: 'Staf Kasir', name: p.stafKasir || currentUser?.displayName || '-' }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(todayISO()), role: 'Staf Kasir', name: p.stafKasir || currentUser?.displayName || '-' }
+      ], { orientation: 'landscape', style: 'bookkeeping' });
     }
 
     // =========================================================================
@@ -22210,11 +22499,13 @@
     }
 
     // =========================================================================
-    // 20. CLOUD SYNC ENGINE — SUPABASE REAL-TIME MULTI-PERANGKAT & GLOBAL RESET
-    //     Isolasi Penuh: Data Utama BUMDesma & Brankas Asuransi Kredit Terpisah!
-    //     Auto-Pull saat Buka Aplikasi, Login, Fokus Tab/HP, & Polling Ringan 8s
+    // 20. CLOUD SYNC ENGINE v11 — SUPABASE AUTH (JWT) + STRICT RLS + ATOMIC OPTIMISTIC LOCKING
+    //     • Autentikasi Server-Side (GoTrue JWT) + Peran Server (bumdesma_tenant_members)
+    //     • Isolasi Penuh: Data Utama BUMDesma & Brankas Asuransi Kredit (Khusus Pengurus Inti)
+    //     • Optimistic Locking Atomik (Anti-Timpa Data) + Modal Resolusi Konflik + Cloud Snapshots
     // =========================================================================
     const SUPABASE_CFG_KEY = 'bumdesma_supabase_cfg_v37';
+    const SUPABASE_AUTH_KEY = 'bumdesma_supabase_auth_v11';
     let cloudSyncTimer = null;
     let cloudPollInterval = null;
     let isCloudPushInFlight = false;
@@ -22222,27 +22513,412 @@
     let pendingDeferredCloudPull = false;
     let cloudWatcherStarted = false;
     let localSyncChannel = null;
-    let cloudSyncRuntime = { status: 'IDLE', message: '' };
+    let pendingCloudConflict = null;
+    let cloudSyncRuntime = { status: 'IDLE', message: '', lockMode: 'ATOMIC_RPC' };
 
     function getSupabaseConfig() {
       const injected = (typeof window !== 'undefined' && window.__SUPABASE_CONFIG__) ? window.__SUPABASE_CONFIG__ : null;
       let stored = {};
       try { stored = JSON.parse(localStorage.getItem(SUPABASE_CFG_KEY) || '{}') || {}; } catch (_) {}
       return {
-        url: String(stored.url || injected?.url || 'https://ykofzgdhhhggpifxoptl.supabase.co').trim().replace(/\/+$/, ''),
-        anonKey: String(stored.anonKey || injected?.anonKey || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inlrb2Z6Z2RoaGhnZ3BpZnhvcHRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg0MTUyNzQsImV4cCI6MjExMzk5MTI3NH0.VIwVdpAd3ELfzgTipH_Ll6ZCpFkjeQ8n8pDlVwtH6dM').trim(),
-        tenantId: String(stored.tenantId || injected?.tenantId || 'samarang-sinergi').trim().toLowerCase().replace(/[^a-z0-9-_]/g, ''),
+        url: String(stored.url || injected?.url || '').trim().replace(/\/+$/, ''),
+        anonKey: String(stored.anonKey || injected?.anonKey || '').trim(),
+        tenantId: String(stored.tenantId || injected?.tenantId || 'samarang-sinergi').trim().toLowerCase().replace(/[^a-z0-9-_]/g, '') || 'samarang-sinergi',
         autoSync: typeof stored.autoSync === 'boolean' ? stored.autoSync : true,
+        requireAuth: typeof stored.requireAuth === 'boolean' ? stored.requireAuth : true,
         lastSyncedAt: stored.lastSyncedAt || '',
         lastRemoteUpdatedAt: stored.lastRemoteUpdatedAt || '',
         lastResetToken: stored.lastResetToken || '',
-        cloudVersion: Number(stored.cloudVersion) || 0
+        cloudVersion: Number(stored.cloudVersion) || 0,
+        vaultVersion: Number(stored.vaultVersion) || 0
       };
     }
 
     function saveSupabaseConfigObj(cfg) {
       try { localStorage.setItem(SUPABASE_CFG_KEY, JSON.stringify(cfg)); } catch (_) {}
       updateCloudStatusUI();
+    }
+
+    // --- SUPABASE AUTH SESSION STORAGE & TOKEN REFRESH (JWT) ---
+    function getSupabaseAuthSession() {
+      try {
+        const raw = localStorage.getItem(SUPABASE_AUTH_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.access_token) return null;
+        return parsed;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function saveSupabaseAuthSession(sess) {
+      try {
+        if (!sess) localStorage.removeItem(SUPABASE_AUTH_KEY);
+        else localStorage.setItem(SUPABASE_AUTH_KEY, JSON.stringify(sess));
+      } catch (_) {}
+      updateCloudStatusUI();
+    }
+
+    function isSupabaseAuthLoggedIn() {
+      const s = getSupabaseAuthSession();
+      return !!(s && s.access_token && s.user?.email);
+    }
+
+    async function refreshSupabaseSession(cfg = null) {
+      const c = cfg || getSupabaseConfig();
+      const sess = getSupabaseAuthSession();
+      if (!c.url || !c.anonKey || !sess?.refresh_token) return null;
+      try {
+        const res = await fetch(`${c.url}/auth/v1/token?grant_type=refresh_token`, {
+          method: 'POST',
+          headers: { 'apikey': c.anonKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: sess.refresh_token })
+        });
+        if (!res.ok) {
+          saveSupabaseAuthSession(null);
+          return null;
+        }
+        const data = await res.json();
+        const expiresAt = Date.now() + (Math.max(60, Number(data.expires_in) || 3600) * 1000);
+        const updated = {
+          access_token: data.access_token,
+          refresh_token: data.refresh_token || sess.refresh_token,
+          expires_at: expiresAt,
+          user: { id: data.user?.id || sess.user?.id || '', email: data.user?.email || sess.user?.email || '' },
+          tenantRole: sess.tenantRole || '',
+          tenantId: c.tenantId
+        };
+        saveSupabaseAuthSession(updated);
+        return updated;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function ensureValidSupabaseAuthSession(cfg = null) {
+      const c = cfg || getSupabaseConfig();
+      let sess = getSupabaseAuthSession();
+      if (!sess) return null;
+      if (sess.expires_at && Date.now() > (sess.expires_at - 60000)) {
+        sess = await refreshSupabaseSession(c);
+      }
+      return sess;
+    }
+
+    async function getSupabaseRequestHeaders(cfg = null, extra = {}) {
+      const c = cfg || getSupabaseConfig();
+      const sess = await ensureValidSupabaseAuthSession(c);
+      const token = sess?.access_token || c.anonKey;
+      return {
+        'apikey': c.anonKey,
+        'Authorization': `Bearer ${token}`,
+        ...extra
+      };
+    }
+
+    async function fetchMyTenantMembership(cfg = null) {
+      const c = cfg || getSupabaseConfig();
+      const sess = await ensureValidSupabaseAuthSession(c);
+      if (!c.url || !c.anonKey || !sess?.access_token) return null;
+      try {
+        const headers = { 'apikey': c.anonKey, 'Authorization': `Bearer ${sess.access_token}` };
+        const res = await fetch(`${c.url}/rest/v1/bumdesma_tenant_members?tenant_id=eq.${encodeURIComponent(c.tenantId)}&user_id=eq.${encodeURIComponent(sess.user.id)}&select=role,is_active,email,app_username`, {
+          headers, cache: 'no-store'
+        });
+        if (!res.ok) return null;
+        const rows = await res.json();
+        const member = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+        sess.tenantRole = (member && member.is_active) ? member.role : '';
+        sess.tenantId = c.tenantId;
+        saveSupabaseAuthSession(sess);
+        return member;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function signInSupabaseAuth(email, password, silent = false) {
+      const cfg = getSupabaseConfig();
+      if (!cfg.url || !cfg.anonKey) {
+        if (!silent) showToast('Isi Project URL & Anon Key Supabase terlebih dahulu!', 'error');
+        return { ok: false, error: 'Konfigurasi belum lengkap' };
+      }
+      const cleanEmail = String(email || '').trim();
+      const cleanPass = String(password || '').trim();
+      if (!cleanEmail || !cleanPass) {
+        if (!silent) showToast('Masukkan Email dan Password akun Supabase Auth!', 'error');
+        return { ok: false, error: 'Email/Password kosong' };
+      }
+      cloudSyncRuntime.status = 'SYNCING';
+      updateCloudStatusUI('SYNCING', 'Login Cloud...');
+      try {
+        const res = await fetch(`${cfg.url}/auth/v1/token?grant_type=password`, {
+          method: 'POST',
+          headers: { 'apikey': cfg.anonKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: cleanEmail, password: cleanPass })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.access_token) {
+          throw new Error(data.error_description || data.msg || data.error || `HTTP ${res.status}`);
+        }
+        const expiresAt = Date.now() + (Math.max(60, Number(data.expires_in) || 3600) * 1000);
+        const sess = {
+          access_token: data.access_token,
+          refresh_token: data.refresh_token || '',
+          expires_at: expiresAt,
+          user: { id: data.user?.id || '', email: data.user?.email || cleanEmail },
+          tenantRole: '',
+          tenantId: cfg.tenantId
+        };
+        saveSupabaseAuthSession(sess);
+        const membership = await fetchMyTenantMembership(cfg);
+        cloudSyncRuntime.status = 'OK';
+        updateCloudStatusUI('OK');
+        if (!silent) {
+          if (membership && membership.is_active) {
+            showToast(`✓ Login Cloud berhasil (${sess.user.email} • Peran Server: ${membership.role.toUpperCase()})!`);
+          } else {
+            showToast(`✓ Login Supabase Auth berhasil (${sess.user.email}). Jika ini setup pertama, klik "Klaim Direktur Pertama Tenant".`, 'info');
+          }
+        }
+        if (currentRoute === 'migrasi') renderCurrentPage();
+        return { ok: true, session: getSupabaseAuthSession(), membership };
+      } catch (err) {
+        cloudSyncRuntime.status = 'ERROR';
+        updateCloudStatusUI('ERROR', 'Auth Gagal');
+        if (!silent) showToast('Login Supabase Auth gagal: ' + err.message, 'error');
+        return { ok: false, error: err.message };
+      }
+    }
+
+    async function handleSupabaseAuthLoginForm(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const res = await signInSupabaseAuth(fd.get('sb_email'), fd.get('sb_password'), false);
+      if (res.ok) {
+        closeModal();
+        if (res.membership?.is_active) {
+          await checkCloudForUpdates(true, false);
+        }
+        renderCurrentPage();
+      }
+    }
+
+    async function signOutSupabaseAuth(silent = false) {
+      const cfg = getSupabaseConfig();
+      const sess = getSupabaseAuthSession();
+      if (cfg.url && cfg.anonKey && sess?.access_token) {
+        try {
+          await fetch(`${cfg.url}/auth/v1/logout`, {
+            method: 'POST',
+            headers: { 'apikey': cfg.anonKey, 'Authorization': `Bearer ${sess.access_token}` }
+          });
+        } catch (_) {}
+      }
+      saveSupabaseAuthSession(null);
+      pendingCloudConflict = null;
+      cloudSyncRuntime.status = cfg.requireAuth ? 'AUTH_REQUIRED' : 'IDLE';
+      updateCloudStatusUI();
+      if (!silent) showToast('Sesi Cloud Supabase (JWT) telah keluar dengan aman.', 'info');
+      if (currentRoute === 'migrasi') renderCurrentPage();
+    }
+
+    async function claimFirstTenantDirectorAction() {
+      const cfg = getSupabaseConfig();
+      const sess = await ensureValidSupabaseAuthSession(cfg);
+      if (!sess?.access_token) {
+        showToast('Login Supabase Auth terlebih dahulu sebelum mengklaim Direktur pertama!', 'error');
+        return;
+      }
+      try {
+        const res = await fetch(`${cfg.url}/rest/v1/rpc/claim_first_tenant_director`, {
+          method: 'POST',
+          headers: {
+            'apikey': cfg.anonKey,
+            'Authorization': `Bearer ${sess.access_token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            p_tenant_id: cfg.tenantId,
+            p_app_username: currentUser?.username || 'direktur'
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+        if (data.status === 'OK') {
+          await fetchMyTenantMembership(cfg);
+          showToast(`✓ Berhasil! Akun ${sess.user.email} kini terdaftar sebagai DIREKTUR resmi tenant "${cfg.tenantId}" di server Supabase.`);
+          renderCurrentPage();
+        } else {
+          showToast(data.message || 'Tenant sudah memiliki Direktur terdaftar.', 'warning');
+        }
+      } catch (err) {
+        showToast('Gagal klaim Direktur: ' + err.message + ' (Pastikan Skrip SQL v11 sudah dijalankan di Supabase SQL Editor)', 'error');
+      }
+    }
+
+    async function openCloudMembersManagerModal() {
+      const cfg = getSupabaseConfig();
+      const sess = await ensureValidSupabaseAuthSession(cfg);
+      if (!sess?.access_token) {
+        openQuickSupabaseAuthModal();
+        return;
+      }
+      let members = [];
+      let loadErr = '';
+      try {
+        const res = await fetch(`${cfg.url}/rest/v1/bumdesma_tenant_members?tenant_id=eq.${encodeURIComponent(cfg.tenantId)}&order=created_at.asc`, {
+          headers: { 'apikey': cfg.anonKey, 'Authorization': `Bearer ${sess.access_token}` },
+          cache: 'no-store'
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        members = await res.json();
+      } catch (err) {
+        loadErr = err.message;
+      }
+      const isDir = sess.tenantRole === 'direktur';
+      const body = `
+        <div class="space-y-4 text-xs">
+          <div class="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-950">
+            <div class="font-extrabold">Manajemen Anggota Cloud &amp; RLS Server-Side (Tenant: ${cfg.tenantId})</div>
+            <div class="text-[11px] text-indigo-800 mt-0.5">Hanya email yang terdaftar di <b>Supabase Authentication → Users</b> dan diaktifkan di daftar ini yang dapat mengakses database Cloud. Peran <b>Pengawas/Penasehat</b> otomatis <b>Read-Only</b> dan diblokir dari Brankas Asuransi di level server Postgres.</div>
+          </div>
+          ${loadErr ? `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-semibold">Gagal memuat daftar anggota server: ${loadErr}</div>` : ''}
+          ${isDir ? `
+            <form onsubmit="submitAddCloudMember(event)" class="p-3.5 rounded-xl bg-slate-50 border grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+              <div class="sm:col-span-5">
+                <label class="font-semibold text-slate-600 block mb-1">Email Akun Supabase Auth *</label>
+                <input name="cm_email" type="email" required placeholder="kasir@bumdesma.id" class="w-full px-3 py-2 rounded-xl border bg-white text-xs" />
+              </div>
+              <div class="sm:col-span-3">
+                <label class="font-semibold text-slate-600 block mb-1">Peran Server RLS *</label>
+                <select name="cm_role" class="w-full px-2.5 py-2 rounded-xl border bg-white font-bold text-xs">
+                  ${Object.entries(ROLE_META).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}
+                </select>
+              </div>
+              <div class="sm:col-span-2">
+                <label class="font-semibold text-slate-600 block mb-1">User App</label>
+                <input name="cm_user" placeholder="kasir" class="w-full px-2.5 py-2 rounded-xl border bg-white font-mono text-xs" />
+              </div>
+              <div class="sm:col-span-2">
+                <button type="submit" class="w-full py-2 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold">+ Daftarkan</button>
+              </div>
+            </form>
+          ` : '<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">Hanya akun ber-peran server <b>Direktur</b> yang dapat menambah atau menonaktifkan anggota Cloud.</div>'}
+          <div class="border rounded-xl overflow-hidden">
+            <table class="w-full text-[11px] text-left">
+              <thead class="bg-slate-100 uppercase"><tr><th class="p-2.5">Email Supabase Auth</th><th class="p-2.5">Peran Server (RLS)</th><th class="p-2.5">Hak Server</th><th class="p-2.5 text-center">Status</th>${isDir ? '<th class="p-2.5 text-right">Aksi</th>' : ''}</tr></thead>
+              <tbody class="divide-y">
+                ${members.length === 0 ? `<tr><td colspan="${isDir ? 5 : 4}" class="p-5 text-center text-slate-400">Belum ada anggota terdaftar di tabel bumdesma_tenant_members.</td></tr>` :
+                  members.map(m => {
+                    const isCore = ['direktur','operasional','tu','keuangan'].includes(m.role);
+                    const isReadOnly = ['pengawas','penasehat'].includes(m.role);
+                    return `<tr>
+                      <td class="p-2.5"><b>${m.email}</b>${m.app_username ? `<div class="font-mono text-[10px] text-slate-500">@${m.app_username}</div>` : ''}</td>
+                      <td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${getRoleMeta(m.role).badge}">${getRoleMeta(m.role).label}</span></td>
+                      <td class="p-2.5 text-[10px]">
+                        ${isReadOnly ? '<span class="text-slate-600 font-semibold">Read-Only (Tanpa Asuransi)</span>' : isCore ? '<span class="text-emerald-800 font-bold">Baca/Tulis + Brankas Asuransi</span>' : '<span class="text-blue-800 font-semibold">Baca/Tulis (Tanpa Asuransi)</span>'}
+                      </td>
+                      <td class="p-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${m.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${m.is_active ? 'Aktif' : 'Nonaktif'}</span></td>
+                      ${isDir ? `<td class="p-2.5 text-right">${m.user_id !== sess.user.id ? `<button type="button" onclick="toggleCloudMemberActive(${m.id}, ${!m.is_active})" class="px-2 py-1 rounded-lg border text-[10px] font-bold ${m.is_active ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}">${m.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>` : '<span class="text-[10px] text-slate-400">Anda</span>'}</td>` : ''}
+                    </tr>`;
+                  }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+      openModal('Anggota Cloud &amp; Hak Akses RLS Server-Side', body, `<button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Tutup</button>`, 'max-w-3xl');
+    }
+
+    async function submitAddCloudMember(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const cfg = getSupabaseConfig();
+      const sess = await ensureValidSupabaseAuthSession(cfg);
+      if (!sess?.access_token) return;
+      try {
+        const res = await fetch(`${cfg.url}/rest/v1/rpc/register_tenant_member_by_email`, {
+          method: 'POST',
+          headers: { 'apikey': cfg.anonKey, 'Authorization': `Bearer ${sess.access_token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            p_tenant_id: cfg.tenantId,
+            p_email: fd.get('cm_email'),
+            p_role: fd.get('cm_role'),
+            p_app_username: fd.get('cm_user') || ''
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+        if (data.status === 'OK') {
+          showToast(`✓ Email ${data.email} terdaftar dengan peran server: ${data.role.toUpperCase()}!`);
+          openCloudMembersManagerModal();
+        } else {
+          showToast(data.message || 'Email tidak ditemukan di Supabase Auth Users.', 'warning');
+        }
+      } catch (err) {
+        showToast('Gagal mendaftarkan anggota cloud: ' + err.message, 'error');
+      }
+    }
+
+    async function toggleCloudMemberActive(memberRowId, nextActive) {
+      const cfg = getSupabaseConfig();
+      const sess = await ensureValidSupabaseAuthSession(cfg);
+      if (!sess?.access_token) return;
+      try {
+        const res = await fetch(`${cfg.url}/rest/v1/bumdesma_tenant_members?id=eq.${memberRowId}`, {
+          method: 'PATCH',
+          headers: { 'apikey': cfg.anonKey, 'Authorization': `Bearer ${sess.access_token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_active: !!nextActive })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        showToast(nextActive ? '✓ Anggota cloud diaktifkan kembali.' : 'Anggota cloud dinonaktifkan (akses diblokir server).', 'info');
+        openCloudMembersManagerModal();
+      } catch (err) {
+        showToast('Gagal mengubah status anggota cloud: ' + err.message, 'error');
+      }
+    }
+
+    function openQuickSupabaseAuthModal() {
+      const cfg = getSupabaseConfig();
+      const sess = getSupabaseAuthSession();
+      const body = `
+        <form onsubmit="handleSupabaseAuthLoginForm(event)" class="space-y-3.5 text-xs">
+          <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950">
+            <div class="font-extrabold">Login Sesi Cloud Supabase Auth (RLS Ketat)</div>
+            <div class="text-[11px] text-emerald-800 mt-0.5">Masukkan Email &amp; Password akun yang sudah dibuat di <b>Supabase Dashboard → Authentication → Users</b> agar perangkat ini memperoleh token JWT resmi untuk menyinkronkan data ke Tenant <b>${cfg.tenantId}</b>.</div>
+          </div>
+          ${!cfg.url || !cfg.anonKey ? '<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-semibold">Project URL &amp; Anon Key belum diatur. Klik "Buka Pengaturan Cloud" untuk mengisinya terlebih dahulu.</div>' : ''}
+          <div>
+            <label class="font-semibold text-slate-600 block mb-1">Email Petugas (Supabase Auth) *</label>
+            <input name="sb_email" type="email" value="${escapeHtmlAttr(sess?.user?.email || '')}" required placeholder="direktur@bumdesma.id" class="w-full px-3.5 py-2.5 rounded-xl border font-semibold" />
+          </div>
+          <div>
+            <label class="font-semibold text-slate-600 block mb-1">Password Supabase Auth *</label>
+            <input name="sb_password" type="password" required placeholder="Password akun Supabase Auth" class="w-full px-3.5 py-2.5 rounded-xl border font-mono" />
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal(); migrasiActiveTab='deploy'; navigate('migrasi')" class="px-3.5 py-2 rounded-xl border text-xs font-semibold">Pengaturan Cloud</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Masuk Sesi Cloud (JWT)</button>
+          </div>
+        </form>
+      `;
+      openModal('<i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i> Autentikasi Cloud Supabase (JWT)', body, '', 'max-w-md');
+    }
+
+    function handleHeaderCloudPillClick() {
+      if (pendingCloudConflict) {
+        openCloudConflictModal(pendingCloudConflict);
+        return;
+      }
+      const cfg = getSupabaseConfig();
+      if (cfg.url && cfg.anonKey && cfg.requireAuth && !isSupabaseAuthLoggedIn()) {
+        openQuickSupabaseAuthModal();
+        return;
+      }
+      migrasiActiveTab = 'deploy';
+      navigate('migrasi');
     }
 
     function broadcastLocalTabSync(action = 'UPDATE') {
@@ -22276,13 +22952,15 @@
 
     function updateCloudStatusUI(overrideStatus = null, overrideText = null) {
       const cfg = getSupabaseConfig();
+      const sess = getSupabaseAuthSession();
       const dot = document.getElementById('header-cloud-dot');
       const txt = document.getElementById('header-cloud-text');
       const pill = document.getElementById('header-cloud-pill');
       const syncIco = document.getElementById('quick-sync-icon');
       const loginPill = document.getElementById('login-cloud-status-pill');
 
-      const st = overrideStatus || cloudSyncRuntime.status;
+      let st = overrideStatus || cloudSyncRuntime.status;
+      if (pendingCloudConflict && !overrideStatus) st = 'CONFLICT';
       if (syncIco) syncIco.classList.toggle('animate-spin', st === 'SYNCING');
 
       if (!cfg.url || !cfg.anonKey) {
@@ -22290,6 +22968,21 @@
         if (txt) txt.textContent = 'Offline Lokal';
         if (pill) pill.className = 'inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 text-[11px] font-bold transition';
         if (loginPill) loginPill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Lokal';
+        return;
+      }
+      if (st === 'CONFLICT') {
+        const cLabel = overrideText || `⚠ Konflik v${cfg.cloudVersion}→v${pendingCloudConflict?.currentVersion || '?'}`;
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-600 animate-ping shrink-0';
+        if (txt) txt.textContent = cLabel;
+        if (pill) pill.className = 'inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-900 border border-rose-400 text-[11px] font-extrabold transition';
+        if (loginPill) loginPill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> Konflik Versi';
+        return;
+      }
+      if (cfg.requireAuth && !sess?.access_token && st !== 'SYNCING') {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0';
+        if (txt) txt.textContent = overrideText || 'Login Cloud 🔒';
+        if (pill) pill.className = 'inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold transition';
+        if (loginPill) loginPill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Cloud 🔒';
         return;
       }
       if (st === 'SYNCING') {
@@ -22303,17 +22996,20 @@
         if (pill) pill.className = 'inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-bold transition';
         if (loginPill) loginPill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span> Offline';
       } else {
-        const label = overrideText || (cfg.autoSync ? `Cloud v${cfg.cloudVersion}` : `Cloud Siap v${cfg.cloudVersion}`);
+        const lockIcon = sess?.access_token ? '🔒 ' : '';
+        const label = overrideText || (cfg.autoSync ? `${lockIcon}Cloud v${cfg.cloudVersion}` : `${lockIcon}Siap v${cfg.cloudVersion}`);
         if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
         if (txt) txt.textContent = label;
         if (pill) pill.className = 'inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-[11px] font-bold transition';
-        if (loginPill) loginPill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Cloud v${cfg.cloudVersion}`;
+        if (loginPill) loginPill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> ${lockIcon}Cloud v${cfg.cloudVersion}`;
       }
     }
 
     function scheduleSupabaseAutoPush() {
       const cfg = getSupabaseConfig();
       if (!cfg.url || !cfg.anonKey || !cfg.autoSync) return;
+      if (pendingCloudConflict) return; // Hentikan auto-push saat sedang ada konflik versi!
+      if (cfg.requireAuth && !isSupabaseAuthLoggedIn()) return;
       broadcastLocalTabSync('UPDATE');
       clearTimeout(cloudSyncTimer);
       cloudSyncTimer = setTimeout(() => { pushStateToSupabase(true); }, 1800);
@@ -22323,13 +23019,19 @@
       e.preventDefault();
       const fd = new FormData(e.target);
       const cur = getSupabaseConfig();
+      const nextUrl = String(fd.get('sb_url') || '').trim().replace(/\/+$/, '');
+      const nextTenant = String(fd.get('sb_tenant') || 'samarang-sinergi').trim().toLowerCase().replace(/[^a-z0-9-_]/g, '') || 'samarang-sinergi';
+      const urlChanged = nextUrl !== cur.url;
       const cfg = {
         ...cur,
-        url: String(fd.get('sb_url') || '').trim().replace(/\/+$/, ''),
+        url: nextUrl,
         anonKey: String(fd.get('sb_key') || '').trim(),
-        tenantId: String(fd.get('sb_tenant') || 'samarang-sinergi').trim().toLowerCase().replace(/[^a-z0-9-_]/g, '') || 'samarang-sinergi',
-        autoSync: fd.get('sb_auto') === 'on'
+        tenantId: nextTenant,
+        autoSync: fd.get('sb_auto') === 'on',
+        requireAuth: fd.get('sb_require_auth') === 'on',
+        ...(urlChanged ? { cloudVersion: 0, vaultVersion: 0, lastRemoteUpdatedAt: '' } : {})
       };
+      if (urlChanged) saveSupabaseAuthSession(null);
       saveSupabaseConfigObj(cfg);
       showToast('Konfigurasi koneksi Supabase disimpan di perangkat ini.');
       renderCurrentPage();
@@ -22338,23 +23040,32 @@
     async function testSupabaseConnection() {
       const cfg = getSupabaseConfig();
       if (!cfg.url || !cfg.anonKey) { showToast('Isi Project URL & Anon Key Supabase terlebih dahulu!', 'error'); return; }
+      if (cfg.requireAuth && !isSupabaseAuthLoggedIn()) {
+        showToast('Mode RLS Ketat aktif — silakan Login Supabase Auth (Email & Password) terlebih dahulu!', 'warning');
+        openQuickSupabaseAuthModal();
+        return;
+      }
       cloudSyncRuntime.status = 'SYNCING';
       updateCloudStatusUI('SYNCING', 'Menguji...');
       try {
-        const res = await fetch(`${cfg.url}/rest/v1/bumdesma_tenants?tenant_id=eq.${encodeURIComponent(cfg.tenantId)}&select=tenant_id,state_version,updated_at`, {
-          headers: { 'apikey': cfg.anonKey, 'Authorization': `Bearer ${cfg.anonKey}` }
+        const headers = await getSupabaseRequestHeaders(cfg);
+        const res = await fetch(`${cfg.url}/rest/v1/bumdesma_tenants?tenant_id=eq.${encodeURIComponent(cfg.tenantId)}&select=tenant_id,state_version,updated_at,updated_by`, {
+          headers, cache: 'no-store'
         });
         if (!res.ok) {
           const errTxt = await res.text();
-          throw new Error(`HTTP ${res.status}: ${errTxt.slice(0, 120)}`);
+          throw new Error(`HTTP ${res.status}: ${errTxt.slice(0, 140)}`);
         }
         const rows = await res.json();
+        await fetchMyTenantMembership(cfg);
+        const sess = getSupabaseAuthSession();
         cloudSyncRuntime.status = 'OK';
         updateCloudStatusUI('OK');
         showToast(rows.length > 0
-          ? `✓ Terhubung ke Supabase! Tenant "${cfg.tenantId}" ditemukan (Cloud v${rows[0].state_version}).`
-          : `✓ Terhubung ke Supabase! Tabel siap — klik "Push ke Cloud" untuk unggah data pertama.`
+          ? `✓ Terhubung Aman (${sess?.access_token ? 'JWT RLS • ' + (sess.tenantRole || 'auth') : 'Mode Transisi'})! Tenant "${cfg.tenantId}" di Cloud v${rows[0].state_version} (terakhir oleh ${rows[0].updated_by || '-'}).`
+          : `✓ Terhubung Aman ke Supabase! Tabel siap — klik "Push ke Cloud" untuk unggah data pertama.`
         );
+        if (currentRoute === 'migrasi') renderCurrentPage();
       } catch (err) {
         cloudSyncRuntime.status = 'ERROR';
         updateCloudStatusUI('ERROR');
@@ -22362,36 +23073,94 @@
       }
     }
 
+    // --- MODAL RESOLUSI KONFLIK ANTI-TIMPA DATA (OPTIMISTIC LOCKING) ---
+    function openCloudConflictModal(conflictInfo) {
+      const info = conflictInfo || pendingCloudConflict;
+      if (!info) return;
+      const cfg = getSupabaseConfig();
+      const body = `
+        <div class="space-y-4 text-xs">
+          <div class="p-4 rounded-xl bg-rose-50 border-2 border-rose-300 text-rose-950 space-y-2">
+            <div class="font-extrabold text-sm flex items-center gap-2 text-rose-800">
+              <i data-lucide="shield-alert" class="w-5 h-5"></i> PROTEKSI ANTI-TIMPA AKTIF (OPTIMISTIC LOCKING)
+            </div>
+            <p>Unggahan dari perangkat ini <b>ditahan otomatis oleh server</b> karena petugas lain baru saja menyimpan perubahan terbaru ke Cloud! Proteksi ini mencegah transaksi Kasir/Keuangan saling menimpa atau hilang.</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-[10px] uppercase font-bold text-slate-500">Versi Perangkat Ini (Lokal)</div>
+              <div class="text-xl font-extrabold text-slate-900 mt-0.5 tabular-nums">Cloud v${info.expectedVersion}</div>
+              <div class="text-[11px] text-slate-600 mt-1">Ada perubahan lokal yang belum tersinkron.</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-300">
+              <div class="text-[10px] uppercase font-bold text-amber-800">Versi Terbaru di Server Cloud</div>
+              <div class="text-xl font-extrabold text-amber-900 mt-0.5 tabular-nums">Cloud v${info.currentVersion}</div>
+              <div class="text-[11px] text-amber-900 mt-1">Disimpan oleh: <b>${info.updatedBy || 'Petugas Lain'}</b>${info.updatedAt ? `<br/>Waktu: ${new Date(info.updatedAt).toLocaleString('id-ID')}` : ''}</div>
+            </div>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-emerald-950 space-y-1.5">
+            <div class="font-bold">Langkah Paling Aman (Disarankan):</div>
+            <ol class="list-decimal pl-4 space-y-1 text-[11px]">
+              <li>Klik <b>Backup Lokal (.json)</b> bila Anda ingin menyimpan salinan transaksi terakhir di perangkat ini.</li>
+              <li>Klik <b>Tarik Versi Terbaru Cloud (v${info.currentVersion})</b> agar seluruh data petugas lain tetap utuh, lalu input ulang hanya transaksi Anda yang belum masuk.</li>
+              <li>Opsi <b>Timpa Paksa</b> hanya untuk kondisi darurat (otomatis membuat <i>Auto-Snapshot</i> versi v${info.currentVersion} di Cloud terlebih dahulu agar tetap bisa dipulihkan).</li>
+            </ol>
+          </div>
+        </div>
+      `;
+      openModal(
+        'Konflik Versi Cloud Terdeteksi — Anti-Timpa Data',
+        body,
+        `<button type="button" onclick="downloadBackupJSON()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border text-xs font-bold">1. Backup Lokal (.json)</button>
+         <button type="button" onclick="resolveConflictPullLatest()" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">2. Tarik Versi Cloud v${info.currentVersion} (Aman)</button>
+         <button type="button" onclick="resolveConflictForceOverwrite()" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Timpa Paksa (+Auto Snapshot)</button>`,
+        'max-w-xl'
+      );
+    }
+
+    async function resolveConflictPullLatest() {
+      pendingCloudConflict = null;
+      closeModal();
+      await pullStateFromSupabase(false, { forceApply: true });
+    }
+
+    async function resolveConflictForceOverwrite() {
+      const info = pendingCloudConflict;
+      askConfirm(
+        'Timpa Paksa Data Cloud?',
+        `Data Cloud v${info?.currentVersion || '?'} (disimpan oleh ${info?.updatedBy || 'Petugas Lain'}) akan diarsipkan otomatis ke Cloud Snapshots terlebih dahulu, lalu digantikan oleh data dari perangkat ini. Lanjutkan?`,
+        async () => {
+          pendingCloudConflict = null;
+          closeModal();
+          await pushStateToSupabase(false, {
+            forceOverwrite: true,
+            autoSnapshotLabel: `Auto-Snapshot Konflik v${info?.currentVersion || '?'} sebelum Timpa Paksa oleh ${currentUser?.displayName || 'Petugas'}`
+          });
+        }
+      );
+    }
+
+    // --- PUSH KE SUPABASE DENGAN ATOMIC OPTIMISTIC LOCKING (RPC + CONDITIONAL PATCH FALLBACK) ---
     async function pushStateToSupabase(silent = false, opts = {}) {
       const cfg = getSupabaseConfig();
       if (!cfg.url || !cfg.anonKey) { if (!silent) showToast('Konfigurasi Supabase belum diisi!', 'error'); return false; }
+      if (cfg.requireAuth && !isSupabaseAuthLoggedIn()) {
+        cloudSyncRuntime.status = 'AUTH_REQUIRED';
+        updateCloudStatusUI('AUTH_REQUIRED');
+        if (!silent) {
+          showToast('Sesi Supabase Auth (JWT) belum aktif — silakan login Cloud terlebih dahulu!', 'warning');
+          openQuickSupabaseAuthModal();
+        }
+        return false;
+      }
       if (isCloudPushInFlight && !opts.isGlobalReset) return false;
       isCloudPushInFlight = true;
       cloudSyncRuntime.status = 'SYNCING';
       updateCloudStatusUI('SYNCING', opts.isGlobalReset ? 'Reset Cloud...' : 'Mengunggah...');
       try {
-        const headers = {
-          'apikey': cfg.anonKey,
-          'Authorization': `Bearer ${cfg.anonKey}`,
-          'Content-Type': 'application/json',
-          'Prefer': 'resolution=merge-duplicates,return=representation'
-        };
-
-        // 1. Ambil state_version terbaru dari Cloud agar versi selalu naik monoton (tidak pernah tertimpa versi lebih rendah)
-        let remoteVer = 0;
-        try {
-          const resVer = await fetch(`${cfg.url}/rest/v1/bumdesma_tenants?tenant_id=eq.${encodeURIComponent(cfg.tenantId)}&select=state_version`, {
-            headers: { 'apikey': cfg.anonKey, 'Authorization': `Bearer ${cfg.anonKey}` },
-            cache: 'no-store'
-          });
-          if (resVer.ok) {
-            const vRows = await resVer.json();
-            if (Array.isArray(vRows) && vRows.length > 0) {
-              remoteVer = Number(vRows[0].state_version) || 0;
-            }
-          }
-        } catch (_) {}
-
+        const headers = await getSupabaseRequestHeaders(cfg, { 'Content-Type': 'application/json' });
         const nowIso = new Date().toISOString();
         if (!APP_STATE.settings) APP_STATE.settings = {};
         if (!opts.isGlobalReset) {
@@ -22402,58 +23171,181 @@
         const insuranceVaultData = mainStateClone.insurance || { premiPerJuta: 10000, premiPersenDefault: 1.0, maxUsiaAsuransi: 60, namaPengelola: '', entries: [] };
         delete mainStateClone.insurance;
 
-        const nextVer = Math.max(Number(cfg.cloudVersion) || 0, remoteVer) + 1;
-        const payloadMain = [{
-          tenant_id: cfg.tenantId,
-          nama_lembaga: APP_STATE.settings?.namaLembaga || (APP_STATE.settings?.isCleanReset ? 'Data Kosong (Ter-Reset)' : 'BUMDesma LKD'),
-          tahun_buku: getActiveFiscalYear(),
-          state_version: nextVer,
-          updated_by: opts.isGlobalReset
-            ? `RESET TOTAL oleh ${currentUser?.displayName || 'Direktur'}`
-            : (currentUser?.displayName || 'Sistem'),
-          updated_at: nowIso,
-          state_json: mainStateClone
-        }];
-        const resMain = await fetch(`${cfg.url}/rest/v1/bumdesma_tenants?on_conflict=tenant_id`, {
-          method: 'POST', headers, body: JSON.stringify(payloadMain)
-        });
-        if (!resMain.ok) throw new Error(`Main state HTTP ${resMain.status}: ${(await resMain.text()).slice(0, 120)}`);
+        const expectedVer = Number(cfg.cloudVersion) || 0;
+        const namaLembagaVal = APP_STATE.settings?.namaLembaga || (APP_STATE.settings?.isCleanReset ? 'Data Kosong (Ter-Reset)' : 'BUMDesma LKD');
+        const updatedByVal = opts.isGlobalReset
+          ? `RESET TOTAL oleh ${currentUser?.displayName || 'Direktur'}`
+          : (currentUser?.displayName || 'Sistem');
 
+        let nextVer = expectedVer + 1;
+        let finalUpdatedAt = nowIso;
+        let usedAtomicRpc = false;
+
+        // JALUR UTAMA (v11): Atomic Server-Side Optimistic Locking RPC (Postgres FOR UPDATE)
+        const resRpc = await fetch(`${cfg.url}/rest/v1/rpc/push_bumdesma_state_atomic`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            p_tenant_id: cfg.tenantId,
+            p_expected_version: expectedVer,
+            p_nama_lembaga: namaLembagaVal,
+            p_tahun_buku: getActiveFiscalYear(),
+            p_updated_by: updatedByVal,
+            p_state_json: mainStateClone,
+            p_force_overwrite: !!opts.forceOverwrite || !!opts.isGlobalReset,
+            p_auto_snapshot_label: opts.autoSnapshotLabel || null
+          })
+        });
+
+        if (resRpc.ok) {
+          usedAtomicRpc = true;
+          cloudSyncRuntime.lockMode = 'ATOMIC_RPC';
+          const rpcData = await resRpc.json();
+          if (rpcData?.status === 'CONFLICT') {
+            pendingCloudConflict = {
+              expectedVersion: expectedVer,
+              currentVersion: Number(rpcData.current_version) || 0,
+              updatedBy: rpcData.updated_by || 'Petugas Lain',
+              updatedAt: rpcData.updated_at || ''
+            };
+            cloudSyncRuntime.status = 'CONFLICT';
+            updateCloudStatusUI('CONFLICT');
+            openCloudConflictModal(pendingCloudConflict);
+            return false;
+          }
+          nextVer = Number(rpcData?.new_version) || (expectedVer + 1);
+          finalUpdatedAt = rpcData?.updated_at || nowIso;
+        } else if (resRpc.status === 404) {
+          // JALUR FALLBACK (Jika Skrip SQL v11 belum dijalankan): Conditional PATCH Optimistic Locking!
+          cloudSyncRuntime.lockMode = 'CONDITIONAL_PATCH';
+          const resCheck = await fetch(`${cfg.url}/rest/v1/bumdesma_tenants?tenant_id=eq.${encodeURIComponent(cfg.tenantId)}&select=state_version,updated_by,updated_at`, {
+            headers, cache: 'no-store'
+          });
+          if (!resCheck.ok) throw new Error(`Check HTTP ${resCheck.status}: ${(await resCheck.text()).slice(0, 120)}`);
+          const curRows = await resCheck.json();
+          const curRow = Array.isArray(curRows) && curRows.length > 0 ? curRows[0] : null;
+          const remoteVer = curRow ? (Number(curRow.state_version) || 0) : 0;
+
+          if (curRow && !opts.forceOverwrite && !opts.isGlobalReset && remoteVer !== expectedVer) {
+            pendingCloudConflict = {
+              expectedVersion: expectedVer,
+              currentVersion: remoteVer,
+              updatedBy: curRow.updated_by || 'Petugas Lain',
+              updatedAt: curRow.updated_at || ''
+            };
+            cloudSyncRuntime.status = 'CONFLICT';
+            updateCloudStatusUI('CONFLICT');
+            openCloudConflictModal(pendingCloudConflict);
+            return false;
+          }
+
+          nextVer = remoteVer + 1;
+          if (!curRow) {
+            const resInsMain = await fetch(`${cfg.url}/rest/v1/bumdesma_tenants`, {
+              method: 'POST',
+              headers: { ...headers, 'Prefer': 'return=representation' },
+              body: JSON.stringify([{
+                tenant_id: cfg.tenantId,
+                nama_lembaga: namaLembagaVal,
+                tahun_buku: getActiveFiscalYear(),
+                state_version: 1,
+                updated_by: updatedByVal,
+                updated_at: nowIso,
+                state_json: mainStateClone
+              }])
+            });
+            if (!resInsMain.ok) throw new Error(`Insert HTTP ${resInsMain.status}: ${(await resInsMain.text()).slice(0, 120)}`);
+            nextVer = 1;
+          } else {
+            const patchUrl = (opts.forceOverwrite || opts.isGlobalReset)
+              ? `${cfg.url}/rest/v1/bumdesma_tenants?tenant_id=eq.${encodeURIComponent(cfg.tenantId)}`
+              : `${cfg.url}/rest/v1/bumdesma_tenants?tenant_id=eq.${encodeURIComponent(cfg.tenantId)}&state_version=eq.${expectedVer}`;
+            const resPatch = await fetch(patchUrl, {
+              method: 'PATCH',
+              headers: { ...headers, 'Prefer': 'return=representation' },
+              body: JSON.stringify({
+                nama_lembaga: namaLembagaVal,
+                tahun_buku: getActiveFiscalYear(),
+                state_version: nextVer,
+                updated_by: updatedByVal,
+                updated_at: nowIso,
+                state_json: mainStateClone
+              })
+            });
+            if (!resPatch.ok) throw new Error(`Patch HTTP ${resPatch.status}: ${(await resPatch.text()).slice(0, 120)}`);
+            const patchedRows = await resPatch.json();
+            if (!Array.isArray(patchedRows) || patchedRows.length === 0) {
+              // Terjadi race condition di detik yang sama -> tahan & buka modal konflik!
+              pendingCloudConflict = {
+                expectedVersion: expectedVer,
+                currentVersion: remoteVer + 1,
+                updatedBy: 'Petugas Lain (Baru Saja)',
+                updatedAt: nowIso
+              };
+              cloudSyncRuntime.status = 'CONFLICT';
+              updateCloudStatusUI('CONFLICT');
+              openCloudConflictModal(pendingCloudConflict);
+              return false;
+            }
+          }
+        } else {
+          const errTxt = await resRpc.text();
+          if (resRpc.status === 401 || resRpc.status === 403 || errTxt.includes('FORBIDDEN') || errTxt.includes('AUTH_REQUIRED')) {
+            throw new Error(`Akses ditolak server RLS (${resRpc.status}): ${errTxt.slice(0, 140)}`);
+          }
+          throw new Error(`RPC HTTP ${resRpc.status}: ${errTxt.slice(0, 140)}`);
+        }
+
+        // PUSH BRANKAS ASURANSI (Hanya Pengurus Inti — Dijaga juga oleh RLS Server Postgres!)
         const shouldPushVault = !!opts.forceResetVault || !!opts.forceSyncVault || isPengurusInti(currentUser);
         if (shouldPushVault && insuranceVaultData) {
           const vaultPayloadObj = opts.forceResetVault
             ? {
-                premiPerJuta: 10000,
-                premiPersenDefault: 1.0,
-                maxUsiaAsuransi: 60,
-                namaPengelola: '',
-                entries: [],
-                isCleanReset: true,
-                resetToken: APP_STATE.settings?.resetToken || '',
-                resetAt: nowIso
+                premiPerJuta: 10000, premiPersenDefault: 1.0, maxUsiaAsuransi: 60, namaPengelola: '', entries: [],
+                isCleanReset: true, resetToken: APP_STATE.settings?.resetToken || '', resetAt: nowIso
               }
             : insuranceVaultData;
-          const payloadIns = [{
-            tenant_id: cfg.tenantId,
-            updated_by: currentUser?.displayName || 'Pengurus Inti',
-            updated_at: nowIso,
-            vault_json: vaultPayloadObj
-          }];
-          const resIns = await fetch(`${cfg.url}/rest/v1/bumdesma_insurance_vault?on_conflict=tenant_id`, {
-            method: 'POST', headers, body: JSON.stringify(payloadIns)
-          });
-          if (!resIns.ok) throw new Error(`Insurance vault HTTP ${resIns.status}`);
+          if (usedAtomicRpc) {
+            const resVaultRpc = await fetch(`${cfg.url}/rest/v1/rpc/push_insurance_vault_atomic`, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({
+                p_tenant_id: cfg.tenantId,
+                p_expected_vault_version: Number(cfg.vaultVersion) || 0,
+                p_updated_by: currentUser?.displayName || 'Pengurus Inti',
+                p_vault_json: vaultPayloadObj,
+                p_force_overwrite: !!opts.forceOverwrite || !!opts.forceResetVault || !!opts.forceSyncVault
+              })
+            });
+            if (resVaultRpc.ok) {
+              const vData = await resVaultRpc.json();
+              if (vData?.status === 'OK') cfg.vaultVersion = Number(vData.new_version) || (cfg.vaultVersion + 1);
+            }
+          } else {
+            const resIns = await fetch(`${cfg.url}/rest/v1/bumdesma_insurance_vault?on_conflict=tenant_id`, {
+              method: 'POST',
+              headers: { ...headers, 'Prefer': 'resolution=merge-duplicates,return=representation' },
+              body: JSON.stringify([{
+                tenant_id: cfg.tenantId,
+                updated_by: currentUser?.displayName || 'Pengurus Inti',
+                updated_at: nowIso,
+                vault_json: vaultPayloadObj
+              }])
+            });
+            if (!resIns.ok && resIns.status !== 403) throw new Error(`Insurance vault HTTP ${resIns.status}`);
+          }
         }
 
+        pendingCloudConflict = null;
         cfg.cloudVersion = nextVer;
-        cfg.lastSyncedAt = nowIso;
-        cfg.lastRemoteUpdatedAt = nowIso;
+        cfg.lastSyncedAt = finalUpdatedAt;
+        cfg.lastRemoteUpdatedAt = finalUpdatedAt;
         cfg.lastResetToken = APP_STATE.settings?.resetToken || '';
         saveSupabaseConfigObj(cfg);
         saveState(true);
         cloudSyncRuntime.status = 'OK';
         updateCloudStatusUI('OK');
-        if (!silent) showToast(`✓ Data BUMDesma berhasil disimpan ke Supabase Cloud (v${nextVer})!`);
+        if (!silent) showToast(`✓ Tersimpan aman ke Supabase Cloud (v${nextVer} • Anti-Timpa ${usedAtomicRpc ? 'Atomik RPC' : 'Conditional Lock'})!`);
         return true;
       } catch (err) {
         cloudSyncRuntime.status = 'ERROR';
@@ -22465,27 +23357,133 @@
       }
     }
 
+    // --- MANAJEMEN CLOUD SNAPSHOTS (TITIK PULIH DI SUPABASE) ---
+    async function createManualCloudSnapshot() {
+      const cfg = getSupabaseConfig();
+      if (!cfg.url || !cfg.anonKey) { showToast('Konfigurasi Supabase belum diisi!', 'error'); return; }
+      if (cfg.requireAuth && !isSupabaseAuthLoggedIn()) { openQuickSupabaseAuthModal(); return; }
+      const defaultLbl = `Snapshot Manual ${formatDateID(todayISO())} (v${cfg.cloudVersion})`;
+      const label = prompt('Beri nama label Snapshot Cloud:', defaultLbl);
+      if (!label) return;
+      try {
+        const headers = await getSupabaseRequestHeaders(cfg, { 'Content-Type': 'application/json' });
+        const mainClone = JSON.parse(JSON.stringify(APP_STATE));
+        delete mainClone.insurance;
+        const res = await fetch(`${cfg.url}/rest/v1/bumdesma_cloud_snapshots`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify([{
+            tenant_id: cfg.tenantId,
+            label: label.trim(),
+            created_by: currentUser?.displayName || 'Pengurus',
+            snapshot_json: mainClone
+          }])
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 120)}`);
+        showToast(`✓ Cloud Snapshot "${label.trim()}" berhasil disimpan ke server!`);
+      } catch (err) {
+        showToast('Gagal membuat Cloud Snapshot: ' + err.message, 'error');
+      }
+    }
+
+    async function openCloudSnapshotsModal() {
+      const cfg = getSupabaseConfig();
+      if (!cfg.url || !cfg.anonKey) { showToast('Konfigurasi Supabase belum diisi!', 'error'); return; }
+      if (cfg.requireAuth && !isSupabaseAuthLoggedIn()) { openQuickSupabaseAuthModal(); return; }
+      let snaps = [];
+      let errMsg = '';
+      try {
+        const headers = await getSupabaseRequestHeaders(cfg);
+        const res = await fetch(`${cfg.url}/rest/v1/bumdesma_cloud_snapshots?tenant_id=eq.${encodeURIComponent(cfg.tenantId)}&select=id,label,created_by,created_at&order=created_at.desc&limit=20`, {
+          headers, cache: 'no-store'
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        snaps = await res.json();
+      } catch (err) {
+        errMsg = err.message;
+      }
+      const body = `
+        <div class="space-y-3 text-xs">
+          <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-950 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="font-bold">Riwayat Titik Pulih (Cloud Snapshots — Maks. 20 Terakhir)</div>
+              <div class="text-[11px] text-blue-800">Setiap Timpa Paksa / Restore / Reset otomatis tersimpan di sini sehingga data lama selalu dapat dipulihkan.</div>
+            </div>
+            <button type="button" onclick="closeModal(); createManualCloudSnapshot()" class="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold">+ Buat Snapshot</button>
+          </div>
+          ${errMsg ? `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-semibold">Gagal memuat snapshot: ${errMsg}</div>` : ''}
+          <div class="border rounded-xl overflow-hidden">
+            <table class="w-full text-[11px] text-left">
+              <thead class="bg-slate-100 uppercase"><tr><th class="p-2.5">Waktu Simpan</th><th class="p-2.5">Label Snapshot</th><th class="p-2.5">Dibuat Oleh</th><th class="p-2.5 text-right">Aksi</th></tr></thead>
+              <tbody class="divide-y">
+                ${snaps.length === 0 ? '<tr><td colspan="4" class="p-6 text-center text-slate-400">Belum ada arsip snapshot di Cloud untuk tenant ini.</td></tr>' :
+                  snaps.map(s => `
+                    <tr>
+                      <td class="p-2.5 font-mono text-[10.5px] whitespace-nowrap">${new Date(s.created_at).toLocaleString('id-ID')}</td>
+                      <td class="p-2.5 font-bold text-slate-900">${s.label}</td>
+                      <td class="p-2.5 text-slate-600">${s.created_by || '-'}</td>
+                      <td class="p-2.5 text-right whitespace-nowrap">
+                        <button type="button" onclick="restoreCloudSnapshotById(${s.id}, '${escapeHtmlAttr(s.label)}')" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-bold">Pulihkan</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+      openModal('Arsip Titik Pulih (Cloud Snapshots)', body, `<button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Tutup</button>`, 'max-w-3xl');
+    }
+
+    async function restoreCloudSnapshotById(snapId, label) {
+      askConfirm(
+        'Pulihkan Data dari Cloud Snapshot?',
+        `Seluruh data pembukuan akan dikembalikan ke titik "${label}". Kondisi Cloud saat ini akan otomatis diarsipkan ke Snapshot baru sebelum pemulihan.`,
+        async () => {
+          const cfg = getSupabaseConfig();
+          try {
+            const headers = await getSupabaseRequestHeaders(cfg);
+            const res = await fetch(`${cfg.url}/rest/v1/bumdesma_cloud_snapshots?id=eq.${snapId}&select=snapshot_json`, { headers, cache: 'no-store' });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const rows = await res.json();
+            if (!rows.length || !rows[0].snapshot_json) throw new Error('Snapshot kosong / tidak ditemukan.');
+            const localIns = APP_STATE?.insurance;
+            APP_STATE = rows[0].snapshot_json;
+            APP_STATE.insurance = localIns || { premiPerJuta: 10000, premiPersenDefault: 1.0, maxUsiaAsuransi: 60, namaPengelola: '', entries: [] };
+            ensureV24Defaults();
+            migrateGroupMembersData();
+            syncDesaListFromSettings();
+            saveState(true);
+            closeModal();
+            await pushStateToSupabase(false, { forceOverwrite: true, autoSnapshotLabel: `Auto-Snapshot Sebelum Pulihkan "${label}"` });
+            renderSidebar();
+            renderCurrentPage();
+          } catch (err) {
+            showToast('Gagal memulihkan Cloud Snapshot: ' + err.message, 'error');
+          }
+        }
+      );
+    }
+
     function applyRemoteResetToLocalDevice(remoteState, remoteRow, cfg) {
       const savedCloudCfgRaw = localStorage.getItem(SUPABASE_CFG_KEY);
+      const savedCloudAuthRaw = localStorage.getItem(SUPABASE_AUTH_KEY);
       const savedTheme = localStorage.getItem('bumdesma_theme') || 'light';
+      const savedFs = localStorage.getItem('bumdesma_ui_font_size') || 'medium';
 
-      // Hentikan semua timer push agar tidak mem-push balik data lama
       if (cloudSyncTimer) { clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
 
-      // Bersihkan 100% seluruh data lokal di perangkat ini tanpa sisa
       try { localStorage.clear(); } catch (_) {}
       try { sessionStorage.clear(); } catch (_) {}
-      if (savedCloudCfgRaw) {
-        try { localStorage.setItem(SUPABASE_CFG_KEY, savedCloudCfgRaw); } catch (_) {}
-      }
+      if (savedCloudCfgRaw) { try { localStorage.setItem(SUPABASE_CFG_KEY, savedCloudCfgRaw); } catch (_) {} }
+      if (savedCloudAuthRaw) { try { localStorage.setItem(SUPABASE_AUTH_KEY, savedCloudAuthRaw); } catch (_) {} }
       try { localStorage.setItem('bumdesma_theme', savedTheme); } catch (_) {}
+      try { localStorage.setItem('bumdesma_ui_font_size', savedFs); } catch (_) {}
 
-      // Tutup modal/dialog konfirmasi yang mungkin sedang terbuka
       closeModal();
       const confOv = document.getElementById('confirm-overlay');
       if (confOv) { confOv.classList.add('hidden'); confOv.classList.remove('flex'); }
 
-      // Ganti APP_STATE dengan state kosong hasil Reset Global
       APP_STATE = JSON.parse(JSON.stringify(remoteState));
       if (!APP_STATE.settings) APP_STATE.settings = {};
       APP_STATE.settings.isCleanReset = true;
@@ -22501,6 +23499,7 @@
       chartInstances = {};
       resetRuntimeMemoryState();
 
+      pendingCloudConflict = null;
       cfg.cloudVersion = Number(remoteRow.state_version) || 1;
       cfg.lastSyncedAt = new Date().toISOString();
       cfg.lastRemoteUpdatedAt = remoteRow.updated_at || '';
@@ -22524,7 +23523,6 @@
           renderSidebar();
           renderCurrentPage();
         } else {
-          // Akun staf non-direktur ikut terhapus saat Reset -> kembalikan rapi ke layar Login
           kasirState.posFullscreen = false;
           document.body.classList.remove('kasir-pos-mode');
           stopKasirPosClock();
@@ -22541,15 +23539,23 @@
     async function pullStateFromSupabase(silent = false, opts = {}) {
       const cfg = getSupabaseConfig();
       if (!cfg.url || !cfg.anonKey) { if (!silent) showToast('Konfigurasi Supabase belum diisi!', 'error'); return false; }
+      if (cfg.requireAuth && !isSupabaseAuthLoggedIn()) {
+        cloudSyncRuntime.status = 'AUTH_REQUIRED';
+        updateCloudStatusUI('AUTH_REQUIRED');
+        if (!silent) {
+          showToast('Silakan login Supabase Auth (JWT) terlebih dahulu untuk mengunduh data Cloud!', 'warning');
+          openQuickSupabaseAuthModal();
+        }
+        return false;
+      }
       if (isCloudPullInFlight || isCloudPushInFlight) return false;
       isCloudPullInFlight = true;
       cloudSyncRuntime.status = 'SYNCING';
       updateCloudStatusUI('SYNCING', 'Mengunduh...');
       try {
-        const headers = { 'apikey': cfg.anonKey, 'Authorization': `Bearer ${cfg.anonKey}` };
+        const headers = await getSupabaseRequestHeaders(cfg);
         const resMain = await fetch(`${cfg.url}/rest/v1/bumdesma_tenants?tenant_id=eq.${encodeURIComponent(cfg.tenantId)}&select=*`, {
-          headers,
-          cache: 'no-store'
+          headers, cache: 'no-store'
         });
         if (!resMain.ok) throw new Error(`HTTP ${resMain.status}`);
         const rows = await resMain.json();
@@ -22572,33 +23578,34 @@
           (APP_STATE?.assets || []).length > 0
         );
 
-        // Ambil brankas asuransi bila Pengurus Inti atau bila Reset Global
         const localInsBackup = APP_STATE?.insurance;
         if (isRemoteReset) {
           remoteState.insurance = { premiPerJuta: 10000, premiPersenDefault: 1.0, maxUsiaAsuransi: 60, namaPengelola: '', entries: [] };
         } else if (isPengurusInti(currentUser) || opts.forceVault) {
           const resIns = await fetch(`${cfg.url}/rest/v1/bumdesma_insurance_vault?tenant_id=eq.${encodeURIComponent(cfg.tenantId)}&select=*`, {
-            headers,
-            cache: 'no-store'
+            headers, cache: 'no-store'
           });
           if (resIns.ok) {
             const insRows = await resIns.json();
-            remoteState.insurance = (insRows.length && insRows[0].vault_json) ? insRows[0].vault_json : localInsBackup;
+            if (insRows.length && insRows[0].vault_json) {
+              remoteState.insurance = insRows[0].vault_json;
+              cfg.vaultVersion = Number(insRows[0].vault_version) || cfg.vaultVersion || 1;
+            } else {
+              remoteState.insurance = localInsBackup;
+            }
           } else {
             remoteState.insurance = localInsBackup;
           }
         } else {
-          remoteState.insurance = localInsBackup || { premiPerJuta: 10000, premiPersenDefault: 1.0, maxUsiaAsuransi: 60, entries: [] };
+          remoteState.insurance = localInsBackup || { premiPerJuta: 10000, premiPersenDefault: 1.0, maxUsiaAsuransi: 60, namaPengelola: '', entries: [] };
         }
 
-        // PRIORITAS 1: Jika ada sinyal RESET TOTAL dari perangkat lain -> LANGSUNG BERSIHKAN SEKARANG!
         if (isRemoteReset) {
           applyRemoteResetToLocalDevice(remoteState, remoteRow, cfg);
           pendingDeferredCloudPull = false;
           return true;
         }
 
-        // PRIORITAS 2: Update normal saat user sedang mengetik di form/modal -> tunda agar input tidak hilang
         if (silent && !opts.forceApply && isUserActivelyEditingForm()) {
           pendingDeferredCloudPull = true;
           cloudSyncRuntime.status = 'OK';
@@ -22611,6 +23618,7 @@
         migrateGroupMembersData();
         syncDesaListFromSettings();
 
+        pendingCloudConflict = null;
         cfg.cloudVersion = Number(remoteRow.state_version) || 1;
         cfg.lastSyncedAt = new Date().toISOString();
         cfg.lastRemoteUpdatedAt = remoteRow.updated_at || '';
@@ -22657,13 +23665,22 @@
     async function checkCloudForUpdates(silent = true, forcePull = false) {
       const cfg = getSupabaseConfig();
       if (!cfg.url || !cfg.anonKey) return false;
+      if (cfg.requireAuth && !isSupabaseAuthLoggedIn()) {
+        updateCloudStatusUI('AUTH_REQUIRED');
+        return false;
+      }
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
       if (isCloudPushInFlight || isCloudPullInFlight) return false;
       try {
+        const headers = await getSupabaseRequestHeaders(cfg);
         const res = await fetch(`${cfg.url}/rest/v1/bumdesma_tenants?tenant_id=eq.${encodeURIComponent(cfg.tenantId)}&select=state_version,updated_at,updated_by`, {
-          headers: { 'apikey': cfg.anonKey, 'Authorization': `Bearer ${cfg.anonKey}` },
-          cache: 'no-store'
+          headers, cache: 'no-store'
         });
+        if (res.status === 401 || res.status === 403) {
+          cloudSyncRuntime.status = 'AUTH_REQUIRED';
+          updateCloudStatusUI('AUTH_REQUIRED');
+          return false;
+        }
         if (!res.ok) return false;
         const rows = await res.json();
         if (!Array.isArray(rows) || rows.length === 0) return false;
@@ -22700,6 +23717,10 @@
         navigate('migrasi');
         return;
       }
+      if (cfg.requireAuth && !isSupabaseAuthLoggedIn()) {
+        openQuickSupabaseAuthModal();
+        return;
+      }
       const changed = await pullStateFromSupabase(false, { forceApply: true });
       if (!changed && cloudSyncRuntime.status === 'OK') {
         showToast('✓ Data perangkat ini sudah sinkron dengan versi terbaru di Cloud.', 'info');
@@ -22711,26 +23732,22 @@
       cloudWatcherStarted = true;
       updateCloudStatusUI();
 
-      // 1. Cek langsung saat aplikasi dibuka (sehingga HP/Laptop yang baru dibuka langsung sinkron / ikut ter-reset!)
       checkCloudForUpdates(true, false);
 
-      // 2. Polling metadata ringan tiap 8 detik (hanya ~120 byte, otomatis jeda jika tab disembunyikan)
       cloudPollInterval = setInterval(() => {
-        if (!document.hidden) checkCloudForUpdates(true, false);
+        if (!document.hidden && !pendingCloudConflict) checkCloudForUpdates(true, false);
       }, 8000);
 
-      // 3. Instan cek saat user kembali membuka layar HP / pindah tab / kembali online
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) checkCloudForUpdates(true, false);
+        if (!document.hidden && !pendingCloudConflict) checkCloudForUpdates(true, false);
       });
       window.addEventListener('focus', () => {
-        checkCloudForUpdates(true, false);
+        if (!pendingCloudConflict) checkCloudForUpdates(true, false);
       });
       window.addEventListener('online', () => {
-        checkCloudForUpdates(true, false);
+        if (!pendingCloudConflict) checkCloudForUpdates(true, false);
       });
 
-      // 4. Sinkronisasi instan antar-tab di perangkat yang sama (storage event + BroadcastChannel)
       window.addEventListener('storage', (ev) => {
         if (ev.key === STORAGE_KEY) {
           loadState();
@@ -22762,7 +23779,9 @@
 
     function getSupabaseSchemaSQL() {
       return `-- =====================================================================
--- SKEMA DATABASE SUPABASE — BUMDESMA LKD SUITE (ASLAM DIGIARTHA v37)
+-- SKEMA DATABASE SUPABASE AMAN — BUMDESMA LKD SUITE (ASLAM DIGIARTHA v11)
+-- Fitur: Supabase Auth (JWT) + Strict RLS (Zero Anon) + Atomic Optimistic Locking
+--        + Isolasi Brankas Asuransi Pengurus Inti + Auto-Snapshot Anti-Hilang
 -- Jalankan 1x di Supabase Dashboard -> SQL Editor -> New Query -> Run
 -- =====================================================================
 
@@ -22778,15 +23797,18 @@ CREATE TABLE IF NOT EXISTS public.bumdesma_tenants (
 );
 
 -- 2. Brankas Terpisah Khusus Asuransi Kredit (Kewenangan Pengurus Inti Saja)
---    Diisolasi dari tabel laporan utama BUMDesma & di luar pengawasan Pengawas/Penasehat
+--    Diisolasi di level server Postgres: Pengawas, Penasehat & Staf DIBLOKIR KERAS
 CREATE TABLE IF NOT EXISTS public.bumdesma_insurance_vault (
   tenant_id      TEXT PRIMARY KEY REFERENCES public.bumdesma_tenants(tenant_id) ON DELETE CASCADE,
+  vault_version  INTEGER NOT NULL DEFAULT 1,
   updated_by     TEXT,
   updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   vault_json     JSONB NOT NULL
 );
+ALTER TABLE public.bumdesma_insurance_vault
+  ADD COLUMN IF NOT EXISTS vault_version INTEGER NOT NULL DEFAULT 1;
 
--- 3. Arsip Snapshot Backup Otomatis (Riwayat Harian / Bulanan)
+-- 3. Arsip Snapshot Backup Otomatis & Manual (Titik Pulih Anti-Hilang)
 CREATE TABLE IF NOT EXISTS public.bumdesma_cloud_snapshots (
   id             BIGSERIAL PRIMARY KEY,
   tenant_id      TEXT NOT NULL,
@@ -22795,72 +23817,495 @@ CREATE TABLE IF NOT EXISTS public.bumdesma_cloud_snapshots (
   created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   snapshot_json  JSONB NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_bumdesma_snapshots_tenant_time
+  ON public.bumdesma_cloud_snapshots (tenant_id, created_at DESC);
 
--- 4. Aktifkan Row Level Security (RLS)
+-- 4. Tabel Hak Akses & Peran Server-Side (Terikat ke auth.users Supabase Auth)
+CREATE TABLE IF NOT EXISTS public.bumdesma_tenant_members (
+  id             BIGSERIAL PRIMARY KEY,
+  tenant_id      TEXT NOT NULL,
+  user_id        UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  email          TEXT NOT NULL,
+  app_username   TEXT,
+  role           TEXT NOT NULL CHECK (
+    role IN ('direktur','operasional','tu','keuangan','verifikasi','kasir','penagihan','pengawas','penasehat')
+  ),
+  is_active      BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (tenant_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_bumdesma_members_tenant_user
+  ON public.bumdesma_tenant_members (tenant_id, user_id);
+
+-- 5. Fungsi Helper Otorisasi Server-Side (SECURITY DEFINER)
+CREATE OR REPLACE FUNCTION public.is_tenant_member(p_tenant_id TEXT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.bumdesma_tenant_members
+    WHERE tenant_id = p_tenant_id
+      AND user_id = auth.uid()
+      AND is_active = TRUE
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_tenant_writer(p_tenant_id TEXT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.bumdesma_tenant_members
+    WHERE tenant_id = p_tenant_id
+      AND user_id = auth.uid()
+      AND is_active = TRUE
+      AND role IN ('direktur','operasional','tu','keuangan','verifikasi','kasir','penagihan')
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_tenant_pengurus_inti(p_tenant_id TEXT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.bumdesma_tenant_members
+    WHERE tenant_id = p_tenant_id
+      AND user_id = auth.uid()
+      AND is_active = TRUE
+      AND role IN ('direktur','operasional','tu','keuangan')
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_tenant_direktur(p_tenant_id TEXT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.bumdesma_tenant_members
+    WHERE tenant_id = p_tenant_id
+      AND user_id = auth.uid()
+      AND is_active = TRUE
+      AND role = 'direktur'
+  );
+$$;
+
+-- 6. Cabut SEMUA Akses Anonim (Publik Tanpa Login = 100% Ditolak)
+REVOKE ALL ON TABLE public.bumdesma_tenants FROM anon;
+REVOKE ALL ON TABLE public.bumdesma_insurance_vault FROM anon;
+REVOKE ALL ON TABLE public.bumdesma_cloud_snapshots FROM anon;
+REVOKE ALL ON TABLE public.bumdesma_tenant_members FROM anon;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.bumdesma_tenants TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.bumdesma_insurance_vault TO authenticated;
+GRANT SELECT, INSERT, DELETE ON TABLE public.bumdesma_cloud_snapshots TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.bumdesma_tenant_members TO authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
+
+-- 7. Aktifkan Row Level Security (RLS) & Hapus Kebijakan Terbuka Lama
 ALTER TABLE public.bumdesma_tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.bumdesma_insurance_vault ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.bumdesma_cloud_snapshots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.bumdesma_tenant_members ENABLE ROW LEVEL SECURITY;
 
--- Kebijakan Awal (Tahap Uji Coba / Internal Tim — perketat ke Supabase Auth sebelum produksi publik)
 DROP POLICY IF EXISTS "allow_anon_tenants" ON public.bumdesma_tenants;
-CREATE POLICY "allow_anon_tenants" ON public.bumdesma_tenants
-  FOR ALL USING (true) WITH CHECK (true);
-
 DROP POLICY IF EXISTS "allow_anon_insurance_vault" ON public.bumdesma_insurance_vault;
-CREATE POLICY "allow_anon_insurance_vault" ON public.bumdesma_insurance_vault
-  FOR ALL USING (true) WITH CHECK (true);
-
 DROP POLICY IF EXISTS "allow_anon_snapshots" ON public.bumdesma_cloud_snapshots;
-CREATE POLICY "allow_anon_snapshots" ON public.bumdesma_cloud_snapshots
-  FOR ALL USING (true) WITH CHECK (true);
-`;
+
+-- 7A. RLS Ketat: bumdesma_tenants (Pengawas/Penasehat hanya SELECT / Read-Only)
+DROP POLICY IF EXISTS "tenants_select_member" ON public.bumdesma_tenants;
+CREATE POLICY "tenants_select_member" ON public.bumdesma_tenants
+  FOR SELECT TO authenticated USING (public.is_tenant_member(tenant_id));
+
+DROP POLICY IF EXISTS "tenants_insert_writer" ON public.bumdesma_tenants;
+CREATE POLICY "tenants_insert_writer" ON public.bumdesma_tenants
+  FOR INSERT TO authenticated WITH CHECK (public.is_tenant_writer(tenant_id));
+
+DROP POLICY IF EXISTS "tenants_update_writer" ON public.bumdesma_tenants;
+CREATE POLICY "tenants_update_writer" ON public.bumdesma_tenants
+  FOR UPDATE TO authenticated
+  USING (public.is_tenant_writer(tenant_id))
+  WITH CHECK (public.is_tenant_writer(tenant_id));
+
+DROP POLICY IF EXISTS "tenants_delete_direktur" ON public.bumdesma_tenants;
+CREATE POLICY "tenants_delete_direktur" ON public.bumdesma_tenants
+  FOR DELETE TO authenticated USING (public.is_tenant_direktur(tenant_id));
+
+-- 7B. RLS Ketat: bumdesma_insurance_vault (KHUSUS Pengurus Inti — Pengawas/Penasehat/Staf DIBLOKIR)
+DROP POLICY IF EXISTS "vault_select_inti" ON public.bumdesma_insurance_vault;
+CREATE POLICY "vault_select_inti" ON public.bumdesma_insurance_vault
+  FOR SELECT TO authenticated USING (public.is_tenant_pengurus_inti(tenant_id));
+
+DROP POLICY IF EXISTS "vault_insert_inti" ON public.bumdesma_insurance_vault;
+CREATE POLICY "vault_insert_inti" ON public.bumdesma_insurance_vault
+  FOR INSERT TO authenticated WITH CHECK (public.is_tenant_pengurus_inti(tenant_id));
+
+DROP POLICY IF EXISTS "vault_update_inti" ON public.bumdesma_insurance_vault;
+CREATE POLICY "vault_update_inti" ON public.bumdesma_insurance_vault
+  FOR UPDATE TO authenticated
+  USING (public.is_tenant_pengurus_inti(tenant_id))
+  WITH CHECK (public.is_tenant_pengurus_inti(tenant_id));
+
+DROP POLICY IF EXISTS "vault_delete_direktur" ON public.bumdesma_insurance_vault;
+CREATE POLICY "vault_delete_direktur" ON public.bumdesma_insurance_vault
+  FOR DELETE TO authenticated USING (public.is_tenant_direktur(tenant_id));
+
+-- 7C. RLS Ketat: bumdesma_cloud_snapshots
+DROP POLICY IF EXISTS "snap_select_member" ON public.bumdesma_cloud_snapshots;
+CREATE POLICY "snap_select_member" ON public.bumdesma_cloud_snapshots
+  FOR SELECT TO authenticated USING (public.is_tenant_member(tenant_id));
+
+DROP POLICY IF EXISTS "snap_insert_writer" ON public.bumdesma_cloud_snapshots;
+CREATE POLICY "snap_insert_writer" ON public.bumdesma_cloud_snapshots
+  FOR INSERT TO authenticated WITH CHECK (public.is_tenant_writer(tenant_id));
+
+DROP POLICY IF EXISTS "snap_delete_direktur" ON public.bumdesma_cloud_snapshots;
+CREATE POLICY "snap_delete_direktur" ON public.bumdesma_cloud_snapshots
+  FOR DELETE TO authenticated USING (public.is_tenant_direktur(tenant_id));
+
+-- 7D. RLS Ketat: bumdesma_tenant_members
+DROP POLICY IF EXISTS "members_select_self_or_dir" ON public.bumdesma_tenant_members;
+CREATE POLICY "members_select_self_or_dir" ON public.bumdesma_tenant_members
+  FOR SELECT TO authenticated
+  USING (user_id = auth.uid() OR public.is_tenant_direktur(tenant_id));
+
+DROP POLICY IF EXISTS "members_manage_direktur" ON public.bumdesma_tenant_members;
+CREATE POLICY "members_manage_direktur" ON public.bumdesma_tenant_members
+  FOR ALL TO authenticated
+  USING (public.is_tenant_direktur(tenant_id))
+  WITH CHECK (public.is_tenant_direktur(tenant_id));
+
+-- 8. RPC Bootstrap Direktur Pertama (Hanya bisa dijalankan 1x saat tenant belum punya anggota)
+CREATE OR REPLACE FUNCTION public.claim_first_tenant_director(
+  p_tenant_id TEXT,
+  p_app_username TEXT DEFAULT 'direktur'
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_email TEXT := COALESCE(auth.jwt() ->> 'email', '');
+  v_cnt INTEGER;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'AUTH_REQUIRED: Wajib login Supabase Auth terlebih dahulu';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtext('claim_director:' || p_tenant_id));
+
+  SELECT COUNT(*) INTO v_cnt
+  FROM public.bumdesma_tenant_members
+  WHERE tenant_id = p_tenant_id;
+
+  IF v_cnt > 0 THEN
+    RETURN jsonb_build_object(
+      'status', 'ALREADY_CLAIMED',
+      'message', 'Tenant ini sudah memiliki Direktur terdaftar. Minta Direktur menambahkan email Anda.'
+    );
+  END IF;
+
+  INSERT INTO public.bumdesma_tenant_members (tenant_id, user_id, email, app_username, role, is_active)
+  VALUES (p_tenant_id, v_uid, v_email, COALESCE(NULLIF(trim(p_app_username), ''), 'direktur'), 'direktur', TRUE);
+
+  RETURN jsonb_build_object('status', 'OK', 'role', 'direktur', 'email', v_email);
+END;
+$$;
+
+-- 9. RPC Direktur: Daftarkan / Ubah Peran Petugas Berdasarkan Email Supabase Auth
+CREATE OR REPLACE FUNCTION public.register_tenant_member_by_email(
+  p_tenant_id TEXT,
+  p_email TEXT,
+  p_role TEXT,
+  p_app_username TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_target_uid UUID;
+  v_clean_email TEXT := lower(trim(COALESCE(p_email, '')));
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_tenant_direktur(p_tenant_id) THEN
+    RAISE EXCEPTION 'FORBIDDEN: Hanya Direktur tenant ini yang dapat mengelola anggota cloud';
+  END IF;
+
+  IF p_role NOT IN ('direktur','operasional','tu','keuangan','verifikasi','kasir','penagihan','pengawas','penasehat') THEN
+    RAISE EXCEPTION 'INVALID_ROLE: Peran tidak dikenal';
+  END IF;
+
+  SELECT id INTO v_target_uid
+  FROM auth.users
+  WHERE lower(email) = v_clean_email
+  LIMIT 1;
+
+  IF v_target_uid IS NULL THEN
+    RETURN jsonb_build_object(
+      'status', 'NOT_FOUND',
+      'message', 'Email belum terdaftar di Supabase Dashboard -> Authentication -> Users.'
+    );
+  END IF;
+
+  INSERT INTO public.bumdesma_tenant_members (tenant_id, user_id, email, app_username, role, is_active)
+  VALUES (p_tenant_id, v_target_uid, v_clean_email, NULLIF(trim(COALESCE(p_app_username, '')), ''), p_role, TRUE)
+  ON CONFLICT (tenant_id, user_id) DO UPDATE SET
+    email = EXCLUDED.email,
+    app_username = COALESCE(EXCLUDED.app_username, public.bumdesma_tenant_members.app_username),
+    role = EXCLUDED.role,
+    is_active = TRUE;
+
+  RETURN jsonb_build_object('status', 'OK', 'email', v_clean_email, 'role', p_role);
+END;
+$$;
+
+-- 10. RPC ATOMIK OPTIMISTIC LOCKING (ANTI-TIMPA DATA) — Tabel Utama BUMDesma
+--     Mengunci baris FOR UPDATE; menolak jika versi di server sudah berubah oleh petugas lain!
+--     Otomatis menyimpan snapshot data lama saat Force Overwrite atau Global Reset.
+CREATE OR REPLACE FUNCTION public.push_bumdesma_state_atomic(
+  p_tenant_id TEXT,
+  p_expected_version INTEGER,
+  p_nama_lembaga TEXT,
+  p_tahun_buku INTEGER,
+  p_updated_by TEXT,
+  p_state_json JSONB,
+  p_force_overwrite BOOLEAN DEFAULT FALSE,
+  p_auto_snapshot_label TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_cur RECORD;
+  v_now TIMESTAMPTZ := NOW();
+  v_new_ver INTEGER;
+  v_snap_created BOOLEAN := FALSE;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'AUTH_REQUIRED: Sesi login Cloud belum aktif';
+  END IF;
+
+  IF NOT public.is_tenant_writer(p_tenant_id) THEN
+    RAISE EXCEPTION 'FORBIDDEN_ROLE: Akun Anda berstatus Read-Only (Pengawas/Penasehat) atau bukan anggota tenant ini';
+  END IF;
+
+  SELECT state_version, updated_at, updated_by, state_json
+  INTO v_cur
+  FROM public.bumdesma_tenants
+  WHERE tenant_id = p_tenant_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    INSERT INTO public.bumdesma_tenants (
+      tenant_id, nama_lembaga, tahun_buku, state_version, updated_by, updated_at, state_json
+    ) VALUES (
+      p_tenant_id, COALESCE(NULLIF(p_nama_lembaga, ''), 'BUMDesma LKD'),
+      COALESCE(p_tahun_buku, 2026), 1, p_updated_by, v_now, p_state_json
+    );
+    RETURN jsonb_build_object(
+      'status', 'OK',
+      'new_version', 1,
+      'updated_at', v_now,
+      'snapshotted', FALSE
+    );
+  END IF;
+
+  -- Cek Optimistic Locking: Tolak jika versi Cloud != versi perangkat pengirim
+  IF NOT COALESCE(p_force_overwrite, FALSE) AND v_cur.state_version <> COALESCE(p_expected_version, 0) THEN
+    RETURN jsonb_build_object(
+      'status', 'CONFLICT',
+      'current_version', v_cur.state_version,
+      'expected_version', COALESCE(p_expected_version, 0),
+      'updated_by', COALESCE(v_cur.updated_by, 'Petugas Lain'),
+      'updated_at', v_cur.updated_at
+    );
+  END IF;
+
+  -- Simpan Snapshot Otomatis sebelum Force Overwrite / Reset / Label Khusus
+  IF COALESCE(p_force_overwrite, FALSE) OR NULLIF(trim(COALESCE(p_auto_snapshot_label, '')), '') IS NOT NULL THEN
+    INSERT INTO public.bumdesma_cloud_snapshots (tenant_id, label, created_by, snapshot_json)
+    VALUES (
+      p_tenant_id,
+      COALESCE(NULLIF(trim(p_auto_snapshot_label), ''), 'Auto-Snapshot Sebelum Timpa v' || v_cur.state_version),
+      p_updated_by,
+      v_cur.state_json
+    );
+    v_snap_created := TRUE;
+  END IF;
+
+  v_new_ver := v_cur.state_version + 1;
+
+  UPDATE public.bumdesma_tenants
+  SET nama_lembaga  = COALESCE(NULLIF(p_nama_lembaga, ''), nama_lembaga),
+      tahun_buku    = COALESCE(p_tahun_buku, tahun_buku),
+      state_version = v_new_ver,
+      updated_by    = p_updated_by,
+      updated_at    = v_now,
+      state_json    = p_state_json
+  WHERE tenant_id = p_tenant_id;
+
+  RETURN jsonb_build_object(
+    'status', 'OK',
+    'new_version', v_new_ver,
+    'updated_at', v_now,
+    'snapshotted', v_snap_created
+  );
+END;
+$$;
+
+-- 11. RPC ATOMIK OPTIMISTIC LOCKING — Brankas Asuransi Kredit (KHUSUS Pengurus Inti)
+CREATE OR REPLACE FUNCTION public.push_insurance_vault_atomic(
+  p_tenant_id TEXT,
+  p_expected_vault_version INTEGER,
+  p_updated_by TEXT,
+  p_vault_json JSONB,
+  p_force_overwrite BOOLEAN DEFAULT FALSE
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_cur RECORD;
+  v_now TIMESTAMPTZ := NOW();
+  v_new_ver INTEGER;
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_tenant_pengurus_inti(p_tenant_id) THEN
+    RAISE EXCEPTION 'FORBIDDEN_VAULT: Brankas Asuransi Kredit khusus Pengurus Inti';
+  END IF;
+
+  SELECT vault_version, updated_at, updated_by
+  INTO v_cur
+  FROM public.bumdesma_insurance_vault
+  WHERE tenant_id = p_tenant_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    INSERT INTO public.bumdesma_insurance_vault (tenant_id, vault_version, updated_by, updated_at, vault_json)
+    VALUES (p_tenant_id, 1, p_updated_by, v_now, p_vault_json);
+    RETURN jsonb_build_object('status', 'OK', 'new_version', 1, 'updated_at', v_now);
+  END IF;
+
+  IF NOT COALESCE(p_force_overwrite, FALSE)
+     AND COALESCE(p_expected_vault_version, 0) > 0
+     AND v_cur.vault_version <> p_expected_vault_version THEN
+    RETURN jsonb_build_object(
+      'status', 'CONFLICT',
+      'current_version', v_cur.vault_version,
+      'expected_version', p_expected_vault_version,
+      'updated_by', COALESCE(v_cur.updated_by, 'Pengurus Inti'),
+      'updated_at', v_cur.updated_at
+    );
+  END IF;
+
+  v_new_ver := v_cur.vault_version + 1;
+
+  UPDATE public.bumdesma_insurance_vault
+  SET vault_version = v_new_ver,
+      updated_by    = p_updated_by,
+      updated_at    = v_now,
+      vault_json    = p_vault_json
+  WHERE tenant_id = p_tenant_id;
+
+  RETURN jsonb_build_object('status', 'OK', 'new_version', v_new_ver, 'updated_at', v_now);
+END;
+$$;
+
+-- 12. Kunci Hak Eksekusi RPC (Hanya Authenticated, Nol untuk Anon/Publik)
+REVOKE ALL ON FUNCTION public.is_tenant_member(TEXT) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.is_tenant_writer(TEXT) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.is_tenant_pengurus_inti(TEXT) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.is_tenant_direktur(TEXT) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.claim_first_tenant_director(TEXT, TEXT) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.register_tenant_member_by_email(TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.push_bumdesma_state_atomic(TEXT, INTEGER, TEXT, INTEGER, TEXT, JSONB, BOOLEAN, TEXT) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT, JSONB, BOOLEAN) FROM PUBLIC, anon;
+
+GRANT EXECUTE ON FUNCTION public.is_tenant_member(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_tenant_writer(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_tenant_pengurus_inti(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_tenant_direktur(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_first_tenant_director(TEXT, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.register_tenant_member_by_email(TEXT, TEXT, TEXT, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.push_bumdesma_state_atomic(TEXT, INTEGER, TEXT, INTEGER, TEXT, JSONB, BOOLEAN, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT, JSONB, BOOLEAN) TO authenticated;`;
     }
 
     function downloadSupabaseSchemaSQL() {
       const blob = new Blob([getSupabaseSchemaSQL()], { type: 'text/sql;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'supabase_schema_bumdesma_v37.sql';
+      a.download = 'supabase_schema_bumdesma_secure_v11.sql';
       a.click();
-      showToast('✓ File supabase_schema_bumdesma_v37.sql berhasil diunduh!');
+      showToast('✓ File supabase_schema_bumdesma_secure_v11.sql berhasil diunduh!');
     }
 
     function copySupabaseSchemaSQL() {
       navigator.clipboard?.writeText(getSupabaseSchemaSQL())
-        .then(() => showToast('✓ Skrip SQL Supabase disalin! Tempel di SQL Editor Supabase lalu klik Run.'))
+        .then(() => showToast('✓ Skrip SQL Ketat (Auth + RLS + Anti-Timpa v11) disalin! Tempel di SQL Editor Supabase lalu klik Run.'))
         .catch(() => downloadSupabaseSchemaSQL());
     }
 
     function renderCloudSupabaseDeployTabHTML() {
       const cfg = getSupabaseConfig();
+      const sess = getSupabaseAuthSession();
       const diag = runSystemSyncAudit(reportFilter.dateTo);
       const rec = computeMigratedLoansReconciliation();
       const weakPassCnt = (APP_STATE.users || []).filter(u => verifyPasswordV30('1234', u.password)).length;
       const hasLogo = !!APP_STATE.settings?.logoDataUrl;
       const bkp = getBackupReminderStatus();
       const isCloudReady = !!(cfg.url && cfg.anonKey);
+      const isAuthOk = !!(sess && sess.access_token);
+      const hasServerRole = !!(sess && sess.tenantRole);
 
       const readiness = [
         { ok: diag.allOk, title: 'Audit Sinkronisasi 6-Titik Pembukuan', detail: `${diag.passed}/${diag.total} titik lulus • Neraca Balance Rp 0` },
-        { ok: weakPassCnt === 0, title: 'Keamanan Password Akun (Non-Default)', detail: weakPassCnt === 0 ? 'Semua akun sudah memakai password khusus & SHA-256' : `${weakPassCnt} akun masih memakai password bawaan "1234" — ganti di Manajemen Akun sebelum online!` },
-        { ok: !APP_STATE.users.some(u => ['pengawas','penasehat'].includes(u.role) && ensureUserPermissions(u).menus.includes('asuransi')), title: 'Isolasi Asuransi Kredit (Khusus Pengurus Inti)', detail: 'Terpisah dari Laporan BUMDesma & diblokir penuh bagi Badan Pengawas/Penasehat' },
-        { ok: rec.diffTotal === 0, title: 'Rekonsiliasi Piutang Neraca ↔ Daftar Pinjaman', detail: rec.diffTotal === 0 ? 'Sisa pokok pinjaman terdaftar 100% cocok dengan Neraca' : `Selisih rincian pinjaman ${formatRp(rec.diffTotal)} (lengkapi bertahap di Tab 2 Migrasi Pinjaman)` },
-        { ok: hasLogo, title: 'Identitas & Logo Resmi BUMDesma', detail: hasLogo ? 'Logo resmi sudah terpasang di kop cetakan A4' : 'Logo belum diunggah (unggah di Pengaturan → Profil Lembaga)' },
+        { ok: isAuthOk && hasServerRole && cfg.requireAuth, title: 'Supabase Auth (JWT) & RLS Ketat Aktif', detail: isAuthOk ? `Login: ${sess.user.email} • Peran Server RLS: ${sess.tenantRole ? sess.tenantRole.toUpperCase() : 'Belum diklaim/didaftarkan'}` : 'Belum login Supabase Auth — aktifkan mode RLS Ketat & login email di panel di bawah' },
+        { ok: !pendingCloudConflict, title: 'Optimistic Locking (Anti-Timpa Data)', detail: pendingCloudConflict ? `⚠ Konflik Versi v${pendingCloudConflict.expectedVersion} vs Cloud v${pendingCloudConflict.currentVersion}` : `Aktif Otomatis (Mode: ${cloudSyncRuntime.lockMode === 'ATOMIC_RPC' ? 'Atomik Postgres FOR UPDATE' : 'Conditional PATCH'}) • Versi lokal v${cfg.cloudVersion}` },
+        { ok: weakPassCnt === 0, title: 'Keamanan Password Akun App (Non-Default)', detail: weakPassCnt === 0 ? 'Semua akun sudah memakai password khusus & SHA-256' : `${weakPassCnt} akun masih memakai password bawaan "1234" — ganti di Manajemen Akun!` },
+        { ok: !APP_STATE.users.some(u => ['pengawas','penasehat'].includes(u.role) && ensureUserPermissions(u).menus.includes('asuransi')), title: 'Isolasi Brankas Asuransi (Khusus Pengurus Inti)', detail: 'Diblokir di UI dan di level server Postgres (RLS bumdesma_insurance_vault)' },
         { ok: !bkp.needsBackup, title: 'Arsip Backup JSON Lokal', detail: bkp.label },
-        { ok: isCloudReady, title: 'Koneksi Cloud Supabase (Multi-User Online)', detail: isCloudReady ? `Terkonfigurasi: ${cfg.tenantId} (v${cfg.cloudVersion})` : 'Belum dihubungkan — isi Project URL & Anon Key di panel kiri' }
+        { ok: hasLogo && isCloudReady, title: 'Identitas Resmi & Koneksi Cloud', detail: `${hasLogo ? 'Logo terpasang' : 'Logo belum diunggah'} • ${isCloudReady ? 'Tenant: ' + cfg.tenantId : 'URL/Key belum diisi'}` }
       ];
       const passCnt = readiness.filter(x => x.ok).length;
 
       return `
         <div class="space-y-5">
+          ${pendingCloudConflict ? `
+            <div class="p-4 rounded-2xl bg-rose-50 border-2 border-rose-400 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+              <div>
+                <div class="font-extrabold text-rose-900 text-sm">⚠ Konflik Versi Terdeteksi — Auto-Push Ditahan (Anti-Timpa Aktif)</div>
+                <div class="text-xs text-rose-800 mt-0.5">Perangkat ini di <b>v${pendingCloudConflict.expectedVersion}</b>, sedangkan Cloud sudah di <b>v${pendingCloudConflict.currentVersion}</b> oleh <b>${pendingCloudConflict.updatedBy}</b>.</div>
+              </div>
+              <button type="button" onclick="openCloudConflictModal()" class="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs shadow-sm">Selesaikan Konflik Sekarang →</button>
+            </div>
+          ` : ''}
+
           <!-- PRE-LAUNCH READINESS AUDIT -->
           <div class="bg-white rounded-2xl border p-5 shadow-sm space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
               <div>
-                <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2"><i data-lucide="clipboard-check" class="w-4 h-4 text-emerald-700"></i> Checklist Kesiapan Online (Pre-Launch Audit Supabase &amp; Vercel)</h3>
-                <p class="text-[11px] text-slate-500">Pastikan seluruh indikator hijau sebelum aplikasi dibuka serentak oleh seluruh pengurus secara online.</p>
+                <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4 text-emerald-700"></i> Audit Keamanan Cloud &amp; Kesiapan Produksi (Auth JWT · RLS Ketat · Anti-Timpa)</h3>
+                <p class="text-[11px] text-slate-500">Pastikan seluruh indikator hijau sebelum data KTP &amp; pembukuan operasional diaktifkan penuh secara online.</p>
               </div>
-              <span class="px-3 py-1 rounded-full font-extrabold text-xs ${passCnt === readiness.length ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-900 border border-amber-300'}">${passCnt}/${readiness.length} Siap Online</span>
+              <span class="px-3 py-1 rounded-full font-extrabold text-xs ${passCnt === readiness.length ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-900 border border-amber-300'}">${passCnt}/${readiness.length} Terpenuhi</span>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               ${readiness.map(r => `
@@ -22878,65 +24323,132 @@ CREATE POLICY "allow_anon_snapshots" ON public.bumdesma_cloud_snapshots
           </div>
 
           <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
-            <!-- PANEL KIRI: KONEKSI & SINKRONISASI SUPABASE -->
-            <form onsubmit="saveSupabaseConfigForm(event)" class="xl:col-span-7 bg-white rounded-2xl border p-5 shadow-sm space-y-4">
-              <div class="border-b pb-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold uppercase">Cloud Sync Ready v37</span>
-                  <h3 class="font-bold text-slate-900 text-sm mt-1">Koneksi Database Online Supabase (Multi-Perangkat)</h3>
-                  <p class="text-[11px] text-slate-500">Data utama BUMDesma disimpan pada tabel <code class="font-mono text-emerald-700">bumdesma_tenants</code>, sedangkan Asuransi Kredit diisolasi pada tabel <code class="font-mono text-indigo-700">bumdesma_insurance_vault</code>.</p>
+            <!-- PANEL KIRI: KONEKSI SUPABASE + LOGIN SUPABASE AUTH (JWT) -->
+            <div class="xl:col-span-7 space-y-5">
+              <!-- KARTU 1: KONFIGURASI PROYEK SUPABASE -->
+              <form onsubmit="saveSupabaseConfigForm(event)" class="bg-white rounded-2xl border p-5 shadow-sm space-y-4">
+                <div class="border-b pb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold uppercase">Cloud Security v11 • Zero Hardcoded Key</span>
+                    <h3 class="font-bold text-slate-900 text-sm mt-1">1. Koneksi Proyek Supabase &amp; Kebijakan Anti-Timpa</h3>
+                    <p class="text-[11px] text-slate-500">Kredensial hanya disimpan lokal di perangkat Anda (tidak tertanam di kode HTML publik).</p>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div class="sm:col-span-2">
+                    <label class="font-semibold text-slate-600 block mb-1">Supabase Project URL</label>
+                    <input name="sb_url" value="${escapeHtmlAttr(cfg.url)}" placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full px-3 py-2 rounded-xl border font-mono text-xs" />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="font-semibold text-slate-600 block mb-1">Supabase Anon Public Key</label>
+                    <input name="sb_key" type="password" value="${escapeHtmlAttr(cfg.anonKey)}" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full px-3 py-2 rounded-xl border font-mono text-xs" />
+                  </div>
+                  <div>
+                    <label class="font-semibold text-slate-600 block mb-1">Kode Lembaga (Tenant ID)</label>
+                    <input name="sb_tenant" value="${escapeHtmlAttr(cfg.tenantId)}" placeholder="samarang-sinergi" class="w-full px-3 py-2 rounded-xl border font-mono font-bold text-xs" />
+                  </div>
+                  <div class="flex items-end">
+                    <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border w-full cursor-pointer font-semibold text-slate-700">
+                      <input type="checkbox" name="sb_auto" ${cfg.autoSync ? 'checked' : ''} class="accent-emerald-700 w-4 h-4" />
+                      <span>Auto-Sync + Anti-Timpa</span>
+                    </label>
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="flex items-start gap-2.5 p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 cursor-pointer">
+                      <input type="checkbox" name="sb_require_auth" ${cfg.requireAuth ? 'checked' : ''} class="mt-0.5 accent-indigo-700 w-4 h-4 shrink-0" />
+                      <div>
+                        <div class="font-bold text-indigo-950 text-xs">Wajibkan Login Supabase Auth (Mode RLS Ketat — Direkomendasikan)</div>
+                        <div class="text-[10.5px] text-indigo-800 mt-0.5">Menutup akses publik tanpa login (Zero Anon). Semua permintaan ke database dikirim memakai JWT terverifikasi.</div>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap gap-2 pt-2 border-t">
+                  <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold transition">Simpan Konfigurasi</button>
+                  <button type="button" onclick="testSupabaseConnection()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold border transition">Uji Koneksi</button>
+                  <button type="button" onclick="pushStateToSupabase(false)" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition flex items-center gap-1.5"><i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i> Push Aman</button>
+                  <button type="button" onclick="pullStateFromSupabase(false, { forceApply: true })" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition flex items-center gap-1.5"><i data-lucide="cloud-download" class="w-3.5 h-3.5"></i> Pull Cloud</button>
+                </div>
+                ${cfg.lastSyncedAt ? `<div class="text-[11px] text-emerald-700 font-semibold">Sinkron terakhir: ${new Date(cfg.lastSyncedAt).toLocaleString('id-ID')} • Versi Utama: <b>v${cfg.cloudVersion}</b> • Versi Brankas Asuransi: <b>v${cfg.vaultVersion}</b></div>` : ''}
+              </form>
+
+              <!-- KARTU 2: AUTENTIKASI SUPABASE AUTH (JWT) & ANGGOTA SERVER -->
+              <div class="bg-white rounded-2xl border p-5 shadow-sm space-y-4">
+                <div class="border-b pb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 class="font-bold text-slate-900 text-sm flex items-center gap-1.5"><i data-lucide="key-round" class="w-4 h-4 text-indigo-700"></i> 2. Sesi Login Cloud (Supabase Auth JWT)</h3>
+                    <p class="text-[11px] text-slate-500">Digunakan oleh server Postgres untuk memverifikasi identitas &amp; peran (Direktur, Kasir, Pengawas, dll.).</p>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${isAuthOk ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-amber-100 text-amber-900 border border-amber-300'}">${isAuthOk ? '🔒 JWT Aktif' : 'Belum Login Cloud'}</span>
+                </div>
+
+                ${isAuthOk ? `
+                  <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div class="font-extrabold text-emerald-950 text-xs">${sess.user.email}</div>
+                      <div class="text-[11px] text-emerald-800 mt-0.5">
+                        Peran Server RLS: <b>${sess.tenantRole ? getRoleMeta(sess.tenantRole).label + ' (' + sess.tenantRole + ')' : 'Belum Terdaftar di Tenant'}</b>
+                      </div>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${!sess.tenantRole ? `<button type="button" onclick="claimFirstTenantDirectorAction()" class="px-3 py-1.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-[11px]">Klaim Direktur Pertama</button>` : ''}
+                      <button type="button" onclick="openCloudMembersManagerModal()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px]">Anggota &amp; Peran RLS</button>
+                      <button type="button" onclick="signOutSupabaseAuth()" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px]">Keluar Sesi Cloud</button>
+                    </div>
+                  </div>
+                ` : `
+                  <form onsubmit="handleSupabaseAuthLoginForm(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                    <div class="sm:col-span-5">
+                      <label class="font-semibold text-slate-600 block mb-1">Email Akun Supabase Auth</label>
+                      <input name="sb_email" type="email" required placeholder="direktur@bumdesma.id" class="w-full px-3 py-2 rounded-xl border text-xs font-semibold" />
+                    </div>
+                    <div class="sm:col-span-4">
+                      <label class="font-semibold text-slate-600 block mb-1">Password Supabase Auth</label>
+                      <input name="sb_password" type="password" required placeholder="••••••••" class="w-full px-3 py-2 rounded-xl border font-mono text-xs" />
+                    </div>
+                    <div class="sm:col-span-3">
+                      <button type="submit" class="w-full py-2 px-3 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-xs transition">Login Cloud 🔒</button>
+                    </div>
+                  </form>
+                `}
+              </div>
+            </div>
+
+            <!-- PANEL KANAN: SKRIP SQL KETAT v11 + CLOUD SNAPSHOTS + PANDUAN -->
+            <div class="xl:col-span-5 space-y-5">
+              <div class="bg-white rounded-2xl border p-5 shadow-sm space-y-4">
+                <div class="border-b pb-3">
+                  <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold uppercase">SQL v11 • Strict RLS + Optimistic Locking</span>
+                  <h3 class="font-bold text-slate-900 text-sm mt-1">Langkah Aktifkan Keamanan Cloud Penuh</h3>
+                </div>
+                <ol class="list-decimal pl-4 space-y-1.5 text-[11px] text-slate-700">
+                  <li>Buka <b>Supabase Dashboard → SQL Editor → New Query</b>, lalu tempel &amp; jalankan <b>Skrip SQL Ketat v11</b> di bawah (menutup akses anonim, mengunci Brankas Asuransi, dan memasang fungsi atomik Anti-Timpa).</li>
+                  <li>Buka <b>Authentication → Users → Add User</b> di Supabase, buat akun email &amp; password untuk Direktur (dan staf lain).</li>
+                  <li>Masukkan Project URL &amp; Anon Key di panel kiri, lalu <b>Login Cloud (JWT)</b> memakai email Direktur.</li>
+                  <li>Klik <b>Klaim Direktur Pertama</b> (1x saja), lalu daftarkan email staf lain lewat tombol <b>Anggota &amp; Peran RLS</b>.</li>
+                </ol>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" onclick="downloadSupabaseSchemaSQL()" class="flex-1 py-2 px-3 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-bold transition">Unduh SQL Ketat v11 (.sql)</button>
+                  <button type="button" onclick="copySupabaseSchemaSQL()" class="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold border transition">Salin Skrip SQL</button>
                 </div>
               </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div class="sm:col-span-2">
-                  <label class="font-semibold text-slate-600 block mb-1">Supabase Project URL</label>
-                  <input name="sb_url" value="${escapeHtmlAttr(cfg.url)}" placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full px-3 py-2 rounded-xl border font-mono text-xs" />
+              <!-- KARTU CLOUD SNAPSHOTS (TITIK PULIH) -->
+              <div class="bg-white rounded-2xl border p-5 shadow-sm space-y-3">
+                <div class="border-b pb-2.5">
+                  <h3 class="font-bold text-slate-900 text-sm flex items-center gap-1.5"><i data-lucide="history" class="w-4 h-4 text-blue-700"></i> Cloud Snapshots (Titik Pulih Server)</h3>
+                  <p class="text-[11px] text-slate-500">Simpan arsip harian/bulanan di server Supabase atau pulihkan versi sebelumnya bila terjadi salah input.</p>
                 </div>
-                <div class="sm:col-span-2">
-                  <label class="font-semibold text-slate-600 block mb-1">Supabase Anon Public Key</label>
-                  <input name="sb_key" type="password" value="${escapeHtmlAttr(cfg.anonKey)}" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full px-3 py-2 rounded-xl border font-mono text-xs" />
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button type="button" onclick="createManualCloudSnapshot()" class="py-2 px-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-[11px] transition">+ Buat Snapshot Sekarang</button>
+                  <button type="button" onclick="openCloudSnapshotsModal()" class="py-2 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 font-bold text-[11px] transition">Lihat &amp; Pulihkan Snapshot</button>
                 </div>
-                <div>
-                  <label class="font-semibold text-slate-600 block mb-1">Kode Lembaga (Tenant ID)</label>
-                  <input name="sb_tenant" value="${escapeHtmlAttr(cfg.tenantId)}" placeholder="samarang-sinergi" class="w-full px-3 py-2 rounded-xl border font-mono font-bold text-xs" />
+                <div class="border-t pt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button type="button" onclick="startCleanBumdesmaInstall()" class="py-2 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-800 border font-bold text-[11px] transition">Instalasi Bersih (Rp 0)</button>
+                  <button type="button" onclick="resetSimulasi()" class="py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[11px] transition">Muat Data Samarang</button>
                 </div>
-                <div class="flex items-end">
-                  <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border w-full cursor-pointer font-semibold text-slate-700">
-                    <input type="checkbox" name="sb_auto" ${cfg.autoSync ? 'checked' : ''} class="accent-emerald-700 w-4 h-4" />
-                    <span>Auto-Sync ke Cloud tiap simpan</span>
-                  </label>
-                </div>
-              </div>
-
-              <div class="flex flex-wrap gap-2 pt-2 border-t">
-                <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold transition">Simpan Konfigurasi</button>
-                <button type="button" onclick="testSupabaseConnection()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold border transition">Uji Koneksi</button>
-                <button type="button" onclick="pushStateToSupabase(false)" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition flex items-center gap-1.5"><i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i> Push ke Cloud</button>
-                <button type="button" onclick="pullStateFromSupabase()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition flex items-center gap-1.5"><i data-lucide="cloud-download" class="w-3.5 h-3.5"></i> Pull dari Cloud</button>
-              </div>
-              ${cfg.lastSyncedAt ? `<div class="text-[11px] text-emerald-700 font-semibold">Sinkronisasi Cloud terakhir: ${new Date(cfg.lastSyncedAt).toLocaleString('id-ID')} (Cloud Versi v${cfg.cloudVersion})</div>` : ''}
-            </form>
-
-            <!-- PANEL KANAN: PANDUAN DEPLOY VERCEL & SKRIP SQL SUPABASE -->
-            <div class="xl:col-span-5 bg-white rounded-2xl border p-5 shadow-sm space-y-4">
-              <div class="border-b pb-3">
-                <h3 class="font-bold text-slate-900 text-sm">Langkah Cepat Online ke Supabase &amp; Vercel</h3>
-                <p class="text-[11px] text-slate-500">Hanya butuh 3 menit tanpa coding tambahan.</p>
-              </div>
-              <ol class="list-decimal pl-4 space-y-1.5 text-[11px] text-slate-700">
-                <li>Buat proyek gratis di <b>supabase.com</b> → buka menu <b>SQL Editor</b> → jalankan skrip SQL di bawah (otomatis buat tabel BUMDesma &amp; Brankas Asuransi terpisah).</li>
-                <li>Salin <b>Project URL</b> &amp; <b>Anon Key</b> dari <i>Settings → API</i> Supabase, lalu simpan pada formulir di samping dan klik <b>Push ke Cloud</b>.</li>
-                <li>Rename file HTML ini menjadi <code class="font-mono font-bold">index.html</code>, dorong ke GitHub / drag-drop ke <b>vercel.com</b> bersama <code class="font-mono font-bold">vercel.json</code>.</li>
-              </ol>
-              <div class="flex flex-wrap gap-2">
-                <button type="button" onclick="downloadSupabaseSchemaSQL()" class="flex-1 py-2 px-3 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-bold transition">Unduh Skrip SQL (.sql)</button>
-                <button type="button" onclick="copySupabaseSchemaSQL()" class="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold border transition">Salin Skrip SQL</button>
-              </div>
-
-              <div class="border-t pt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button type="button" onclick="startCleanBumdesmaInstall()" class="py-2 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 font-bold text-[11px] transition">Instalasi Bersih (Rp 0)</button>
-                <button type="button" onclick="resetSimulasi()" class="py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[11px] transition">Muat Data Samarang</button>
               </div>
             </div>
           </div>
@@ -24910,8 +26422,8 @@ CREATE POLICY "allow_anon_snapshots" ON public.bumdesma_cloud_snapshots
       printA4('LAPORAN PERKEMBANGAN PERGULIRAN (LPP) DETAIL PER ANGGOTA', html, [
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur || '-' },
         { top: 'Diperiksa Oleh,', role: 'Manager Keuangan / UPDB', name: p.managerKeuangan || p.ketuaUPDB || '-' },
-        { top: 'Samarang, ' + formatDateLongID(asOfDate), role: 'Staf Kasir / Penagihan', name: p.stafKasir || '-' }
-      ]);
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(asOfDate), role: 'Staf Kasir / Penagihan', name: p.stafKasir || '-' }
+      ], { orientation: 'landscape', style: 'bookkeeping' });
     }
 
     // --- Kirim WA Pengingat Tunggakan Langsung ke Nomor HP Anggota (Ber-TTD & Cap Digital) ---
@@ -25028,6 +26540,177 @@ CREATE POLICY "allow_anon_snapshots" ON public.bumdesma_cloud_snapshots
         message: lines.join('\n')
       });
     }
+
+
+
+    // =========================================================================
+    // 25. PENGATURAN UKURAN HURUF APLIKASI (KECIL · SEDANG · BESAR) & PENCARIAN CEPAT GLOBAL (CTRL+K)
+    // =========================================================================
+    const FONT_SIZE_KEY = 'bumdesma_ui_font_size';
+
+    function getCurrentAppFontSize() {
+      const saved = localStorage.getItem(FONT_SIZE_KEY) || APP_STATE?.settings?.uiFontSize || 'medium';
+      return ['small', 'medium', 'large'].includes(saved) ? saved : 'medium';
+    }
+
+    function syncFontSizeButtonsUI(size) {
+      document.querySelectorAll('.fs-pill-btn').forEach(btn => {
+        const act = btn.dataset.fs === size;
+        btn.className = `fs-pill-btn px-2 py-1 rounded-lg transition ${
+          act
+            ? 'bg-emerald-700 text-white shadow-sm font-extrabold'
+            : 'text-slate-600 hover:text-slate-900'
+        }`;
+      });
+      const mob = document.getElementById('btn-font-size-mobile');
+      if (mob) {
+        mob.textContent = size === 'small' ? 'A-' : size === 'large' ? 'A+' : 'Aa';
+      }
+    }
+
+    function applySavedFontSize() {
+      const size = getCurrentAppFontSize();
+      document.documentElement.setAttribute('data-font-size', size);
+      syncFontSizeButtonsUI(size);
+    }
+
+    function setAppFontSize(size = 'medium', silent = false) {
+      const valid = ['small', 'medium', 'large'].includes(size) ? size : 'medium';
+      document.documentElement.setAttribute('data-font-size', valid);
+      try { localStorage.setItem(FONT_SIZE_KEY, valid); } catch (_) {}
+      if (APP_STATE && APP_STATE.settings) {
+        APP_STATE.settings.uiFontSize = valid;
+        saveState(true);
+      }
+      syncFontSizeButtonsUI(valid);
+      if (!silent) {
+        const lbl = valid === 'small' ? 'Kecil' : valid === 'large' ? 'Besar' : 'Sedang (Standar)';
+        showToast(`Ukuran huruf aplikasi diubah ke: ${lbl}`, 'info');
+      }
+    }
+
+    function cycleAppFontSize() {
+      const cur = getCurrentAppFontSize();
+      const next = cur === 'small' ? 'medium' : cur === 'medium' ? 'large' : 'small';
+      setAppFontSize(next);
+    }
+
+    // --- Pencarian Cepat Global (Ctrl+K) lintas Menu, Kelompok, Anggota & SPK ---
+    function openGlobalQuickSearchModal() {
+      if (!currentUser) return;
+      const body = `
+        <div class="space-y-3 text-xs">
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-emerald-700 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="global-qs-input" type="text" oninput="renderGlobalQuickSearchResults(this.value)" placeholder="Ketik nama menu, kelompok, nama anggota, NIK, atau No. SPK..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border-2 border-emerald-300 bg-white font-semibold text-sm outline-none" />
+          </div>
+          <div id="global-qs-results" class="max-h-[55vh] overflow-y-auto space-y-3"></div>
+        </div>
+      `;
+      openModal(
+        `<i data-lucide="search" class="w-4 h-4 text-amber-300"></i> Pencarian Cepat Satu Data (Ctrl + K)`,
+        body,
+        `<span class="text-[11px] text-slate-500 mr-auto">Tekan <b>Esc</b> untuk menutup</span>
+         <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Tutup</button>`,
+        'max-w-2xl'
+      );
+      renderGlobalQuickSearchResults('');
+      setTimeout(() => document.getElementById('global-qs-input')?.focus(), 50);
+    }
+
+    function renderGlobalQuickSearchResults(rawQuery = '') {
+      const box = document.getElementById('global-qs-results');
+      if (!box) return;
+      const q = String(rawQuery || '').trim().toLowerCase();
+      const allowedMenus = getUserAllowedMenus(currentUser);
+
+      const menuHits = allowedMenus.filter(m => !q || `${m.label} ${m.sub} ${m.group}`.toLowerCase().includes(q)).slice(0, 6);
+      const groupHits = q ? (APP_STATE.groups || []).filter(g => `${g.nama} ${g.kode} ${g.desa} ${g.pengurus?.ketua?.nama || ''}`.toLowerCase().includes(q)).slice(0, 6) : [];
+      const loanHits = q ? (APP_STATE.loans || []).filter(l => {
+        const g = APP_STATE.groups.find(x => x.id === l.groupId);
+        return `${l.noSPK || ''} ${l.noBAV || ''} ${l.noProposal || ''} ${g?.nama || ''}`.toLowerCase().includes(q);
+      }).slice(0, 6) : [];
+      const memberHits = q ? (APP_STATE.groups || []).flatMap(g => getAllGroupMembers(g)).filter(m =>
+        `${m.nama || ''} ${m.nik || ''} ${m.hp || ''}`.toLowerCase().includes(q)
+      ).slice(0, 6) : [];
+
+      box.innerHTML = `
+        ${menuHits.length ? `
+          <div>
+            <div class="text-[10px] font-extrabold uppercase text-slate-400 mb-1.5">Menu &amp; Fitur Aplikasi</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              ${menuHits.map(m => `
+                <button type="button" onclick="closeModal(); navigate('${m.id}')" class="text-left p-2.5 rounded-xl border bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 transition flex items-center gap-2">
+                  <i data-lucide="${m.icon}" class="w-4 h-4 text-emerald-700 shrink-0"></i>
+                  <div class="min-w-0">
+                    <div class="font-bold text-slate-900 truncate">${m.label}</div>
+                    <div class="text-[10px] text-slate-500 truncate">${m.group}</div>
+                  </div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        ${groupHits.length ? `
+          <div>
+            <div class="text-[10px] font-extrabold uppercase text-slate-400 mb-1.5">Kelompok / Nasabah (${groupHits.length})</div>
+            <div class="space-y-1">
+              ${groupHits.map(g => `
+                <button type="button" onclick="closeModal(); openGroupDetailModal('${g.id}')" class="w-full text-left p-2.5 rounded-xl border bg-white hover:bg-emerald-50 flex items-center justify-between gap-2 transition">
+                  <div><b class="text-slate-900">${g.nama}</b> <span class="text-slate-500">(Ds. ${g.desa})</span><div class="font-mono text-[10px] text-emerald-700">${g.kode}</div></div>
+                  <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">Detail KTP →</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        ${loanHits.length ? `
+          <div>
+            <div class="text-[10px] font-extrabold uppercase text-slate-400 mb-1.5">Pinjaman / SPK (${loanHits.length})</div>
+            <div class="space-y-1">
+              ${loanHits.map(l => {
+                const g = APP_STATE.groups.find(x => x.id === l.groupId);
+                return `
+                  <div class="p-2.5 rounded-xl border bg-white flex items-center justify-between gap-2">
+                    <div><b>${g?.nama || '-'}</b> <span class="font-mono text-[10px] text-slate-500">${l.noSPK || l.noBAV || l.noProposal}</span><div class="text-[10px] text-emerald-700 font-bold">${formatRp(l.plafonDisetujui || l.plafonPengajuan)} • ${l.status}</div></div>
+                    <div class="flex gap-1">
+                      ${l.status === 'AKTIF' ? `<button type="button" onclick="closeModal(); navigate('kasir', '${l.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-700 text-white text-[10px] font-bold">Kasir</button>` : ''}
+                      <button type="button" onclick="closeModal(); previewKartuSetoranModal('${l.id}')" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-bold">Kartu</button>
+                    </div>
+                  </div>`;
+              }).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        ${memberHits.length ? `
+          <div>
+            <div class="text-[10px] font-extrabold uppercase text-slate-400 mb-1.5">Anggota KTP (${memberHits.length})</div>
+            <div class="space-y-1">
+              ${memberHits.map(m => `
+                <button type="button" onclick="closeModal(); openMemberHistoryModal('${escapeHtmlAttr(m.nik || '')}', '${escapeHtmlAttr(m.nama || '')}', '${m.groupId}')" class="w-full text-left p-2.5 rounded-xl border bg-white hover:bg-blue-50 flex items-center justify-between gap-2 transition">
+                  <div><b>${m.nama}</b> <span class="text-slate-500">(${m.groupNama})</span><div class="font-mono text-[10px] text-slate-500">NIK: ${m.nik || '-'} • HP: ${m.hp || '-'}</div></div>
+                  <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold">Cek Riwayat →</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        ${(!menuHits.length && !groupHits.length && !loanHits.length && !memberHits.length) ? '<div class="p-6 text-center text-slate-400">Tidak ada hasil yang cocok dengan kata kunci tersebut.</div>' : ''}
+      `;
+      refreshIcons();
+    }
+
+    document.addEventListener('keydown', function(ev) {
+      if ((ev.ctrlKey || ev.metaKey) && String(ev.key || '').toLowerCase() === 'k') {
+        if (!currentUser) return;
+        ev.preventDefault();
+        openGlobalQuickSearchModal();
+      }
+    });
 
 
   </script>
