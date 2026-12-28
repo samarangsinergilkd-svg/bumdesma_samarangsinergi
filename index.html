@@ -1978,7 +1978,7 @@
 
       if (s) {
         // Ekstrak Kode Pos (5 digit di akhir / setelah kode pos)
-        const mPos = s.match(/(?:kode\s*pos\s*[:.]?\s*|)(\d{5})/i);
+        const mPos = s.match(/(?:kode\s*pos\s*[:.]?\s*|\b)(\d{5})\b/i);
         if (mPos) {
           kodePos = mPos[1];
           s = s.replace(mPos[0], ' ');
@@ -2020,12 +2020,12 @@
             rw = mRtRwSpace[2];
             s = s.replace(mRtRwSpace[0], ' ');
           } else {
-            const mRtOnly = s.match(/RT\.?\s*(\d{1,3})/i);
+            const mRtOnly = s.match(/\bRT\.?\s*(\d{1,3})\b/i);
             if (mRtOnly) { rt = mRtOnly[1]; s = s.replace(mRtOnly[0], ' '); }
-            const mRwOnly = s.match(/RW\.?\s*(\d{1,3})/i);
+            const mRwOnly = s.match(/\bRW\.?\s*(\d{1,3})\b/i);
             if (mRwOnly) { rw = mRwOnly[1]; s = s.replace(mRwOnly[0], ' '); }
             if (!rt && !rw) {
-              const mSlashOnly = s.match(/(\d{2,3})\s*\/\s*(\d{2,3})/);
+              const mSlashOnly = s.match(/\b(\d{2,3})\s*\/\s*(\d{2,3})\b/);
               if (mSlashOnly) { rt = mSlashOnly[1]; rw = mSlashOnly[2]; s = s.replace(mSlashOnly[0], ' '); }
             }
           }
@@ -2618,9 +2618,80 @@
     // =========================================================================
     // 8. DATABASE KELOMPOK (DATA KTP + PASANGAN + CEK RIWAYAT PINJAMAN ANGGOTA)
     // =========================================================================
+    function isPeroranganGroup(g) {
+      return !!g && (g.jenisPinjaman === 'PERORANGAN' || (g.kode && String(g.kode).startsWith('PRG-')) || (g.nama && String(g.nama).startsWith('Perorangan —')));
+    }
+
+    function isPeroranganLoan(loan, group = null) {
+      if (!loan) return isPeroranganGroup(group);
+      if (loan.jenisPinjaman === 'PERORANGAN') return true;
+      const g = group || (APP_STATE?.groups || []).find(x => x.id === loan.groupId);
+      return isPeroranganGroup(g);
+    }
+
+    function getAgunanStatusBadge(status) {
+      const map = {
+        'DISIMPAN_BUMDESMA': ['Disimpan BUMDesma', 'bg-blue-100 text-blue-800 border-blue-200'],
+        'DIVERIFIKASI': ['Terverifikasi 5C', 'bg-purple-100 text-purple-800 border-purple-200'],
+        'SIAP_DIKEMBALIKAN': ['Lunas — Siap Dikembalikan', 'bg-amber-100 text-amber-900 border-amber-300'],
+        'DIKEMBALIKAN': ['Sudah Dikembalikan', 'bg-emerald-100 text-emerald-800 border-emerald-200'],
+        'DIAJUKAN': ['Diajukan', 'bg-slate-100 text-slate-700 border-slate-200'],
+        'TERDAFTAR': ['Terdaftar', 'bg-slate-100 text-slate-700 border-slate-200']
+      };
+      const [lbl, cls] = map[status] || [status || 'Terdaftar', 'bg-slate-100 text-slate-700 border-slate-200'];
+      return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${cls} whitespace-nowrap">${lbl}</span>`;
+    }
+
+    function computeSubLedgerByScheme(fundFilter = 'ALL') {
+      const loans = (APP_STATE?.loans || []).filter(l => fundFilter === 'ALL' || l.sumberDana === fundFilter);
+      const initBucket = () => ({
+        jmlNasabah: 0, totalSpk: 0, spkAktif: 0, spkLunas: 0, spkProses: 0,
+        plafonCair: 0, pokokTertagih: 0, sisaPokok: 0, tunggakanSpk: 0, totalTaksiranAgunan: 0
+      });
+      const klp = initBucket();
+      const prg = initBucket();
+
+      (APP_STATE?.groups || []).forEach(g => {
+        if (isPeroranganGroup(g)) prg.jmlNasabah++;
+        else klp.jmlNasabah++;
+      });
+
+      loans.forEach(l => {
+        const g = (APP_STATE?.groups || []).find(x => x.id === l.groupId);
+        const b = isPeroranganLoan(l, g) ? prg : klp;
+        b.totalSpk++;
+        if (l.status === 'AKTIF') {
+          b.spkAktif++;
+          const an = analyzeLoan(l);
+          b.plafonCair += Number(l.plafonDisetujui) || 0;
+          b.pokokTertagih += Number(an.terbayarPokok) || 0;
+          b.sisaPokok += Number(an.sisaPokok) || 0;
+          if (an.bulanMenunggak > 0) b.tunggakanSpk++;
+          if (l.agunan && Number(l.agunan.nilaiTaksiran) > 0) b.totalTaksiranAgunan += Number(l.agunan.nilaiTaksiran) || 0;
+        } else if (l.status === 'LUNAS') {
+          b.spkLunas++;
+          b.plafonCair += Number(l.plafonDisetujui) || 0;
+          b.pokokTertagih += Number(l.plafonDisetujui) || 0;
+        } else if (['DIAJUKAN', 'DISETUJUI_VERIFIKASI', 'BERKAS_SIAP_CAIR'].includes(l.status)) {
+          b.spkProses++;
+        }
+      });
+
+      const totalSisa = klp.sisaPokok + prg.sisaPokok;
+      klp.porsiPct = totalSisa > 0 ? Number(((klp.sisaPokok / totalSisa) * 100).toFixed(1)) : 0;
+      prg.porsiPct = totalSisa > 0 ? Number(((prg.sisaPokok / totalSisa) * 100).toFixed(1)) : 0;
+      return { klp, prg, totalSisa, totalAktif: klp.spkAktif + prg.spkAktif, totalPlafonCair: klp.plafonCair + prg.plafonCair };
+    }
+
     function getAllGroupMembers(g) {
       if (!g) return [];
       const list = [];
+      if (isPeroranganGroup(g)) {
+        if (g.pengurus?.ketua) {
+          list.push({ ...g.pengurus.ketua, jabatan: 'Pemohon Perorangan', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa });
+        }
+        return list;
+      }
       if (g.pengurus?.ketua) list.push({ ...g.pengurus.ketua, jabatan: 'Ketua', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa });
       if (g.pengurus?.sekretaris) list.push({ ...g.pengurus.sekretaris, jabatan: 'Sekretaris', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa });
       if (g.pengurus?.bendahara) list.push({ ...g.pengurus.bendahara, jabatan: 'Bendahara', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa });
@@ -2722,7 +2793,7 @@
       const totalLama = allMembers.filter(m => m.hist.jumlahSiklusLunas > 0).length;
       const totalAktifPinjam = allMembers.filter(m => m.hist.ongoingRecords.length > 0).length;
 
-      const isPeroranganGroup = (g) => g && (g.jenisPinjaman === 'PERORANGAN' || (g.kode && g.kode.startsWith('PRG-')) || (g.nama && g.nama.startsWith('Perorangan —')));
+      // Menggunakan helper global isPeroranganGroup(g)
       const totalNasabahKlp = APP_STATE.groups.filter(g => !isPeroranganGroup(g)).length;
       const totalNasabahPrg = APP_STATE.groups.filter(g => isPeroranganGroup(g)).length;
       const filteredGroups = APP_STATE.groups.filter(g => {
@@ -2805,7 +2876,10 @@
             <button onclick="exportDatabaseKelompokExcel()" title="Ekspor Seluruh Database Kelompok, Data KTP & Riwayat ke Excel" class="px-3 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center gap-1.5 transition">
               <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-600"></i> Export
             </button>
-            ${canEdit ? `<button onclick="openGroupModal()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Tambah Kelompok</button>` : ''}
+            ${canEdit ? `
+              <button onclick="openPeroranganModal()" class="px-3 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition"><i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Tambah Perorangan</button>
+              <button onclick="openGroupModal()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Tambah Kelompok</button>
+            ` : ''}
           </div>
         </div>
 
@@ -2869,11 +2943,18 @@
                         <div class="text-[10px] text-slate-400">${ga.provinsi || '-'}${ga.kodePos ? ` • ${ga.kodePos}` : ''}</div>
                       </td>
                       <td class="p-3 space-y-0.5">
-                        <div>Ketua: <b>${g.pengurus.ketua.nama}</b> <span class="text-slate-500">(Psgn: ${g.pengurus.ketua.namaPasangan || '-'})</span></div>
-                        <div class="text-[11px] text-slate-600">Sek: ${g.pengurus.sekretaris.nama} | Bend: ${g.pengurus.bendahara.nama}</div>
+                        ${isPeroranganGroup(g) ? `
+                          <div>Pemohon: <b>${g.pengurus?.ketua?.nama || '-'}</b> <span class="font-mono text-[10px] text-slate-500">(${g.pengurus?.ketua?.nik || 'NIK -'})</span></div>
+                          <div class="text-[11px] text-slate-600">Penjamin: <b>${g.penjamin?.nama || g.pengurus?.ketua?.namaPasangan || '-'}</b>${g.agunan?.jenis && g.agunan.jenis !== 'Tanpa Agunan' ? ` • <span class="text-blue-700 font-semibold">Agunan: ${g.agunan.jenis} (${formatRp(g.agunan.nilaiTaksiran || 0)})</span>` : ''}</div>
+                        ` : `
+                          <div>Ketua: <b>${g.pengurus.ketua.nama}</b> <span class="text-slate-500">(Psgn: ${g.pengurus.ketua.namaPasangan || '-'})</span></div>
+                          <div class="text-[11px] text-slate-600">Sek: ${g.pengurus.sekretaris.nama} | Bend: ${g.pengurus.bendahara.nama}</div>
+                        `}
                       </td>
                       <td class="p-3 text-center">
-                        <span class="px-2.5 py-1 rounded-full bg-slate-100 font-bold text-slate-800">${mems.length} Org</span>
+                        ${isPeroranganGroup(g)
+                          ? '<span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-200 font-bold">Individu</span>'
+                          : `<span class="px-2.5 py-1 rounded-full bg-slate-100 font-bold text-slate-800">${mems.length} Org</span>`}
                       </td>
                       <td class="p-3 text-right">
                         ${pastLunas.length > 0 ? `<b class="text-blue-700">${formatRp(sumPast)}</b><div class="text-[10px] text-slate-500">${pastLunas.length}x Siklus Lunas</div>` : '<span class="text-slate-400">Belum Pernah</span>'}
@@ -2883,7 +2964,7 @@
                       </td>
                       <td class="p-3 text-right whitespace-nowrap space-x-1">
                         <button onclick="openGroupDetailModal('${g.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold">Detail KTP &amp; Riwayat</button>
-                        ${canEdit ? `<button onclick="openGroupModal('${g.id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold border border-amber-300">Edit</button>` : ''}
+                        ${canEdit ? `<button onclick="${isPeroranganGroup(g) ? `openPeroranganModal('${g.id}')` : `openGroupModal('${g.id}')`}" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold border border-amber-300">Edit</button>` : ''}
                       </td>
                     </tr>`;
                   }).join('')}
@@ -3225,16 +3306,288 @@
         </div>
       `;
 
+      const isPrgDet = isPeroranganGroup(g);
+      const ag = g.agunan || null;
+      const agunanPanelHtml = isPrgDet ? `
+        <div class="p-4 rounded-xl border ${ag?.status === 'SIAP_DIKEMBALIKAN' ? 'bg-amber-50 border-amber-300' : 'bg-blue-50/60 border-blue-200'} space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="font-bold text-slate-900 uppercase text-[11px] flex items-center gap-1.5">
+              <i data-lucide="shield" class="w-4 h-4 text-blue-700"></i> Data Penjamin &amp; Agunan / Jaminan Nasabah Perorangan
+            </div>
+            <div class="flex items-center gap-2">
+              ${ag ? getAgunanStatusBadge(ag.status || 'TERDAFTAR') : '<span class="text-[10px] text-slate-400">Belum ada agunan tercatat</span>'}
+              ${canEdit && ag && ag.status !== 'DIKEMBALIKAN' && gLoans.every(l => l.status === 'LUNAS' || l.status === 'DITOLAK') && gLoans.length > 0
+                ? `<button type="button" onclick="markAgunanDikembalikan('${g.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-bold">Tandai Agunan Dikembalikan</button>`
+                : ''}
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-[11px] bg-white p-3 rounded-xl border">
+            <div><span class="text-[10px] text-slate-500 block">Penjamin / Pasangan</span><b>${g.penjamin?.nama || g.pengurus?.ketua?.namaPasangan || '-'}</b> <span class="text-slate-500">(${g.penjamin?.hubungan || 'Pasangan'})</span><div class="font-mono text-[10px] text-slate-500">NIK: ${g.penjamin?.nik || g.pengurus?.ketua?.nikPasangan || '-'} • HP: ${g.penjamin?.hp || '-'}</div></div>
+            <div><span class="text-[10px] text-slate-500 block">Jenis &amp; Nomor Bukti Agunan</span><b>${ag?.jenis || 'Tanpa Agunan'}</b><div class="font-mono text-[10px] text-blue-800">${ag?.noBukti || '-'}</div></div>
+            <div><span class="text-[10px] text-slate-500 block">Atas Nama &amp; Keterangan</span><b>${ag?.atasNama || '-'}</b><div class="text-[10px] text-slate-500">${ag?.keterangan || '-'}</div></div>
+            <div><span class="text-[10px] text-slate-500 block">Nilai Taksiran Agunan</span><b class="text-emerald-700 text-sm">${ag?.nilaiTaksiran ? formatRp(ag.nilaiTaksiran) : '-'}</b>${ag?.tglDikembalikan ? `<div class="text-[10px] text-emerald-700">Dikembalikan: ${formatDateID(ag.tglDikembalikan)}</div>` : ''}</div>
+          </div>
+        </div>
+      ` : '';
+
+      const finalBody = isPrgDet ? body.replace('<!-- TABEL LENGKAP DATA KTP', agunanPanelHtml + '\n          <!-- TABEL LENGKAP DATA KTP') : body;
+
       openModal(
-        `Database KTP &amp; Riwayat Kelompok — ${g.nama}`,
-        body,
+        isPrgDet ? `Database KTP, Agunan &amp; Riwayat Perorangan — ${g.nama}` : `Database KTP &amp; Riwayat Kelompok — ${g.nama}`,
+        finalBody,
         `
           <button onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Tutup</button>
-          ${canEdit ? `<button onclick="openGroupModal('${g.id}')" class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">Edit Data KTP Kelompok</button>` : ''}
-          <button onclick="printDatabaseKelompokA4('${g.id}')" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Cetak Database Kelompok (A4)</button>
+          ${canEdit ? `<button onclick="${isPrgDet ? `openPeroranganModal('${g.id}')` : `openGroupModal('${g.id}')`}" class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">${isPrgDet ? 'Edit Data Perorangan & Agunan' : 'Edit Data KTP Kelompok'}</button>` : ''}
+          ${canEdit && isPrgDet ? `<button onclick="closeModal(); openProposalPeroranganModal('${g.id}')" class="px-3.5 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold">+ Ajukan Pinjaman Baru</button>` : ''}
+          <button onclick="printDatabaseKelompokA4('${g.id}')" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Cetak Database (A4)</button>
         `,
         'max-w-6xl'
       );
+    }
+
+    function markAgunanDikembalikan(groupId, loanId = '') {
+      const g = APP_STATE.groups.find(x => x.id === groupId);
+      if (!g) return;
+      askConfirm(
+        'Konfirmasi Pengembalian Berkas Agunan?',
+        `Pastikan seluruh kewajiban pinjaman ${g.nama} telah LUNAS dan berkas asli agunan (${g.agunan?.jenis || '-'} / ${g.agunan?.noBukti || '-'}) telah diserahterimakan kembali kepada pemohon.`,
+        () => {
+          const tgl = todayISO();
+          if (g.agunan) {
+            g.agunan.status = 'DIKEMBALIKAN';
+            g.agunan.tglDikembalikan = tgl;
+            g.agunan.dikembalikanOleh = currentUser?.displayName || 'Pengurus';
+          }
+          (APP_STATE.loans || []).filter(l => l.groupId === groupId && (!loanId || l.id === loanId)).forEach(l => {
+            if (l.agunan) {
+              l.agunan.status = 'DIKEMBALIKAN';
+              l.agunan.tglDikembalikan = tgl;
+            }
+          });
+          logAudit('Database Perorangan', 'Pengembalian Agunan', `Agunan ${g.agunan?.jenis || '-'} (${g.agunan?.noBukti || '-'}) milik ${g.nama} ditandai SUDAH DIKEMBALIKAN`);
+          saveState();
+          showToast('✓ Status agunan diperbarui menjadi SUDAH DIKEMBALIKAN!');
+          openGroupDetailModal(groupId);
+        }
+      );
+    }
+
+    function openPeroranganModal(groupId = null) {
+      const g = groupId ? APP_STATE.groups.find(x => x.id === groupId) : null;
+      const p = g?.pengurus?.ketua || {};
+      const pa = getPersonAddressParts(p, g?.desa || '');
+      const defW = getDefaultWilayahParts();
+      const penjamin = g?.penjamin || { nama: p.namaPasangan || '', hubungan: 'Suami / Istri', nik: p.nikPasangan || '', hp: '' };
+      const agunan = g?.agunan || { jenis: 'BPKB Motor', noBukti: '', atasNama: p.nama || '', nilaiTaksiran: 0, keterangan: '', status: 'TERDAFTAR' };
+      const prgCount = APP_STATE.groups.filter(x => isPeroranganGroup(x)).length;
+      const nextKode = 'PRG-SMR-' + String(prgCount + 1).padStart(3, '0');
+
+      const desaOptionsList = (selectedVal) => {
+        const list = [...DESA_SAMARANG];
+        if (selectedVal && !list.some(d => normDesaKey(d) === normDesaKey(selectedVal))) list.unshift(selectedVal);
+        return list.map(d => `<option value="${escapeHtmlAttr(d)}" ${normDesaKey(selectedVal) === normDesaKey(d) ? 'selected' : ''}>${d}</option>`).join('');
+      };
+
+      const body = `
+        <form id="form-perorangan" class="space-y-4 text-xs">
+          <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-950">
+            <b>Database Nasabah Perorangan (Terintegrasi 100% Satu Data)</b> — Nasabah yang disimpan di sini dapat langsung dipilih pada <b>Pengajuan Proposal Perorangan</b>, dicek riwayatnya via NIK (SLIK Internal lintas Kelompok &amp; Perorangan), serta sinkron hingga SPK Perorangan, Kasir, dan Pelaporan.
+          </div>
+
+          <!-- 1. IDENTITAS KTP PEMOHON -->
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <div class="font-bold text-slate-800 text-[11px] uppercase">1. Identitas Debitur Perorangan (Sesuai KTP)</div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+              <div><label class="text-[10px] font-semibold text-slate-600">Kode Nasabah</label><input name="kode" value="${g ? g.kode : nextKode}" readonly class="w-full px-2.5 py-1.5 rounded-lg border bg-slate-100 font-mono font-bold" /></div>
+              <div class="sm:col-span-2"><label class="text-[10px] font-semibold text-slate-600">Nama Lengkap Sesuai KTP *</label><input name="nama" value="${escapeHtmlAttr(p.nama || '')}" required placeholder="Nama lengkap pemohon" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-bold" /></div>
+              <div><label class="text-[10px] font-semibold text-slate-600">NIK (16 Digit KTP) *</label><input name="nik" value="${escapeHtmlAttr(p.nik || '')}" required placeholder="320512..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono" /></div>
+
+              <div><label class="text-[10px] text-slate-500">No. Register</label><input name="noReg" value="${escapeHtmlAttr(p.noRegister || '')}" placeholder="Otomatis jika kosong" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono" /></div>
+              <div><label class="text-[10px] text-slate-500">Jenis Kelamin</label>
+                <select name="jk" class="w-full px-2 py-1.5 rounded-lg border bg-white">
+                  <option value="L" ${p.jenisKelamin === 'L' ? 'selected' : ''}>Laki-laki (L)</option>
+                  <option value="P" ${p.jenisKelamin !== 'L' ? 'selected' : ''}>Perempuan (P)</option>
+                </select>
+              </div>
+              <div><label class="text-[10px] text-slate-500">Tempat Lahir</label><input name="tmpLahir" value="${escapeHtmlAttr(p.tempatLahir || 'Garut')}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+              <div><label class="text-[10px] text-slate-500">Tanggal Lahir (Cek Usia Asuransi)</label><input type="date" name="tglLahir" value="${p.tglLahir || ''}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+
+              <div><label class="text-[10px] text-slate-500">Status Perkawinan</label>
+                <select name="statusKawin" class="w-full px-2 py-1.5 rounded-lg border bg-white">
+                  ${['Kawin', 'Belum Kawin', 'Cerai Hidup', 'Cerai Mati'].map(st => `<option ${p.statusPerkawinan === st ? 'selected' : ''}>${st}</option>`).join('')}
+                </select>
+              </div>
+              <div class="sm:col-span-2"><label class="text-[10px] font-semibold text-slate-600">Jenis Usaha / Pekerjaan *</label><input name="usaha" value="${escapeHtmlAttr(p.usaha || '')}" required placeholder="Warung, Bengkel, Tani, Konveksi, dll" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+              <div><label class="text-[10px] font-semibold text-slate-600">No. HP / WhatsApp</label><input name="hp" value="${escapeHtmlAttr(p.hp || '')}" placeholder="08..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+            </div>
+          </div>
+
+          <!-- 2. ALAMAT TERPISAH 8 KOLOM -->
+          <div class="p-3.5 rounded-xl bg-emerald-50/50 border border-emerald-200 space-y-2">
+            <div class="font-bold text-emerald-800 text-[11px] uppercase">2. Alamat Sesuai KTP (Terpisah Per Kolom)</div>
+            <div class="grid grid-cols-2 sm:grid-cols-12 gap-2">
+              <div class="col-span-2 sm:col-span-4"><label class="text-[10px] font-semibold text-slate-600">Kampung / Jalan *</label><input name="kampungJalan" value="${escapeHtmlAttr(pa.kampungJalan)}" required placeholder="Kp. / Jl. / Dusun ..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+              <div class="col-span-1 sm:col-span-2"><label class="text-[10px] font-semibold text-slate-600">RT *</label><input name="rt" value="${escapeHtmlAttr(pa.rt)}" required placeholder="001" class="w-full px-2 py-1.5 rounded-lg border bg-white font-mono text-center" /></div>
+              <div class="col-span-1 sm:col-span-2"><label class="text-[10px] font-semibold text-slate-600">RW *</label><input name="rw" value="${escapeHtmlAttr(pa.rw)}" required placeholder="002" class="w-full px-2 py-1.5 rounded-lg border bg-white font-mono text-center" /></div>
+              <div class="col-span-2 sm:col-span-4"><label class="text-[10px] font-semibold text-slate-600">Desa / Kelurahan *</label>
+                ${DESA_SAMARANG.length > 0
+                  ? `<select name="desa" required class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-bold">${desaOptionsList(pa.desa)}</select>`
+                  : `<input name="desa" value="${escapeHtmlAttr(pa.desa)}" required placeholder="Nama Desa" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-bold" />`}
+              </div>
+              <div class="col-span-1 sm:col-span-3"><label class="text-[10px] font-semibold text-slate-600">Kecamatan</label><input name="kecamatan" value="${escapeHtmlAttr(pa.kecamatan || defW.kecamatan)}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+              <div class="col-span-1 sm:col-span-3"><label class="text-[10px] font-semibold text-slate-600">Kabupaten / Kota</label><input name="kabupaten" value="${escapeHtmlAttr(pa.kabupaten || defW.kabupaten)}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+              <div class="col-span-1 sm:col-span-4"><label class="text-[10px] font-semibold text-slate-600">Provinsi</label><input name="provinsi" value="${escapeHtmlAttr(pa.provinsi || defW.provinsi)}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+              <div class="col-span-1 sm:col-span-2"><label class="text-[10px] font-semibold text-slate-600">Kode Pos</label><input name="kodePos" value="${escapeHtmlAttr(pa.kodePos)}" placeholder="44161" class="w-full px-2 py-1.5 rounded-lg border bg-white font-mono" /></div>
+            </div>
+          </div>
+
+          <!-- 3. DATA PENJAMIN / PASANGAN -->
+          <div class="p-3.5 rounded-xl bg-amber-50/50 border border-amber-200 space-y-2">
+            <div class="font-bold text-amber-900 text-[11px] uppercase">3. Data Penjamin / Persetujuan Pasangan</div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+              <div><label class="text-[10px] font-bold text-amber-900">Nama Penjamin / Pasangan *</label><input name="penjaminNama" value="${escapeHtmlAttr(penjamin.nama || '')}" required placeholder="Nama Suami/Istri/Penjamin" class="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white font-semibold" /></div>
+              <div><label class="text-[10px] text-slate-600">Hubungan</label>
+                <select name="penjaminHubungan" class="w-full px-2 py-1.5 rounded-lg border bg-white">
+                  ${['Suami / Istri', 'Orang Tua', 'Anak Kandung', 'Saudara Kandung', 'Penjamin Lain'].map(h => `<option ${penjamin.hubungan === h ? 'selected' : ''}>${h}</option>`).join('')}
+                </select>
+              </div>
+              <div><label class="text-[10px] text-slate-600">NIK Penjamin</label><input name="penjaminNik" value="${escapeHtmlAttr(penjamin.nik || '')}" placeholder="16 Digit NIK" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono" /></div>
+              <div><label class="text-[10px] text-slate-600">No. HP Penjamin</label><input name="penjaminHp" value="${escapeHtmlAttr(penjamin.hp || '')}" placeholder="08..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+            </div>
+          </div>
+
+          <!-- 4. DATA AGUNAN / JAMINAN -->
+          <div class="p-3.5 rounded-xl bg-indigo-50/50 border border-indigo-200 space-y-2">
+            <div class="font-bold text-indigo-950 text-[11px] uppercase">4. Data Agunan / Jaminan (Collateral)</div>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div class="sm:col-span-3"><label class="text-[10px] font-semibold text-slate-600">Jenis Agunan</label>
+                <select name="agunanJenis" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-semibold">
+                  ${['BPKB Motor', 'BPKB Mobil', 'SHM (Sertifikat Tanah)', 'AJB / Letter C / Girik', 'SK Pegawai / Perangkat Desa', 'Emas / Logam Mulia', 'Deposito / Tabungan', 'Agunan Lainnya', 'Tanpa Agunan'].map(j => `<option ${agunan.jenis === j ? 'selected' : ''}>${j}</option>`).join('')}
+                </select>
+              </div>
+              <div class="sm:col-span-3"><label class="text-[10px] font-semibold text-slate-600">Nomor Bukti / Sertifikat / BPKB</label><input name="agunanNoBukti" value="${escapeHtmlAttr(agunan.noBukti || '')}" placeholder="No. SHM / No. BPKB / Plat" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono" /></div>
+              <div class="sm:col-span-3"><label class="text-[10px] font-semibold text-slate-600">Atas Nama Pemilik</label><input name="agunanAtasNama" value="${escapeHtmlAttr(agunan.atasNama || '')}" placeholder="Nama di bukti kepemilikan" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+              <div class="sm:col-span-3"><label class="text-[10px] font-semibold text-slate-600">Nilai Taksiran (Rp)</label><input type="text" inputmode="numeric" name="agunanNilai" value="${formatRibuan(agunan.nilaiTaksiran || 0)}" class="rp-input tabular-nums w-full px-2.5 py-1.5 rounded-lg border bg-white font-bold text-emerald-700 text-right" /></div>
+              <div class="sm:col-span-8"><label class="text-[10px] text-slate-600">Keterangan / Spesifikasi / Lokasi Agunan</label><input name="agunanKet" value="${escapeHtmlAttr(agunan.keterangan || '')}" placeholder="Mis. Honda Beat 2022 Z 1234 XX / Luas Tanah 140 m2 di Ds. ..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+              <div class="sm:col-span-4"><label class="text-[10px] text-slate-600">Status Penyimpanan Agunan</label>
+                <select name="agunanStatus" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-semibold">
+                  ${[['TERDAFTAR','Terdaftar'],['DISIMPAN_BUMDESMA','Disimpan di Brankas BUMDesma'],['DIVERIFIKASI','Terverifikasi Tim 5C'],['SIAP_DIKEMBALIKAN','Lunas — Siap Dikembalikan'],['DIKEMBALIKAN','Sudah Dikembalikan']].map(([v,lbl]) => `<option value="${v}" ${(agunan.status || 'TERDAFTAR') === v ? 'selected' : ''}>${lbl}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+          </div>
+        </form>
+      `;
+
+      openModal(
+        g ? `Edit Database Nasabah Perorangan — ${g.nama}` : 'Tambah Nasabah Perorangan Baru (KTP, Penjamin & Agunan)',
+        body,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Batal</button>
+         <button onclick="savePerorangan('${groupId || ''}')" class="px-5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold">Simpan Database Perorangan</button>`,
+        'max-w-4xl'
+      );
+    }
+
+    function savePerorangan(groupId = '') {
+      const f = document.getElementById('form-perorangan');
+      if (!f || !f.reportValidity()) return;
+      const fd = new FormData(f);
+      const defW = getDefaultWilayahParts();
+
+      const nama = (fd.get('nama') || '').trim();
+      const nik = (fd.get('nik') || '').trim();
+      const desa = (fd.get('desa') || '').trim();
+      const addr = {
+        kampungJalan: (fd.get('kampungJalan') || '').trim(),
+        rt: normalizeRtRw(fd.get('rt')),
+        rw: normalizeRtRw(fd.get('rw')),
+        desa,
+        kecamatan: (fd.get('kecamatan') || defW.kecamatan).trim(),
+        kabupaten: (fd.get('kabupaten') || defW.kabupaten).trim(),
+        provinsi: (fd.get('provinsi') || defW.provinsi).trim(),
+        kodePos: (fd.get('kodePos') || '').trim()
+      };
+      const alamatFull = formatStructuredAddress(addr, desa);
+
+      const penjamin = {
+        nama: (fd.get('penjaminNama') || '-').trim() || '-',
+        hubungan: (fd.get('penjaminHubungan') || 'Suami / Istri').trim(),
+        nik: (fd.get('penjaminNik') || '').trim(),
+        hp: (fd.get('penjaminHp') || '').trim()
+      };
+      const agunan = {
+        jenis: (fd.get('agunanJenis') || 'Tanpa Agunan').trim(),
+        noBukti: (fd.get('agunanNoBukti') || '').trim(),
+        atasNama: (fd.get('agunanAtasNama') || nama).trim(),
+        nilaiTaksiran: parseRpInput(fd.get('agunanNilai')),
+        keterangan: (fd.get('agunanKet') || '').trim(),
+        status: (fd.get('agunanStatus') || 'TERDAFTAR').trim()
+      };
+
+      const person = {
+        noRegister: (fd.get('noReg') || '').trim() || `SMR-PRG-${Date.now().toString().slice(-5)}`,
+        nama,
+        nik,
+        jenisKelamin: fd.get('jk') || 'L',
+        tempatLahir: (fd.get('tmpLahir') || 'Garut').trim(),
+        tglLahir: fd.get('tglLahir') || '',
+        statusPerkawinan: fd.get('statusKawin') || 'Kawin',
+        namaPasangan: penjamin.nama,
+        nikPasangan: penjamin.nik,
+        kampungJalan: addr.kampungJalan,
+        rt: addr.rt,
+        rw: addr.rw,
+        desaKtp: desa,
+        kecamatanKtp: addr.kecamatan,
+        kabupatenKtp: addr.kabupaten,
+        provinsiKtp: addr.provinsi,
+        kodePosKtp: addr.kodePos,
+        alamatKtp: alamatFull,
+        usaha: (fd.get('usaha') || '').trim(),
+        hp: (fd.get('hp') || '').trim()
+      };
+      const emptyStub = {
+        noRegister: '-', nama: '-', nik: '', jenisKelamin: '-', tempatLahir: '-', tglLahir: '',
+        statusPerkawinan: '-', namaPasangan: '-', nikPasangan: '',
+        kampungJalan: addr.kampungJalan, rt: addr.rt, rw: addr.rw, desaKtp: desa,
+        kecamatanKtp: addr.kecamatan, kabupatenKtp: addr.kabupaten, provinsiKtp: addr.provinsi, kodePosKtp: addr.kodePos,
+        alamatKtp: alamatFull, usaha: '-', hp: ''
+      };
+
+      const prevObj = groupId ? APP_STATE.groups.find(x => x.id === groupId) : null;
+      const obj = {
+        ...(prevObj || {}),
+        id: groupId || uid('GRP-PRG'),
+        kode: fd.get('kode'),
+        nama: `Perorangan — ${nama}`,
+        jenisPinjaman: 'PERORANGAN',
+        desa,
+        kampungJalan: addr.kampungJalan,
+        rt: addr.rt,
+        rw: addr.rw,
+        kecamatan: addr.kecamatan,
+        kabupaten: addr.kabupaten,
+        provinsi: addr.provinsi,
+        kodePos: addr.kodePos,
+        alamat: alamatFull,
+        penjamin,
+        agunan,
+        pengurus: { ketua: person, sekretaris: { ...emptyStub }, bendahara: { ...emptyStub } },
+        anggota: []
+      };
+
+      if (groupId) {
+        const idx = APP_STATE.groups.findIndex(x => x.id === groupId);
+        if (idx !== -1) APP_STATE.groups[idx] = obj;
+      } else {
+        APP_STATE.groups.push(obj);
+      }
+
+      logAudit('Database Perorangan', groupId ? 'Edit Nasabah Perorangan' : 'Tambah Nasabah Perorangan', `${obj.nama} (NIK: ${nik || '-'} | Agunan: ${agunan.jenis} ${formatRp(agunan.nilaiTaksiran)})`);
+      saveState();
+      closeModal();
+      showToast(`Database Nasabah Perorangan ${nama} berhasil tersimpan!`);
+      renderCurrentPage();
     }
 
     function openMemberHistoryModal(nik, nama, groupId = '') {
@@ -5735,9 +6088,53 @@
       const totAjuan = loans.reduce((s, l) => s + (Number(l.plafonPengajuan) || 0), 0);
       const totAcc = loans.reduce((s, l) => s + (Number(l.plafonDisetujui) || 0), 0);
       const totSisa = loans.filter(l => l.status === 'AKTIF').reduce((s, l) => s + (analyzeLoan(l).sisaPokok || 0), 0);
+      const subLed = computeSubLedgerByScheme(globalFundFilter);
 
       el.innerHTML = `
         <div class="space-y-4">
+          <!-- SUB-LEDGER SKEMA: KELOMPOK VS PERORANGAN (SINKRON 100%) -->
+          <div class="bg-white rounded-2xl border p-4 shadow-sm space-y-2.5 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-bold text-slate-900">Rekap Sub-Ledger Skema Pinjaman (Kelompok vs Perorangan — ${fundLabel(globalFundFilter)})</div>
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">Total Sisa Pokok Web: ${formatRp(subLed.totalSisa)}</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-100 uppercase border-y text-[10.5px]">
+                  <tr>
+                    <th class="p-2">Skema Pinjaman</th>
+                    <th class="p-2 text-center">Nasabah</th>
+                    <th class="p-2 text-center">SPK Aktif / Lunas</th>
+                    <th class="p-2 text-right">Plafon Cair</th>
+                    <th class="p-2 text-right">Sisa Pokok Aktif</th>
+                    <th class="p-2 text-center">Porsi</th>
+                    <th class="p-2 text-right">Taksiran Agunan Aktif</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y">
+                  <tr>
+                    <td class="p-2 font-bold text-emerald-800">Pinjaman Kelompok (Tanggung Renteng)</td>
+                    <td class="p-2 text-center font-semibold">${subLed.klp.jmlNasabah}</td>
+                    <td class="p-2 text-center">${subLed.klp.spkAktif} Aktif / ${subLed.klp.spkLunas} Lunas</td>
+                    <td class="p-2 text-right tabular-nums">${formatRp(subLed.klp.plafonCair)}</td>
+                    <td class="p-2 text-right font-bold text-emerald-800 tabular-nums">${formatRp(subLed.klp.sisaPokok)}</td>
+                    <td class="p-2 text-center font-bold">${subLed.klp.porsiPct}%</td>
+                    <td class="p-2 text-right text-slate-400">Tanggung Renteng</td>
+                  </tr>
+                  <tr>
+                    <td class="p-2 font-bold text-blue-800">Pinjaman Perorangan (Individu + Agunan)</td>
+                    <td class="p-2 text-center font-semibold">${subLed.prg.jmlNasabah}</td>
+                    <td class="p-2 text-center">${subLed.prg.spkAktif} Aktif / ${subLed.prg.spkLunas} Lunas</td>
+                    <td class="p-2 text-right tabular-nums">${formatRp(subLed.prg.plafonCair)}</td>
+                    <td class="p-2 text-right font-bold text-blue-800 tabular-nums">${formatRp(subLed.prg.sisaPokok)}</td>
+                    <td class="p-2 text-center font-bold">${subLed.prg.porsiPct}%</td>
+                    <td class="p-2 text-right font-semibold text-indigo-700 tabular-nums">${formatRp(subLed.prg.totalTaksiranAgunan)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <!-- KPI Ringkasan -->
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
             <div class="bg-white rounded-2xl p-4 border shadow-sm">
@@ -5801,7 +6198,13 @@
                         const sisa = l.status === 'AKTIF' ? (analyzeLoan(l).sisaPokok || 0) : 0;
                         return `<tr>
                           <td class="p-3 text-center">${i + 1}</td>
-                          <td class="p-3"><b>${g?.nama || '-'}</b><div class="text-[10px] text-slate-500">Desa ${g?.desa || '-'} • ${(l.rincianAnggota || []).length} Anggota</div></td>
+                          <td class="p-3">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                              <b>${g?.nama || '-'}</b>
+                              ${isPeroranganLoan(l, g) ? '<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[9px] font-bold">Perorangan</span>' : '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold">Kelompok</span>'}
+                            </div>
+                            <div class="text-[10px] text-slate-500">Desa ${g?.desa || '-'} • ${isPeroranganLoan(l, g) ? (l.agunan?.jenis ? `Agunan: ${l.agunan.jenis}` : 'Individu') : `${(l.rincianAnggota || []).length} Anggota`}</div>
+                          </td>
                           <td class="p-3 font-mono text-[11px]"><div>${l.noProposal}</div><div class="text-slate-500">${l.noSPK || l.noBAV || '-'}</div></td>
                           <td class="p-3">${fundBadge(l.sumberDana)}</td>
                           <td class="p-3 text-right">${formatRp(l.plafonPengajuan)}</td>
@@ -5901,21 +6304,102 @@
     }
 
 
-    function openProposalPeroranganModal() {
-      const nextNo = `PROP-PRG/BUMDESMA-SS/2026/${String(APP_STATE.loans.length + 1).padStart(3, '0')}`;
+    function onSelectExistingPerorangan(gid) {
+      const f = document.getElementById('form-prop-perorangan');
+      const slikBox = document.getElementById('prg-slik-banner');
+      if (!f) return;
+      const setV = (nm, val) => { const el = f.querySelector(`[name="${nm}"]`); if (el) el.value = val ?? ''; };
+      if (!gid) {
+        if (slikBox) slikBox.innerHTML = '';
+        return;
+      }
+      const g = APP_STATE.groups.find(x => x.id === gid);
+      if (!g) return;
+      const p = g.pengurus?.ketua || {};
+      const pa = getPersonAddressParts(p, g.desa);
+      const pj = g.penjamin || {};
+      const ag = g.agunan || {};
+      setV('nama', p.nama || '');
+      setV('nik', p.nik || '');
+      setV('tglLahir', p.tglLahir || '');
+      setV('namaPasangan', pj.nama || p.namaPasangan || '');
+      setV('penjaminHubungan', pj.hubungan || 'Suami / Istri');
+      setV('penjaminNik', pj.nik || p.nikPasangan || '');
+      setV('hp', p.hp || '');
+      setV('usaha', p.usaha || '');
+      setV('kampungJalan', pa.kampungJalan || '');
+      setV('rt', pa.rt || '');
+      setV('rw', pa.rw || '');
+      setV('desa', pa.desa || g.desa || '');
+      setV('kecamatan', pa.kecamatan || getDefaultWilayahParts().kecamatan);
+      setV('kabupaten', pa.kabupaten || getDefaultWilayahParts().kabupaten);
+      setV('provinsi', pa.provinsi || getDefaultWilayahParts().provinsi);
+      setV('kodePos', pa.kodePos || '');
+      setV('agunanJenis', ag.jenis || 'BPKB Motor');
+      setV('agunanNoBukti', ag.noBukti || '');
+      setV('agunanAtasNama', ag.atasNama || p.nama || '');
+      setV('agunanNilai', formatRibuan(ag.nilaiTaksiran || 0));
+      setV('agunanKet', ag.keterangan || '');
+      checkPeroranganSlikBanner(p.nik || '', p.nama || '');
+    }
+
+    function checkPeroranganSlikBanner(nik, nama) {
+      const slikBox = document.getElementById('prg-slik-banner');
+      if (!slikBox) return;
+      if (!nik && !nama) { slikBox.innerHTML = ''; return; }
+      const h = getMemberLoanHistory(nik, nama);
+      if (h.records.length === 0) {
+        slikBox.innerHTML = `<div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600"><b>SLIK Internal BUMDesma:</b> Nasabah baru — belum pernah tercatat memiliki pinjaman (Kelompok maupun Perorangan).</div>`;
+        return;
+      }
+      const hasOngoing = h.aktifRecords.length > 0 || h.diajukanRecords.length > 0;
+      slikBox.innerHTML = `
+        <div class="p-2.5 rounded-xl border text-[11px] ${hasOngoing ? 'bg-rose-50 border-rose-300 text-rose-900' : 'bg-emerald-50 border-emerald-200 text-emerald-900'}">
+          <b>SLIK Internal (Lintas Kelompok &amp; Perorangan):</b>
+          ${hasOngoing
+            ? `⚠ PERHATIAN — NIK/Nama ini masih memiliki <b>${h.aktifRecords.length} pinjaman AKTIF</b> (Sisa est. ${formatRp(h.totalSisaPokokEst)}) / <b>${h.diajukanRecords.length} pengajuan proses</b>.`
+            : `✓ Riwayat bersih — <b>${h.lunasRecords.length}x Siklus LUNAS</b> (Total cair ${formatRp(h.totalPernahDicairkan)}, terakhir ${formatRp(h.pinjamanTerakhirLunas)}).`}
+        </div>
+      `;
+    }
+
+    function openProposalPeroranganModal(preselectGroupId = '') {
+      const yr = getActiveFiscalYear();
+      const nextNo = `PROP-PRG/BUMDESMA-SS/${yr}/${String(APP_STATE.loans.length + 1).padStart(3, '0')}`;
+      const existingPrgs = APP_STATE.groups.filter(g => isPeroranganGroup(g));
       const body = `
         <form id="form-prop-perorangan" class="space-y-3 text-xs">
-          <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900">
-            <b>Formulir Pengajuan Perorangan</b> — Data pemohon akan otomatis terdaftar ke <b>Database Kelompok (Kategori Perorangan)</b> dan langsung sinkron ke <b>Verifikasi 5C</b>, <b>Persiapan Berkas (SPK/Kartu Setoran)</b>, <b>Pencairan</b>, <b>Kasir</b>, dan <b>Laporan Keuangan</b>.
+          <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 space-y-2">
+            <div><b>Formulir Pengajuan Pinjaman Perorangan</b> — Pilih nasabah yang sudah ada di Database Perorangan (agar riwayat siklus menyambung &amp; tidak duplikat) atau daftarkan nasabah baru sekaligus.</div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-blue-800 mb-1">Pilih Nasabah Perorangan Terdaftar (${existingPrgs.length} Nasabah)</label>
+              <select name="existingGroupId" onchange="onSelectExistingPerorangan(this.value)" class="w-full px-3 py-2 rounded-xl border border-blue-300 bg-white font-bold text-slate-900">
+                <option value="">-- + Daftar Nasabah Perorangan Baru --</option>
+                ${existingPrgs.map(g => `<option value="${g.id}" ${preselectGroupId === g.id ? 'selected' : ''}>${g.kode} — ${g.pengurus?.ketua?.nama || g.nama} (NIK: ${g.pengurus?.ketua?.nik || '-'} • Ds. ${g.desa})</option>`).join('')}
+              </select>
+            </div>
           </div>
+
+          <div id="prg-slik-banner"></div>
+
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label class="font-semibold text-slate-600">No. Proposal Perorangan</label><input name="noProposal" value="${nextNo}" readonly class="w-full px-3 py-2 rounded-xl border bg-slate-100 font-mono" /></div>
             <div><label class="font-semibold text-slate-600">Tanggal Pengajuan *</label><input type="date" name="tglPengajuan" value="${todayISO()}" required class="w-full px-3 py-2 rounded-xl border" /></div>
-            <div><label class="font-semibold text-slate-600">Nama Lengkap Pemohon (KTP) *</label><input name="nama" required placeholder="Nama sesuai KTP" class="w-full px-3 py-2 rounded-xl border font-bold" /></div>
-            <div><label class="font-semibold text-slate-600">NIK (16 Digit KTP) *</label><input name="nik" required placeholder="320512..." class="w-full px-3 py-2 rounded-xl border font-mono" /></div>
-            <div><label class="font-semibold text-slate-600">Nama Suami / Istri (Penjamin)</label><input name="namaPasangan" placeholder="Nama pasangan / penjamin" class="w-full px-3 py-2 rounded-xl border" /></div>
+            <div><label class="font-semibold text-slate-600">Nama Lengkap Pemohon (KTP) *</label><input name="nama" required placeholder="Nama sesuai KTP" onblur="checkPeroranganSlikBanner(this.form.nik.value, this.value)" class="w-full px-3 py-2 rounded-xl border font-bold" /></div>
+            <div><label class="font-semibold text-slate-600">NIK (16 Digit KTP) *</label><input name="nik" required placeholder="320512..." onblur="checkPeroranganSlikBanner(this.value, this.form.nama.value)" class="w-full px-3 py-2 rounded-xl border font-mono" /></div>
+            <div><label class="font-semibold text-slate-600">Tanggal Lahir (KTP — Cek Usia Asuransi)</label><input type="date" name="tglLahir" class="w-full px-3 py-2 rounded-xl border" /></div>
             <div><label class="font-semibold text-slate-600">No. HP / WhatsApp</label><input name="hp" placeholder="08..." class="w-full px-3 py-2 rounded-xl border" /></div>
+            <div><label class="font-semibold text-slate-600">Nama Penjamin / Suami / Istri *</label><input name="namaPasangan" required placeholder="Nama pasangan / penjamin" class="w-full px-3 py-2 rounded-xl border" /></div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="font-semibold text-slate-600">Hubungan Penjamin</label>
+                <select name="penjaminHubungan" class="w-full px-2 py-2 rounded-xl border bg-white">
+                  ${['Suami / Istri', 'Orang Tua', 'Anak Kandung', 'Saudara Kandung', 'Penjamin Lain'].map(h => `<option>${h}</option>`).join('')}
+                </select>
+              </div>
+              <div><label class="font-semibold text-slate-600">NIK Penjamin</label><input name="penjaminNik" placeholder="16 Digit" class="w-full px-2.5 py-2 rounded-xl border font-mono" /></div>
+            </div>
             <div class="sm:col-span-2"><label class="font-semibold text-slate-600">Jenis Usaha *</label><input name="usaha" required placeholder="Warung, Bengkel, Tani, dll" class="w-full px-3 py-2 rounded-xl border" /></div>
+
             <div class="sm:col-span-2 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
               <div class="text-[10px] font-bold uppercase text-emerald-700">Alamat Pemohon Sesuai KTP (Terpisah Per Kolom)</div>
               <div class="grid grid-cols-2 sm:grid-cols-12 gap-2">
@@ -5933,6 +6417,23 @@
                 <div class="col-span-1 sm:col-span-2"><label class="text-[10px] text-slate-600 font-semibold">Kode Pos</label><input name="kodePos" placeholder="44161" class="w-full px-2 py-1.5 rounded-lg border bg-white font-mono" /></div>
               </div>
             </div>
+
+            <!-- DATA AGUNAN / JAMINAN PINJAMAN PERORANGAN -->
+            <div class="sm:col-span-2 p-3 rounded-xl bg-indigo-50/60 border border-indigo-200 space-y-2">
+              <div class="text-[10px] font-bold uppercase text-indigo-900">Data Agunan / Jaminan (Akan Diverifikasi Tim 5C &amp; Tercantum di SPK Perorangan)</div>
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <div class="sm:col-span-3"><label class="text-[10px] font-semibold text-slate-600">Jenis Agunan</label>
+                  <select name="agunanJenis" class="w-full px-2 py-1.5 rounded-lg border bg-white font-semibold">
+                    ${['BPKB Motor', 'BPKB Mobil', 'SHM (Sertifikat Tanah)', 'AJB / Letter C / Girik', 'SK Pegawai / Perangkat Desa', 'Emas / Logam Mulia', 'Deposito / Tabungan', 'Agunan Lainnya', 'Tanpa Agunan'].map(j => `<option>${j}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="sm:col-span-3"><label class="text-[10px] font-semibold text-slate-600">No. Bukti / Sertifikat / BPKB</label><input name="agunanNoBukti" placeholder="No. SHM / BPKB / Plat" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono" /></div>
+                <div class="sm:col-span-3"><label class="text-[10px] font-semibold text-slate-600">Atas Nama Pemilik</label><input name="agunanAtasNama" placeholder="Nama pemilik" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+                <div class="sm:col-span-3"><label class="text-[10px] font-semibold text-slate-600">Nilai Taksiran (Rp)</label><input type="text" inputmode="numeric" name="agunanNilai" value="10.000.000" class="rp-input tabular-nums w-full px-2.5 py-1.5 rounded-lg border bg-white font-bold text-indigo-800 text-right" /></div>
+                <div class="sm:col-span-12"><label class="text-[10px] text-slate-600">Keterangan Agunan</label><input name="agunanKet" placeholder="Spesifikasi barang / luas & lokasi tanah" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+              </div>
+            </div>
+
             <div><label class="font-semibold text-slate-600">Sumber Dana *</label><select name="sumberDana" class="w-full px-3 py-2 rounded-xl border bg-white"><option value="MODAL_DESA">Dana LKD</option><option value="DBM">DBM</option></select></div>
             <div><label class="font-semibold text-slate-600">Nominal Pengajuan (Rp) *</label><input type="text" inputmode="numeric" name="plafon" value="5.000.000" oninput="updateProposalSimulasi('prg')" required class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border font-extrabold text-emerald-700 text-right" /></div>
             <div>
@@ -5951,22 +6452,23 @@
           <div class="p-3 rounded-xl bg-blue-50 border border-blue-200">
             <div class="font-bold text-blue-900 mb-1.5">Checklist Berkas Perorangan</div>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              <label class="flex items-center gap-1.5"><input type="checkbox" name="chk_ktp" checked /> Fotokopi KTP Pemohon</label>
+              <label class="flex items-center gap-1.5"><input type="checkbox" name="chk_ktp" checked /> Fotokopi KTP Pemohon &amp; Penjamin</label>
               <label class="flex items-center gap-1.5"><input type="checkbox" name="chk_kk" checked /> Fotokopi Kartu Keluarga</label>
               <label class="flex items-center gap-1.5"><input type="checkbox" name="chk_sku" checked /> Surat Keterangan Usaha</label>
               <label class="flex items-center gap-1.5"><input type="checkbox" name="chk_ruk" checked /> Rencana Usaha</label>
-              <label class="flex items-center gap-1.5"><input type="checkbox" name="chk_rekom" checked /> Rekomendasi Desa</label>
+              <label class="flex items-center gap-1.5"><input type="checkbox" name="chk_rekom" checked /> Dokumen / Fotokopi Agunan</label>
             </div>
           </div>
         </form>
       `;
       openModal(
-        'Formulir Pengajuan Pinjaman Perorangan (Tenor Fleksibel)',
+        'Formulir Pengajuan Pinjaman Perorangan (Database + Agunan)',
         body,
         `<button onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Batal</button>
          <button onclick="saveProposalPerorangan()" class="px-5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold">Simpan & Kirim ke Verifikasi 5C</button>`,
-        'max-w-3xl'
+        'max-w-4xl'
       );
+      if (preselectGroupId) onSelectExistingPerorangan(preselectGroupId);
       updateProposalSimulasi('prg');
     }
 
@@ -5974,9 +6476,13 @@
       const f = document.getElementById('form-prop-perorangan');
       if (!f || !f.reportValidity()) return;
       const fd = new FormData(f);
+      const selectedGroupId = (fd.get('existingGroupId') || '').trim();
       const nama = fd.get('nama').trim();
       const nik = fd.get('nik').trim();
+      const tglLahir = fd.get('tglLahir') || '';
       const namaPasangan = (fd.get('namaPasangan') || '-').trim() || '-';
+      const penjaminHubungan = (fd.get('penjaminHubungan') || 'Suami / Istri').trim();
+      const penjaminNik = (fd.get('penjaminNik') || '').trim();
       const hp = (fd.get('hp') || '').trim();
       const defW = getDefaultWilayahParts();
       const desa = (fd.get('desa') || '').trim();
@@ -5995,13 +6501,32 @@
       const plafon = parseRpInput(fd.get('plafon'));
       if (plafon <= 0) { showToast('Nominal pengajuan harus > 0', 'error'); return; }
 
-      // Buat/gunakan entri grup khusus Perorangan agar 100% sinkron dengan seluruh menu (Verifikasi, SPK, Kartu Setoran, Kasir, Laporan)
-      const groupId = uid('GRP-PRG');
-      const kode = 'PRG-SMR-' + String(APP_STATE.groups.length + 1).padStart(3, '0');
+      const penjamin = { nama: namaPasangan, hubungan: penjaminHubungan, nik: penjaminNik, hp: '' };
+      const agunan = {
+        jenis: (fd.get('agunanJenis') || 'Tanpa Agunan').trim(),
+        noBukti: (fd.get('agunanNoBukti') || '').trim(),
+        atasNama: (fd.get('agunanAtasNama') || nama).trim(),
+        nilaiTaksiran: parseRpInput(fd.get('agunanNilai')),
+        keterangan: (fd.get('agunanKet') || '').trim(),
+        status: 'DIAJUKAN',
+        verified: false
+      };
+
+      // Anti-Duplikat: gunakan entri Nasabah Perorangan eksisting bila dipilih atau bila NIK sudah ada di kategori Perorangan
+      let existingGrp = selectedGroupId ? APP_STATE.groups.find(g => g.id === selectedGroupId) : null;
+      if (!existingGrp && nik) {
+        existingGrp = APP_STATE.groups.find(g => isPeroranganGroup(g) && (g.pengurus?.ketua?.nik || '').trim() === nik);
+      }
+
+      let groupId;
       const person = {
-        noRegister: `SMR-PRG-${Date.now().toString().slice(-4)}`,
-        nama, nik, jenisKelamin: 'L', tempatLahir: 'Garut', tglLahir: '',
-        statusPerkawinan: 'Kawin', namaPasangan, nikPasangan: '',
+        noRegister: existingGrp?.pengurus?.ketua?.noRegister || `SMR-PRG-${Date.now().toString().slice(-4)}`,
+        nama, nik,
+        jenisKelamin: existingGrp?.pengurus?.ketua?.jenisKelamin || 'L',
+        tempatLahir: existingGrp?.pengurus?.ketua?.tempatLahir || 'Garut',
+        tglLahir: tglLahir || existingGrp?.pengurus?.ketua?.tglLahir || '',
+        statusPerkawinan: existingGrp?.pengurus?.ketua?.statusPerkawinan || 'Kawin',
+        namaPasangan, nikPasangan: penjaminNik,
         kampungJalan: prgAddr.kampungJalan, rt: prgAddr.rt, rw: prgAddr.rw, desaKtp: desa,
         kecamatanKtp: prgAddr.kecamatan, kabupatenKtp: prgAddr.kabupaten, provinsiKtp: prgAddr.provinsi, kodePosKtp: prgAddr.kodePos,
         alamatKtp: alamat, usaha, hp
@@ -6012,23 +6537,47 @@
         kecamatanKtp: prgAddr.kecamatan, kabupatenKtp: prgAddr.kabupaten, provinsiKtp: prgAddr.provinsi, kodePosKtp: prgAddr.kodePos,
         alamatKtp: alamat, usaha: '-', hp: ''
       };
-      APP_STATE.groups.push({
-        id: groupId,
-        kode,
-        nama: `Perorangan — ${nama}`,
-        desa,
-        kampungJalan: prgAddr.kampungJalan,
-        rt: prgAddr.rt,
-        rw: prgAddr.rw,
-        kecamatan: prgAddr.kecamatan,
-        kabupaten: prgAddr.kabupaten,
-        provinsi: prgAddr.provinsi,
-        kodePos: prgAddr.kodePos,
-        alamat,
-        jenisPinjaman: 'PERORANGAN',
-        pengurus: { ketua: person, sekretaris: { ...emptyStub }, bendahara: { ...emptyStub } },
-        anggota: []
-      });
+
+      if (existingGrp) {
+        groupId = existingGrp.id;
+        existingGrp.nama = `Perorangan — ${nama}`;
+        existingGrp.desa = desa;
+        existingGrp.kampungJalan = prgAddr.kampungJalan;
+        existingGrp.rt = prgAddr.rt;
+        existingGrp.rw = prgAddr.rw;
+        existingGrp.kecamatan = prgAddr.kecamatan;
+        existingGrp.kabupaten = prgAddr.kabupaten;
+        existingGrp.provinsi = prgAddr.provinsi;
+        existingGrp.kodePos = prgAddr.kodePos;
+        existingGrp.alamat = alamat;
+        existingGrp.jenisPinjaman = 'PERORANGAN';
+        existingGrp.penjamin = penjamin;
+        existingGrp.agunan = { ...agunan };
+        existingGrp.pengurus = { ketua: person, sekretaris: { ...emptyStub }, bendahara: { ...emptyStub } };
+      } else {
+        groupId = uid('GRP-PRG');
+        const prgCount = APP_STATE.groups.filter(g => isPeroranganGroup(g)).length;
+        const kode = 'PRG-SMR-' + String(prgCount + 1).padStart(3, '0');
+        APP_STATE.groups.push({
+          id: groupId,
+          kode,
+          nama: `Perorangan — ${nama}`,
+          desa,
+          kampungJalan: prgAddr.kampungJalan,
+          rt: prgAddr.rt,
+          rw: prgAddr.rw,
+          kecamatan: prgAddr.kecamatan,
+          kabupaten: prgAddr.kabupaten,
+          provinsi: prgAddr.provinsi,
+          kodePos: prgAddr.kodePos,
+          alamat,
+          jenisPinjaman: 'PERORANGAN',
+          penjamin,
+          agunan: { ...agunan },
+          pengurus: { ketua: person, sekretaris: { ...emptyStub }, bendahara: { ...emptyStub } },
+          anggota: []
+        });
+      }
 
       const newLoan = {
         id: uid('LN'),
@@ -6043,7 +6592,9 @@
         jasaPersen: Number(fd.get('jasaPersen')) >= 0 ? Number(fd.get('jasaPersen')) : (APP_STATE.settings.jasaDefault ?? 1.5),
         checklistTU: { ktp: !!fd.get('chk_ktp'), kk: !!fd.get('chk_kk'), sku: !!fd.get('chk_sku'), ruk: !!fd.get('chk_ruk'), rekomDesa: !!fd.get('chk_rekom') },
         checklistCair: { spk: false, kartuSetoran: false, baPencairan: false, kwitansi: false, baSerahTerima: false, jadwal: false },
-        rincianAnggota: [{ nik, nama, namaPasangan, jabatan: 'Pemohon Perorangan', usaha, pengajuan: plafon, disetujui: 0 }],
+        penjamin: { ...penjamin },
+        agunan: { ...agunan },
+        rincianAnggota: [{ nik, nama, tglLahir: person.tglLahir, namaPasangan, jabatan: 'Pemohon Perorangan', usaha, pengajuan: plafon, disetujui: 0 }],
         plafonPengajuan: plafon,
         plafonDisetujui: 0,
         status: 'DIAJUKAN',
@@ -6053,10 +6604,10 @@
       };
 
       APP_STATE.loans.push(newLoan);
-      logAudit('Pengajuan Proposal', 'Input Perorangan', `${newLoan.noProposal} (${nama}) — ${formatRp(plafon)} [Sinkron Semua Menu]`);
+      logAudit('Pengajuan Proposal', 'Input Perorangan', `${newLoan.noProposal} (${nama} — ${existingGrp ? 'Nasabah Lama' : 'Nasabah Baru'}) — ${formatRp(plafon)} | Agunan: ${agunan.jenis} (${formatRp(agunan.nilaiTaksiran)})`);
       saveState();
       closeModal();
-      showToast(`Pengajuan Perorangan ${nama} tersimpan & otomatis masuk ke Database + Antrean Verifikasi!`);
+      showToast(`Pengajuan Perorangan ${nama} tersimpan & sinkron ke Database + Antrean Verifikasi 5C!`);
       renderSidebar();
       renderCurrentPage();
     }
@@ -6071,7 +6622,7 @@
             <div class="sm:col-span-2"><label class="font-semibold text-slate-600">Pilih Kelompok *</label>
               <select name="groupId" onchange="loadPropMembers(this.value)" required class="w-full px-3 py-2 rounded-xl border bg-white">
                 <option value="">-- Pilih Kelompok --</option>
-                ${APP_STATE.groups.map(g => `<option value="${g.id}">${g.nama} (Desa ${g.desa})</option>`).join('')}
+                ${APP_STATE.groups.filter(g => !isPeroranganGroup(g)).map(g => `<option value="${g.id}">${g.nama} (Desa ${g.desa})</option>`).join('')}
               </select>
             </div>
             <div><label class="font-semibold text-slate-600">Sumber Dana *</label><select name="sumberDana" class="w-full px-3 py-2 rounded-xl border bg-white"><option value="DBM">DBM</option><option value="MODAL_DESA">Dana LKD</option></select></div>
@@ -6810,6 +7361,33 @@
             </div>
           </div>
 
+          ${(() => {
+            if (!isPeroranganLoan(l, g)) return '';
+            const ag = l.agunan || g?.agunan || { jenis: 'Tanpa Agunan', noBukti: '', atasNama: '', nilaiTaksiran: 0, keterangan: '' };
+            const pj = l.penjamin || g?.penjamin || { nama: g?.pengurus?.ketua?.namaPasangan || '-', hubungan: 'Suami / Istri' };
+            return `
+              <div class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span class="font-bold text-blue-950 uppercase">Verifikasi Khusus Pinjaman Perorangan: Penjamin &amp; Agunan (Collateral)</span>
+                    <div class="text-[10px] text-blue-800">Penjamin: <b>${pj.nama || '-'}</b> (${pj.hubungan || 'Pasangan'}) • Pastikan fisik &amp; bukti kepemilikan agunan sesuai.</div>
+                  </div>
+                  <div id="v-agunan-cov" class="px-2.5 py-1 rounded-full bg-white border border-blue-300 text-[11px] font-extrabold text-blue-900">Coverage: -</div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <div class="sm:col-span-3"><label class="text-[10px] text-slate-600 font-semibold">Jenis Agunan</label><input name="v_agunanJenis" value="${escapeHtmlAttr(ag.jenis || '')}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-semibold" /></div>
+                  <div class="sm:col-span-3"><label class="text-[10px] text-slate-600 font-semibold">No. Bukti / BPKB / SHM</label><input name="v_agunanNoBukti" value="${escapeHtmlAttr(ag.noBukti || '')}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono" /></div>
+                  <div class="sm:col-span-3"><label class="text-[10px] text-slate-600 font-semibold">Atas Nama</label><input name="v_agunanAtasNama" value="${escapeHtmlAttr(ag.atasNama || '')}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+                  <div class="sm:col-span-3"><label class="text-[10px] text-slate-600 font-semibold">Nilai Taksiran Survey (Rp)</label><input type="text" inputmode="numeric" id="v-agunan-nilai" name="v_agunanNilai" value="${formatRibuan(ag.nilaiTaksiran || 0)}" oninput="calcVerifLive()" class="rp-input tabular-nums w-full px-2.5 py-1.5 rounded-lg border bg-white font-extrabold text-indigo-800 text-right" /></div>
+                </div>
+                <label class="inline-flex items-center gap-2 text-[11px] font-bold text-blue-950 cursor-pointer">
+                  <input type="checkbox" name="v_agunanVerified" checked class="w-4 h-4 accent-blue-700" />
+                  <span>Fisik agunan &amp; persetujuan penjamin telah diverifikasi langsung oleh Tim Verifikasi</span>
+                </label>
+              </div>
+            `;
+          })()}
+
           <div>
             <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
               <div>
@@ -6927,6 +7505,22 @@
       if (cntEl) cntEl.textContent = asrCnt;
       if (plfEl) plfEl.textContent = formatRp(totAsrPlafon);
       if (prmEl) prmEl.textContent = formatRp(calcPremiAsuransi(totAsrPlafon));
+
+      const agValEl = document.getElementById('v-agunan-nilai');
+      const agCovEl = document.getElementById('v-agunan-cov');
+      if (agValEl && agCovEl) {
+        const agVal = parseRpInput(agValEl.value);
+        if (totAcc > 0 && agVal > 0) {
+          const pct = Math.round((agVal / totAcc) * 100);
+          const statusTxt = pct >= 120 ? 'AMAN' : pct >= 100 ? 'CUKUP' : 'DI BAWAH PLAFON';
+          const cls = pct >= 120 ? 'bg-emerald-100 border-emerald-300 text-emerald-900' : pct >= 100 ? 'bg-amber-100 border-amber-300 text-amber-900' : 'bg-rose-100 border-rose-300 text-rose-900';
+          agCovEl.className = `px-2.5 py-1 rounded-full border text-[11px] font-extrabold ${cls}`;
+          agCovEl.textContent = `Rasio Agunan: ${pct}% (${statusTxt})`;
+        } else {
+          agCovEl.className = 'px-2.5 py-1 rounded-full bg-slate-100 border border-slate-300 text-[11px] font-bold text-slate-600';
+          agCovEl.textContent = 'Rasio Agunan: Tanpa Taksiran';
+        }
+      }
     }
 
     function submitVerifikasi(loanId, decision) {
@@ -6991,6 +7585,20 @@
         rekomendasi: decision === 'DITOLAK' ? 'Tidak Layak' : fd.get('rekomendasi'),
         catatan: fd.get('catatan').trim()
       };
+
+      if (isPeroranganLoan(loan, g)) {
+        const agObj = {
+          ...(loan.agunan || g?.agunan || {}),
+          jenis: (fd.get('v_agunanJenis') || loan.agunan?.jenis || 'Tanpa Agunan').trim(),
+          noBukti: (fd.get('v_agunanNoBukti') || loan.agunan?.noBukti || '').trim(),
+          atasNama: (fd.get('v_agunanAtasNama') || loan.agunan?.atasNama || '').trim(),
+          nilaiTaksiran: parseRpInput(fd.get('v_agunanNilai')),
+          verified: !!fd.get('v_agunanVerified'),
+          status: decision === 'DITOLAK' ? 'TERDAFTAR' : 'DIVERIFIKASI'
+        };
+        loan.agunan = agObj;
+        if (g) g.agunan = { ...agObj };
+      }
 
       (APP_STATE.verificationSchedules || []).forEach(sc => {
         if (sc.loanId === loanId) {
@@ -7794,7 +8402,10 @@
                         <button type="button" data-search="${hay.replace(/"/g, '')}" onclick="kasirState.selectedLoanId='${l.id}'; renderCurrentPage()" class="kasir-target-card ${hideCls} w-full text-left p-3 transition flex flex-col gap-1 border-l-4 ${isSel ? 'bg-emerald-50/90 border-l-emerald-600' : 'hover:bg-slate-50 border-l-transparent'}">
                           <div class="flex items-center justify-between gap-1">
                             <b class="text-xs text-slate-900 truncate">${g?.nama || '-'}</b>
-                            ${fundBadge(l.sumberDana)}
+                            <div class="flex items-center gap-1 shrink-0">
+                              ${isPeroranganLoan(l, g) ? '<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[9px] font-bold">PRG</span>' : ''}
+                              ${fundBadge(l.sumberDana)}
+                            </div>
                           </div>
                           <div class="text-[10px] text-slate-500 flex items-center justify-between gap-1">
                             <span class="truncate">Ds. ${g?.desa || '-'} • ${l.noSPK || l.noBAV}</span>
@@ -7864,10 +8475,16 @@
                 <div class="p-4 sm:p-5 space-y-4">
                   <!-- Baris Utilitas Cepat Nasabah -->
                   <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="inline-flex p-0.5 rounded-xl bg-slate-100 border text-[11px] font-bold">
-                      <button type="button" onclick="kasirState.inputTab='kolektif'; renderCurrentPage()" class="px-3 py-1.5 rounded-lg transition ${kasirState.inputTab==='kolektif'?'bg-emerald-700 text-white shadow-sm':'text-slate-600'}">Setoran Kolektif</button>
-                      <button type="button" onclick="kasirState.inputTab='anggota'; renderCurrentPage()" class="px-3 py-1.5 rounded-lg transition ${kasirState.inputTab==='anggota'?'bg-emerald-700 text-white shadow-sm':'text-slate-600'}">Rincian Per Anggota</button>
-                    </div>
+                    ${isPeroranganLoan(loan, grp) ? `
+                      <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-[11px] font-bold">
+                        <i data-lucide="user" class="w-3.5 h-3.5"></i> Setoran Debitur Perorangan${loan.agunan?.jenis && loan.agunan.jenis !== 'Tanpa Agunan' ? ` • Agunan: ${loan.agunan.jenis}` : ''}
+                      </div>
+                    ` : `
+                      <div class="inline-flex p-0.5 rounded-xl bg-slate-100 border text-[11px] font-bold">
+                        <button type="button" onclick="kasirState.inputTab='kolektif'; renderCurrentPage()" class="px-3 py-1.5 rounded-lg transition ${kasirState.inputTab==='kolektif'?'bg-emerald-700 text-white shadow-sm':'text-slate-600'}">Setoran Kolektif</button>
+                        <button type="button" onclick="kasirState.inputTab='anggota'; renderCurrentPage()" class="px-3 py-1.5 rounded-lg transition ${kasirState.inputTab==='anggota'?'bg-emerald-700 text-white shadow-sm':'text-slate-600'}">Rincian Per Anggota</button>
+                      </div>
+                    `}
                     <div class="flex flex-wrap items-center gap-1.5">
                       <button type="button" onclick="resetKasirSpkNormal(${defPokok}, ${defJasa}, ${defDenda})" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] transition">Tagihan Normal</button>
                       <button type="button" onclick="previewKartuSetoranModal('${loan.id}')" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-bold text-[11px] transition">Kartu Setoran</button>
@@ -7907,7 +8524,7 @@
                     <input type="hidden" name="noKuitansi" value="${nextKwt}" />
                     <input type="hidden" id="k-metode" name="metode" value="TUNAI" />
 
-                    ${kasirState.inputTab === 'anggota' ? `
+                    ${kasirState.inputTab === 'anggota' && !isPeroranganLoan(loan, grp) ? `
                       <div class="overflow-x-auto border rounded-xl max-h-48 overflow-y-auto">
                         <table class="w-full text-[11px] text-left">
                           <thead class="sticky top-0"><tr><th class="p-2">Anggota</th><th class="p-2 text-right">Pokok</th><th class="p-2 text-right">Jasa</th><th class="p-2 text-right">Denda</th></tr></thead>
@@ -8337,7 +8954,13 @@
         const sisaJ = Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0));
         r.status = (sisaP === 0 && sisaJ === 0) ? 'LUNAS' : 'BELUM';
       });
-      if (loan.jadwal.reduce((s, r) => s + (r.pokok - r.terbayarPokok), 0) <= 0) loan.status = 'LUNAS';
+      if (loan.jadwal.reduce((s, r) => s + (r.pokok - r.terbayarPokok), 0) <= 0) {
+        loan.status = 'LUNAS';
+        if (isPeroranganLoan(loan, grp)) {
+          if (loan.agunan && loan.agunan.status !== 'DIKEMBALIKAN') loan.agunan.status = 'SIAP_DIKEMBALIKAN';
+          if (grp && grp.agunan && grp.agunan.status !== 'DIKEMBALIKAN') grp.agunan.status = 'SIAP_DIKEMBALIKAN';
+        }
+      }
 
       const metode = fd.get('metode');
       const akunTerima = metode === 'TUNAI' ? (loan.sumberDana === 'DBM' ? 'KAS_DBM' : 'KAS_DESA') : (loan.sumberDana === 'DBM' ? 'BANK_DBM' : 'BANK_DESA');
@@ -11144,8 +11767,28 @@
               </div>
             ` : ''}
           </div>
+          ${(() => {
+            const subLed = computeSubLedgerByScheme(globalFundFilter);
+            return `
+              <div class="p-4 rounded-xl border bg-white">
+                <div class="font-bold text-slate-900 mb-2">5. Pengungkapan Sub-Ledger Skema Pinjaman (Kelompok vs Perorangan) &amp; Agunan</div>
+                <table class="w-full text-xs border-collapse">
+                  <thead class="bg-slate-100 uppercase border-y">
+                    <tr><th class="p-2 text-left">Skema Pinjaman</th><th class="p-2 text-center">Debitur Terdaftar</th><th class="p-2 text-center">SPK Aktif</th><th class="p-2 text-right">Baki Debet Sistem Web</th><th class="p-2 text-right">Nilai Taksiran Agunan</th></tr>
+                  </thead>
+                  <tbody class="divide-y">
+                    <tr><td class="p-2 font-semibold">Pinjaman Kelompok (Tanggung Renteng)</td><td class="p-2 text-center">${subLed.klp.jmlNasabah}</td><td class="p-2 text-center">${subLed.klp.spkAktif}</td><td class="p-2 text-right font-semibold tabular-nums">${formatRp(subLed.klp.sisaPokok)}</td><td class="p-2 text-right text-slate-500">Tanggung Renteng</td></tr>
+                    <tr><td class="p-2 font-semibold">Pinjaman Perorangan (Individu)</td><td class="p-2 text-center">${subLed.prg.jmlNasabah}</td><td class="p-2 text-center">${subLed.prg.spkAktif}</td><td class="p-2 text-right font-semibold text-blue-800 tabular-nums">${formatRp(subLed.prg.sisaPokok)}</td><td class="p-2 text-right font-semibold text-indigo-800 tabular-nums">${formatRp(subLed.prg.totalTaksiranAgunan)}</td></tr>
+                  </tbody>
+                  <tfoot class="bg-slate-50 font-bold border-t">
+                    <tr><td class="p-2">Total Portofolio Web (Kelompok + Perorangan)</td><td class="p-2 text-center">${subLed.klp.jmlNasabah + subLed.prg.jmlNasabah}</td><td class="p-2 text-center">${subLed.totalAktif}</td><td class="p-2 text-right tabular-nums">${formatRp(subLed.totalSisa)}</td><td class="p-2 text-right tabular-nums">${formatRp(subLed.prg.totalTaksiranAgunan)}</td></tr>
+                  </tfoot>
+                </table>
+              </div>
+            `;
+          })()}
           <div class="p-4 rounded-xl border bg-white">
-            <div class="font-bold text-slate-900 mb-2">5. Kebijakan Akuntansi Utama</div>
+            <div class="font-bold text-slate-900 mb-2">6. Kebijakan Akuntansi Utama</div>
             <ul class="list-disc pl-5 space-y-1">
               <li>Jasa pinjaman standar ditetapkan sebesar <b>${s.jasaDefault}% per bulan</b> tetap dari plafon awal pinjaman; denda keterlambatan <b>${s.dendaPerHariPersen}% per hari</b>.</li>
               <li>Alokasi pembayaran angsuran mengikuti Pasal 2 ayat (5) SPK: kewajiban jasa terlebih dahulu, kemudian tunggakan pokok, dan terakhir pokok berjalan.</li>
@@ -11326,18 +11969,31 @@
           })()}
         ` : `
           <div class="border rounded-xl overflow-hidden">
-            <div class="bg-slate-900 text-white px-4 py-2 text-xs font-bold">PINJAMAN BERGULIR AKTIF PADA SISTEM WEB (REALISASI NOV 2026 &amp; BERIKUTNYA)</div>
+            <div class="bg-slate-900 text-white px-4 py-2 text-xs font-bold flex flex-wrap justify-between items-center gap-2">
+              <span>PINJAMAN BERGULIR AKTIF PADA SISTEM WEB (KELOMPOK &amp; PERORANGAN)</span>
+              ${(() => {
+                const sl = computeSubLedgerByScheme(globalFundFilter);
+                return `<span class="font-normal text-emerald-300">Kelompok: ${sl.klp.spkAktif} (${formatRp(sl.klp.sisaPokok)}) • Perorangan: ${sl.prg.spkAktif} (${formatRp(sl.prg.sisaPokok)})</span>`;
+              })()}
+            </div>
             <table class="w-full text-xs text-left border-collapse">
               <thead class="bg-slate-100 uppercase border-b">
-                <tr><th class="p-2">Kelompok &amp; SPK</th><th class="p-2">Dana</th><th class="p-2 text-right">Plafon</th><th class="p-2 text-right">Pokok Tertagih</th><th class="p-2 text-right">Sisa Pokok</th><th class="p-2 text-center">Kolektibilitas</th></tr>
+                <tr><th class="p-2">Nasabah (Kelompok / Perorangan) &amp; SPK</th><th class="p-2">Dana</th><th class="p-2 text-right">Plafon</th><th class="p-2 text-right">Pokok Tertagih</th><th class="p-2 text-right">Sisa Pokok</th><th class="p-2 text-center">Kolektibilitas</th></tr>
               </thead>
               <tbody class="divide-y">
                 ${loans.length === 0 ? '<tr><td colspan="6" class="p-5 text-center text-slate-400">Belum ada pinjaman aktif tambahan di sistem web.</td></tr>' :
                   loans.map(l => {
                     const g = APP_STATE.groups.find(x => x.id === l.groupId);
                     const an = analyzeLoan(l);
+                    const isPrgL = isPeroranganLoan(l, g);
                     return `<tr>
-                      <td class="p-2"><b>${g?.nama || '-'}</b><div class="font-mono text-[10px] text-slate-500">${l.noSPK || l.noBAV} • Ds. ${g?.desa || '-'}</div></td>
+                      <td class="p-2">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          <b>${g?.nama || '-'}</b>
+                          ${isPrgL ? '<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[9px] font-bold">Perorangan</span>' : '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold">Kelompok</span>'}
+                        </div>
+                        <div class="font-mono text-[10px] text-slate-500">${l.noSPK || l.noBAV} • Ds. ${g?.desa || '-'}${isPrgL && l.agunan?.jenis ? ` • Agunan: ${l.agunan.jenis}` : ''}</div>
+                      </td>
                       <td class="p-2">${fundBadge(l.sumberDana)}</td>
                       <td class="p-2 text-right tabular-nums">${formatRp(l.plafonDisetujui)}</td>
                       <td class="p-2 text-right text-emerald-700 font-semibold tabular-nums">${formatRp(an.terbayarPokok)}</td>
@@ -15191,6 +15847,116 @@
       const pihakKeduaNama = g?.pengurus?.ketua?.nama || '………………………………………';
       const pihakKeduaAlmt = g ? getGroupAddressParts(g).full : 'Kp. ……………… Desa ……………… Kec. Samarang';
 
+      // FORMAT KHUSUS SPK PERORANGAN (DENGAN KLAUSUL PENJAMIN & AGUNAN)
+      if (isPeroranganLoan(l, g)) {
+        const pemohon = g?.pengurus?.ketua || {};
+        const pj = l.penjamin || g?.penjamin || { nama: pemohon.namaPasangan || '……………………', hubungan: 'Suami / Istri', nik: pemohon.nikPasangan || '-' };
+        const ag = l.agunan || g?.agunan || { jenis: 'Tanpa Agunan', noBukti: '-', atasNama: pemohon.nama || '-', nilaiTaksiran: 0, keterangan: '-' };
+        let htmlPrg = `
+          <div style="font-family:'Times New Roman', Times, serif; color:#000; font-size:11.5px; line-height:1.45; text-align:justify;">
+            ${buildSPKKopSuratHTML()}
+            <div style="text-align:center;margin-bottom:10px;">
+              <div style="font-size:13.5px;font-weight:700;text-decoration:underline;letter-spacing:0.5px;">SURAT PERJANJIAN KREDIT PERORANGAN</div>
+              <div style="font-size:11.5px;font-weight:700;margin-top:2px;">Nomor : ${l.noSPK || '……./BUMDESMA-PRG/2026'}</div>
+            </div>
+
+            <p style="margin:6px 0;">Dengan memohon rahmat Tuhan Yang Maha Kuasa, pada hari ini <b>${hariAkad}</b> tanggal <b>${formatDateLongID(tglAkad)}</b> jam <b>${jamAkad}</b> bertempat di <b>${tempatAkad}</b>, kami yang bertanda tangan di bawah ini:</p>
+
+            <table style="width:100%;border-collapse:collapse;margin:4px 0 6px 14px;font-size:11.5px;">
+              <tr><td style="width:95px;padding:1.5px 0;vertical-align:top;">Nama</td><td style="width:12px;vertical-align:top;">:</td><td style="font-weight:700;">${pihakPertamaNama}</td></tr>
+              <tr><td style="padding:1.5px 0;vertical-align:top;">Jabatan</td><td style="vertical-align:top;">:</td><td>${pihakPertamaJab}</td></tr>
+              <tr><td style="padding:1.5px 0;vertical-align:top;">Alamat</td><td style="vertical-align:top;">:</td><td>${pihakPertamaAlmt}</td></tr>
+            </table>
+            <p style="margin:4px 0;">Dalam hal ini bertindak untuk dan atas nama <b>${APP_STATE.settings.namaLembaga || 'BUMDesma LKD'}</b> (${fundLabel(l.sumberDana)}), selanjutnya disebut <b>Pihak Pertama</b>, dan:</p>
+
+            <table style="width:100%;border-collapse:collapse;margin:4px 0 6px 14px;font-size:11.5px;">
+              <tr><td style="width:95px;padding:1.5px 0;vertical-align:top;">Nama Lengkap</td><td style="width:12px;vertical-align:top;">:</td><td style="font-weight:700;">${pihakKeduaNama}</td></tr>
+              <tr><td style="padding:1.5px 0;vertical-align:top;">NIK KTP</td><td style="vertical-align:top;">:</td><td style="font-family:monospace;">${pemohon.nik || '-'}</td></tr>
+              <tr><td style="padding:1.5px 0;vertical-align:top;">Jenis Usaha</td><td style="vertical-align:top;">:</td><td>${pemohon.usaha || '-'}</td></tr>
+              <tr><td style="padding:1.5px 0;vertical-align:top;">Alamat KTP</td><td style="vertical-align:top;">:</td><td>${pihakKeduaAlmt}</td></tr>
+              <tr><td style="padding:1.5px 0;vertical-align:top;">Penjamin</td><td style="vertical-align:top;">:</td><td><b>${pj.nama || '-'}</b> (${pj.hubungan || 'Pasangan'} • NIK: ${pj.nik || '-'})</td></tr>
+            </table>
+            <p style="margin:4px 0;">Dalam hal ini bertindak untuk dan atas nama diri sendiri dengan persetujuan Penjamin/Pasangan tersebut di atas, selanjutnya disebut <b>Pihak Kedua (Debitur Perorangan)</b>.</p>
+
+            <div style="text-align:center;font-weight:700;margin:8px 0 4px;">Pasal 1 — Plafon &amp; Pengakuan Utang</div>
+            <ol style="margin:0;padding-left:18px;">
+              <li style="margin-bottom:4px;">Pihak Pertama setuju memberikan fasilitas kredit perorangan kepada Pihak Kedua sebesar <b>${formatRp(l.plafonDisetujui)}</b> (<i>${terbilangRupiah(l.plafonDisetujui)}</i>) sesuai hasil verifikasi kelayakan (${l.noBAV || '-'}) atas permohonan tanggal <b>${formatDateLongID(l.tglPengajuan)}</b>.</li>
+              <li style="margin-bottom:4px;">Pihak Kedua mengakui telah menerima dana pinjaman tersebut secara penuh dan sah sebagai Surat Pengakuan Utang yang mengikat Pihak Kedua beserta Penjamin.</li>
+            </ol>
+
+            <div style="text-align:center;font-weight:700;margin:8px 0 4px;">Pasal 2 — Jangka Waktu, Jasa &amp; Tata Cara Pembayaran</div>
+            <ol style="margin:0;padding-left:18px;">
+              <li style="margin-bottom:3px;">Dana kredit dipergunakan sepenuhnya untuk pengembangan usaha produktif milik Pihak Kedua.</li>
+              <li style="margin-bottom:3px;">Atas kredit ini dikenakan jasa tetap sebesar <b>${l.jasaPersen}% per bulan</b> dari pokok pinjaman dengan jangka waktu <b>${l.tenor} bulan</b>.</li>
+              <li style="margin-bottom:3px;">Pihak Kedua wajib membayar angsuran setiap tanggal <b>${tglAngsuran}</b> sebesar <b>${formatRp(pokokBln + jasaBln)}/bulan</b> (Pokok <b>${formatRp(pokokBln)}</b> + Jasa <b>${formatRp(jasaBln)}</b>) hingga lunas sesuai jadwal angsuran terlampir.</li>
+              <li style="margin-bottom:3px;">Apabila terjadi keterlambatan pembayaran, urutan pengalokasian setoran mengikuti ketentuan: kewajiban jasa terlebih dahulu, tunggakan pokok, lalu pokok berjalan.</li>
+            </ol>
+
+            <div style="text-align:center;font-weight:700;margin:8px 0 4px;">Pasal 3 — Agunan / Jaminan &amp; Penjamin</div>
+            <ol style="margin:0;padding-left:18px;">
+              <li style="margin-bottom:3px;">Sebagai jaminan pelunasan kredit ini, Pihak Kedua menyerahkan dokumen agunan berupa: <b>${ag.jenis || 'Tanpa Agunan'}</b>${ag.noBukti ? `, Nomor Bukti: <b>${ag.noBukti}</b>` : ''}${ag.atasNama ? `, Atas Nama: <b>${ag.atasNama}</b>` : ''}${ag.nilaiTaksiran > 0 ? `, dengan Nilai Taksiran <b>${formatRp(ag.nilaiTaksiran)}</b>` : ''}${ag.keterangan ? ` (${ag.keterangan})` : ''}.</li>
+              <li style="margin-bottom:3px;">Dokumen asli agunan disimpan secara aman oleh Pihak Pertama dan wajib dikembalikan utuh kepada Pihak Kedua segera setelah seluruh kewajiban pokok, jasa, dan denda dinyatakan LUNAS.</li>
+              <li style="margin-bottom:3px;">Penjamin (${pj.nama || '-'}) menyatakan menyetujui perjanjian ini dan turut bertanggung jawab menyelesaikan kewajiban apabila Pihak Kedua wanprestasi. Perselisihan diselesaikan secara musyawarah atau melalui Pengadilan Negeri setempat.</li>
+            </ol>
+
+            <div class="print-avoid-break" style="margin-top:14px;">
+              <div style="text-align:right;margin-bottom:10px;">Ditandatangani pada Tanggal <b>${formatDateLongID(tglAkad)}</b></div>
+              <table style="width:100%;border-collapse:collapse;text-align:center;font-size:11px;">
+                <tr>
+                  <td style="width:25%;vertical-align:top;">
+                    <div>Mengetahui,</div>
+                    <div style="font-weight:700;">Direktur BUMDESMA</div>
+                    <div style="height:54px;"></div>
+                    <div style="font-weight:700;text-decoration:underline;">${p.direktur}</div>
+                  </td>
+                  <td style="width:25%;vertical-align:top;">
+                    <div>&nbsp;</div>
+                    <div style="font-weight:700;">Pihak Pertama</div>
+                    <div style="height:54px;display:flex;align-items:center;justify-content:center;">
+                      <span style="border:1px dashed #64748b;padding:3px 6px;font-size:8.5px;color:#475569;">Materai Rp.10.000</span>
+                    </div>
+                    <div style="font-weight:700;text-decoration:underline;">${pihakPertamaNama}</div>
+                  </td>
+                  <td style="width:25%;vertical-align:top;">
+                    <div>&nbsp;</div>
+                    <div style="font-weight:700;">Pihak Kedua (Debitur)</div>
+                    <div style="height:54px;display:flex;align-items:center;justify-content:center;">
+                      <span style="border:1px dashed #64748b;padding:3px 6px;font-size:8.5px;color:#475569;">Materai Rp.10.000</span>
+                    </div>
+                    <div style="font-weight:700;text-decoration:underline;">${pihakKeduaNama}</div>
+                  </td>
+                  <td style="width:25%;vertical-align:top;">
+                    <div>Menyetujui,</div>
+                    <div style="font-weight:700;">Penjamin (${pj.hubungan || 'Pasangan'})</div>
+                    <div style="height:54px;"></div>
+                    <div style="font-weight:700;text-decoration:underline;">${pj.nama || '……………………'}</div>
+                  </td>
+                </tr>
+              </table>
+            </div>
+          </div>
+        `;
+        if (includeLampiran) {
+          htmlPrg += `
+            <div class="print-page-break" style="font-family:'Times New Roman', Times, serif; color:#000; font-size:11.5px; line-height:1.4;">
+              ${buildSPKKopSuratHTML()}
+              <div style="text-align:center;font-size:13px;font-weight:700;text-decoration:underline;margin-bottom:10px;">LAMPIRAN JADWAL ANGSURAN &amp; TANDA TERIMA DANA PERORANGAN</div>
+              <table class="print-table" style="font-size:10.5px;">
+                <tr><th>Debitur Perorangan</th><td><b>${pihakKeduaNama}</b> (NIK: ${pemohon.nik || '-'})</td><th>No. SPK</th><td style="font-family:monospace;"><b>${l.noSPK || '-'}</b></td></tr>
+                <tr><th>Plafon Diterima</th><td><b>${formatRp(l.plafonDisetujui)}</b> (${terbilangRupiah(l.plafonDisetujui)})</td><th>Agunan</th><td>${ag.jenis || '-'} (${ag.noBukti || '-'})</td></tr>
+              </table>
+              <table class="print-table" style="font-size:10.5px;">
+                <thead><tr><th style="text-align:center;">Ke</th><th>Jatuh Tempo</th><th style="text-align:right;">Pokok</th><th style="text-align:right;">Jasa (${l.jasaPersen}%)</th><th style="text-align:right;">Total Setoran</th></tr></thead>
+                <tbody>
+                  ${jad.map(r => `<tr><td style="text-align:center;">${r.ke}</td><td>${formatDateID(r.tglJatuhTempo)}</td><td style="text-align:right;">${formatRp(r.pokok)}</td><td style="text-align:right;">${formatRp(r.jasa)}</td><td style="text-align:right;font-weight:700;">${formatRp(r.total)}</td></tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          `;
+        }
+        return htmlPrg;
+      }
+
       let html = `
         <div style="font-family:'Times New Roman', Times, serif; color:#000; font-size:11.5px; line-height:1.45; text-align:justify;">
           ${buildSPKKopSuratHTML()}
@@ -15548,30 +16314,36 @@
         <div style="font-family:Arial, Helvetica, sans-serif;color:#000;font-size:10px;line-height:1.3;">
           ${headerHtml}
 
-          <!-- IDENTITAS KELOMPOK & KREDIT -->
-          <table style="width:100%;border-collapse:collapse;margin-bottom:6px;font-size:10px;">
-            <tr>
-              <td style="width:21%;padding:2px 0;font-weight:700;">Nama Kelompok Peminjam</td>
-              <td style="width:2%;padding:2px 0;">:</td>
-              <td style="width:31%;padding:2px 0;font-weight:800;text-transform:uppercase;">${g?.nama || '-'}</td>
-              <td style="width:18%;padding:2px 0;font-weight:700;">Sumber Dana</td>
-              <td style="width:2%;padding:2px 0;">:</td>
-              <td style="width:26%;padding:2px 0;font-weight:700;">${fundLabel(l.sumberDana)}</td>
-            </tr>
-            <tr>
-              <td style="padding:2px 0;font-weight:700;">Ketua Kelompok</td>
-              <td>:</td>
-              <td style="font-weight:700;text-transform:uppercase;">${g?.pengurus?.ketua?.nama || '-'}</td>
-              <td style="padding:2px 0;font-weight:700;">Nomor BAV (Verifikasi)</td>
-              <td>:</td>
-              <td style="font-family:monospace;font-weight:700;">${l.noBAV || '-'}</td>
-            </tr>
-            <tr>
-              <td style="padding:2px 0;font-weight:700;">Alamat Kelompok</td>
-              <td>:</td>
-              <td colspan="4" style="text-transform:uppercase;">${g ? getGroupAddressParts(g).full : '-'}</td>
-            </tr>
-          </table>
+          <!-- IDENTITAS PEMINJAM (KELOMPOK / PERORANGAN) & KREDIT -->
+          ${(() => {
+            const isPrgKs = isPeroranganLoan(l, g);
+            const agKs = l.agunan || g?.agunan;
+            return `
+              <table style="width:100%;border-collapse:collapse;margin-bottom:6px;font-size:10px;">
+                <tr>
+                  <td style="width:21%;padding:2px 0;font-weight:700;">${isPrgKs ? 'Nama Debitur Perorangan' : 'Nama Kelompok Peminjam'}</td>
+                  <td style="width:2%;padding:2px 0;">:</td>
+                  <td style="width:31%;padding:2px 0;font-weight:800;text-transform:uppercase;">${isPrgKs ? (g?.pengurus?.ketua?.nama || g?.nama || '-') : (g?.nama || '-')}</td>
+                  <td style="width:18%;padding:2px 0;font-weight:700;">Sumber Dana / Skema</td>
+                  <td style="width:2%;padding:2px 0;">:</td>
+                  <td style="width:26%;padding:2px 0;font-weight:700;">${fundLabel(l.sumberDana)} (${isPrgKs ? 'Perorangan' : 'Kelompok'})</td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 0;font-weight:700;">${isPrgKs ? 'Penjamin / Pasangan' : 'Ketua Kelompok'}</td>
+                  <td>:</td>
+                  <td style="font-weight:700;text-transform:uppercase;">${isPrgKs ? (l.penjamin?.nama || g?.penjamin?.nama || g?.pengurus?.ketua?.namaPasangan || '-') : (g?.pengurus?.ketua?.nama || '-')}</td>
+                  <td style="padding:2px 0;font-weight:700;">Nomor BAV (Verifikasi)</td>
+                  <td>:</td>
+                  <td style="font-family:monospace;font-weight:700;">${l.noBAV || '-'}</td>
+                </tr>
+                <tr>
+                  <td style="padding:2px 0;font-weight:700;">${isPrgKs ? 'Alamat Peminjam' : 'Alamat Kelompok'}</td>
+                  <td>:</td>
+                  <td colspan="4" style="text-transform:uppercase;">${g ? getGroupAddressParts(g).full : '-'}${isPrgKs && agKs?.jenis ? ` | AGUNAN: ${agKs.jenis} (${agKs.noBukti || '-'})` : ''}</td>
+                </tr>
+              </table>
+            `;
+          })()}
 
           <div style="border:1.5px solid #0f172a;padding:5px 8px;margin-bottom:8px;background:#f8fafc;">
             <div style="font-weight:800;font-size:10px;letter-spacing:0.5px;border-bottom:1px solid #94a3b8;padding-bottom:2px;margin-bottom:4px;">DATA KREDIT (HASIL VERIFIKASI)</div>
