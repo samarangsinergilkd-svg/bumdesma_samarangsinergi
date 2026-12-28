@@ -839,13 +839,19 @@
     }
 
     function syncDesaListFromSettings() {
-      if (APP_STATE && APP_STATE.settings && Array.isArray(APP_STATE.settings.daftarDesa) && APP_STATE.settings.daftarDesa.length > 0) {
-        DESA_SAMARANG = [...APP_STATE.settings.daftarDesa];
+      const isClean = !!APP_STATE?.settings?.isCleanReset;
+      if (APP_STATE && APP_STATE.settings && Array.isArray(APP_STATE.settings.daftarDesa)) {
+        if (APP_STATE.settings.daftarDesa.length > 0 || isClean) {
+          DESA_SAMARANG = [...APP_STATE.settings.daftarDesa];
+        } else {
+          APP_STATE.settings.daftarDesa = [...DESA_SAMARANG];
+        }
       } else if (APP_STATE && APP_STATE.settings) {
-        APP_STATE.settings.daftarDesa = [...DESA_SAMARANG];
+        APP_STATE.settings.daftarDesa = isClean ? [] : [...DESA_SAMARANG];
+        if (isClean) DESA_SAMARANG = [];
       }
-      const nm = APP_STATE?.settings?.namaLembaga || 'BUMDesma LKD';
-      const wil = APP_STATE?.settings?.wilayah || 'Kec. Samarang, Kab. Garut';
+      const nm = APP_STATE?.settings?.namaLembaga || (isClean ? 'Belum Diatur (Data Kosong)' : 'BUMDesma LKD');
+      const wil = APP_STATE?.settings?.wilayah || (isClean ? 'Silakan Setup Awal / Import Backup' : 'Kec. Samarang, Kab. Garut');
       const tb = getActiveFiscalYear();
       const sbNm = document.getElementById('sidebar-lembaga-name');
       const lgNm = document.getElementById('login-lembaga-name');
@@ -854,7 +860,7 @@
       const hdrTb = document.getElementById('header-tahun-buku-val');
       if (sbNm) sbNm.textContent = nm.replace(/ LKD$/i, '');
       if (lgNm) lgNm.textContent = nm;
-      if (lgWl) lgWl.textContent = `Transformasi UPK PNPM-MPd • ${wil}`;
+      if (lgWl) lgWl.textContent = isClean ? wil : `Transformasi UPK PNPM-MPd • ${wil}`;
       if (hdrTb) hdrTb.textContent = tb;
       if (ftEl) ftEl.innerHTML = `© ${tb} <b class="text-slate-600">${nm}</b> • ${wil} • Tahun Buku Aktif: <b class="text-emerald-700">${tb}</b>`;
     }
@@ -1603,12 +1609,14 @@
         if (j.type === 'PENCAIRAN') {
           const loan = (APP_STATE.loans || []).find(l => l.id === j.refId);
           const desa = findDesaByGroupId(loan?.groupId);
+          if (!deltaMap[desa]) deltaMap[desa] = { dbmCair: 0, dbmPokok: 0, dbmJasa: 0, lkdCair: 0, lkdPokok: 0, lkdJasa: 0 };
           const amt = (j.lines || []).filter(l => l.account === 'PIUTANG_DBM' || l.account === 'PIUTANG_DESA').reduce((s, l) => s + (Number(l.debit) || 0), 0);
           if (j.fund === 'DBM') deltaMap[desa].dbmCair += amt;
           else if (j.fund === 'MODAL_DESA') deltaMap[desa].lkdCair += amt;
         } else if (j.type === 'SETORAN_KASIR') {
           const pay = (APP_STATE.payments || []).find(p => p.id === j.refId);
           const desa = findDesaByGroupId(pay?.groupId);
+          if (!deltaMap[desa]) deltaMap[desa] = { dbmCair: 0, dbmPokok: 0, dbmJasa: 0, lkdCair: 0, lkdPokok: 0, lkdJasa: 0 };
           const pok = (j.lines || []).filter(l => l.account === 'PIUTANG_DBM' || l.account === 'PIUTANG_DESA').reduce((s, l) => s + (Number(l.credit) || 0), 0);
           const jas = (j.lines || []).filter(l => l.account === 'PEND_JASA_DBM' || l.account === 'PEND_JASA_DESA').reduce((s, l) => s + (Number(l.credit) || 0), 0);
           if (j.fund === 'DBM') { deltaMap[desa].dbmPokok += pok; deltaMap[desa].dbmJasa += jas; }
@@ -1793,6 +1801,32 @@
     function ensureV24Defaults() {
       if (!APP_STATE) return;
       if (!APP_STATE.settings) APP_STATE.settings = {};
+      const isClean = !!APP_STATE.settings.isCleanReset;
+      if (!Array.isArray(APP_STATE.groups)) APP_STATE.groups = [];
+      if (!Array.isArray(APP_STATE.loans)) APP_STATE.loans = [];
+      if (!Array.isArray(APP_STATE.payments)) APP_STATE.payments = [];
+      if (!Array.isArray(APP_STATE.journals)) APP_STATE.journals = [];
+      if (!Array.isArray(APP_STATE.assets)) APP_STATE.assets = [];
+      if (!Array.isArray(APP_STATE.auditLogs)) APP_STATE.auditLogs = [];
+      if (!APP_STATE.excelRekap || typeof APP_STATE.excelRekap !== 'object') {
+        APP_STATE.excelRekap = {
+          periode: '', cutoffDate: '',
+          lppDapm: [], lppSpp: [], lppUep: [], lppLkd: [],
+          kolDapm: [], kolSpp: [], kolUep: [], kolLkd: [],
+          form84a: [], modalDesaLkd: [],
+          rincianBank: { bankOps: { rek: '', saldo: 0 }, bankDbm: { rek: '', saldo: 0 }, bankLkd: { rek: '', saldo: 0 } },
+          rincianPinjamanDbm: { uep: 0, spp: 0, bumdesma: 0, total: 0 },
+          rincianModalDbm: { blmUep: 0, blmSpp: 0, op2Persen: 0, total: 0 },
+          biayaDibayarDimuka: { perolehan: 0, akumAmortisasi: 0, nilaiBuku: 0 },
+          alokasiDesaSerahTerima: { prasarana: 0, pendidikan: 0, kesehatan: 0, kegLain: 0, opsDesa: 0, total: 0 }
+        };
+      } else {
+        if (!APP_STATE.excelRekap.rincianBank) APP_STATE.excelRekap.rincianBank = { bankOps: { rek: '', saldo: 0 }, bankDbm: { rek: '', saldo: 0 }, bankLkd: { rek: '', saldo: 0 } };
+        if (!APP_STATE.excelRekap.rincianPinjamanDbm) APP_STATE.excelRekap.rincianPinjamanDbm = { uep: 0, spp: 0, bumdesma: 0, total: 0 };
+        if (!APP_STATE.excelRekap.rincianModalDbm) APP_STATE.excelRekap.rincianModalDbm = { blmUep: 0, blmSpp: 0, op2Persen: 0, total: 0 };
+        if (!APP_STATE.excelRekap.biayaDibayarDimuka) APP_STATE.excelRekap.biayaDibayarDimuka = { perolehan: 0, akumAmortisasi: 0, nilaiBuku: 0 };
+        if (!APP_STATE.excelRekap.alokasiDesaSerahTerima) APP_STATE.excelRekap.alokasiDesaSerahTerima = { prasarana: 0, pendidikan: 0, kesehatan: 0, kegLain: 0, opsDesa: 0, total: 0 };
+      }
       if (!Array.isArray(APP_STATE.settings.tenorPresets) || APP_STATE.settings.tenorPresets.length === 0) {
         APP_STATE.settings.tenorPresets = getDefaultTenorPresets();
       }
@@ -1803,7 +1837,7 @@
         APP_STATE.insurance = {
           premiPerJuta: 10000,
           premiPersenDefault: 1.0,
-          namaPengelola: 'Pengurus Pengelola Asuransi Kredit BUMDesma',
+          namaPengelola: isClean ? '' : 'Pengurus Pengelola Asuransi Kredit BUMDesma',
           entries: []
         };
       }
@@ -1815,7 +1849,7 @@
       }
       APP_STATE.insurance.premiPersenDefault = Number((APP_STATE.insurance.premiPerJuta / 10000).toFixed(2));
       if (!APP_STATE.settings.pejabat) APP_STATE.settings.pejabat = {};
-      if (!APP_STATE.settings.pejabat.managerOperasional) {
+      if (!isClean && !APP_STATE.settings.pejabat.managerOperasional) {
         APP_STATE.settings.pejabat.managerOperasional = 'Dede Mulyadi';
       }
       if (!Array.isArray(APP_STATE.verificationSchedules)) {
@@ -1826,7 +1860,7 @@
       }
       if (Array.isArray(APP_STATE.users)) {
         const hasOpr = APP_STATE.users.some(u => u.role === 'operasional');
-        if (!hasOpr && APP_STATE.users.length <= 5) {
+        if (!isClean && !hasOpr && APP_STATE.users.length <= 5) {
           APP_STATE.users.push({
             id: 'USR-6', role: 'operasional', username: 'operasional', password: '1234',
             displayName: APP_STATE.settings.pejabat.managerOperasional || 'Dede Mulyadi',
@@ -1858,14 +1892,14 @@
       if (!APP_STATE.settings.tahunBukuAktif) {
         APP_STATE.settings.tahunBukuAktif = 2026;
       }
-      if (!APP_STATE.settings.wilayah) {
+      if (!isClean && !APP_STATE.settings.wilayah) {
         APP_STATE.settings.wilayah = 'Kec. Samarang, Kab. Garut';
       }
       if (!Array.isArray(APP_STATE.settings.closedMonths)) {
         APP_STATE.settings.closedMonths = [];
       }
       if (!Array.isArray(APP_STATE.settings.depreciationPostedMonths)) {
-        APP_STATE.settings.depreciationPostedMonths = ['2026-11'];
+        APP_STATE.settings.depreciationPostedMonths = isClean ? [] : ['2026-11'];
       }
       if (!APP_STATE.settings.ckpnRates) {
         APP_STATE.settings.ckpnRates = { k1: 0, k2: 10, k3: 25, k4: 50, k5: 100 };
@@ -1886,7 +1920,7 @@
           showLogo: false,
           cutPaper: true,
           headerSub: '',
-          footerText: 'Simpan struk ini & cocokkan pada Kartu Setoran Kelompok',
+          footerText: isClean ? '' : 'Simpan struk ini & cocokkan pada Kartu Setoran Kelompok',
           lastDeviceName: ''
         };
       }
@@ -12335,28 +12369,7 @@
     }
 
     function startCleanBumdesmaInstall() {
-      askConfirm(
-        'Kosongkan Seluruh Data untuk Instalasi BUMDesma Baru?',
-        'Seluruh data kelompok, pinjaman, kuitansi, aset, dan jurnal Samarang Sinergi akan dikosongkan menjadi Rp 0. Gunakan ini hanya saat menyerahkan aplikasi ke BUMDesma kecamatan lain.',
-        () => {
-          APP_STATE.groups = [];
-          APP_STATE.loans = [];
-          APP_STATE.payments = [];
-          APP_STATE.journals = [];
-          APP_STATE.assets = [];
-          APP_STATE.excelRekap = { periode: 'Belum Cut-Off', lppDapm: [], lppSpp: [], lppUep: [], lppLkd: [], kolDapm: [], kolSpp: [], kolUep: [], kolLkd: [], form84a: [], modalDesaLkd: [] };
-          APP_STATE.settings.namaLembaga = 'BUMDesma Bersama LKD (Baru)';
-          APP_STATE.settings.wilayah = 'Kecamatan Anda, Kabupaten Anda';
-          APP_STATE.settings.tahunBukuAktif = 2027;
-          APP_STATE.auditLogs = [{ id: uid('AUD'), timestamp: nowTimestamp(), user: currentUser?.displayName || 'Direktur', role: 'Direktur', module: 'Instalasi Bersih', action: 'Deploy Baru', detail: 'Inisialisasi instalasi kosong siap diisi Saldo Awal Cut-Off (ASLAM DigiArtha)' }];
-          reportFilter = { dateFrom: '2027-01-01', dateTo: '2027-12-31' };
-          syncDesaListFromSettings();
-          saveState();
-          migrasiActiveTab = 'wilayah';
-          showToast('Instalasi bersih siap! Silakan isi Profil Wilayah & Saldo Awal Cut-Off.');
-          renderSidebar(); renderCurrentPage();
-        }
-      );
+      openFullResetModal();
     }
 
     // =========================================================================
@@ -12767,6 +12780,8 @@
       } else {
         const bkp = getBackupReminderStatus();
         const plainCnt = (APP_STATE.users || []).filter(u => u.password && !String(u.password).startsWith('sha256:')).length;
+        const sumAudit = summarizeStateForAudit(APP_STATE);
+        const extraKeysCnt = Object.keys(collectExtraLocalStorage()).length;
         el.innerHTML = `
           <div class="space-y-5 text-xs">
             <div class="p-4 rounded-2xl bg-slate-50 border flex flex-wrap items-center justify-between gap-3">
@@ -12785,40 +12800,84 @@
                   <div class="text-[10px] font-bold uppercase text-slate-500">Periode Bulanan Dikunci</div>
                   <div class="font-extrabold text-sm text-slate-900 mt-0.5">${(s.closedMonths || []).length} Bulan</div>
                 </div>
+                <div class="h-8 w-px bg-slate-200 hidden sm:block"></div>
+                <div>
+                  <div class="text-[10px] font-bold uppercase text-slate-500">Posisi Neraca Aktif</div>
+                  <div class="font-extrabold text-sm ${sumAudit.isBalanced ? 'text-emerald-700' : 'text-rose-700'} mt-0.5 tabular-nums">${formatRp(sumAudit.totalAktiva)} (${sumAudit.isBalanced ? 'Balance' : 'Selisih'})</div>
+                </div>
               </div>
               <div class="flex flex-wrap gap-2">
                 ${plainCnt > 0 ? `<button type="button" onclick="encryptAllUserPasswords()" class="px-3.5 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-bold transition">Enkripsi Semua Password (SHA-256)</button>` : ''}
                 <button type="button" onclick="migrasiActiveTab='tutup_buku'; navigate('migrasi')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border font-bold text-slate-800 transition">Kelola Kunci Periode Bulanan →</button>
               </div>
             </div>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-5 text-xs">
-            <div class="bg-white rounded-2xl border p-5 shadow-sm flex flex-col justify-between space-y-4">
-              <div class="space-y-1.5">
-                <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center"><i data-lucide="download" class="w-5 h-5"></i></div>
-                <h3 class="font-bold text-slate-900 text-sm">Backup Data Penuh (JSON)</h3>
-                <p class="text-[11px] text-slate-500">Unduh arsip lengkap seluruh database (Kelompok, Pinjaman, Jurnal, Kuitansi, Inventaris, Asuransi &amp; Akun terenkripsi SHA-256) ke komputer Anda.</p>
+
+            <!-- RINGKASAN CAKUPAN AUDIT 100% DATA APLIKASI -->
+            <div class="bg-white rounded-2xl border p-4 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="font-bold text-slate-900 text-xs">Inventaris Cakupan Backup, Reset &amp; Import (100% Seluruh Modul Tanpa Terkecuali)</div>
+                  <div class="text-[11px] text-slate-500">Seluruh 14 modul internal + ${extraKeysCnt} data penyimpanan lokal (tema, cloud, filter) ikut ter-backup, ter-hapus saat Reset, dan masuk kembali saat Import.</div>
+                </div>
+                <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${s.isCleanReset ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}">
+                  ${s.isCleanReset ? 'STATUS: NOL BERSIH (TER-RESET)' : 'STATUS: AKTIF BERISI DATA'}
+                </span>
               </div>
-              <button onclick="downloadBackupJSON()" class="w-full py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold transition">Unduh Backup JSON</button>
+              <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-center">
+                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Kelompok</div><div class="font-extrabold text-slate-900">${sumAudit.groups}</div></div>
+                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Pinjaman/SPK</div><div class="font-extrabold text-slate-900">${sumAudit.loans}</div></div>
+                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Setoran Kasir</div><div class="font-extrabold text-slate-900">${sumAudit.payments}</div></div>
+                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Jurnal</div><div class="font-extrabold text-slate-900">${sumAudit.journals}</div></div>
+                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Inventaris</div><div class="font-extrabold text-slate-900">${sumAudit.assets}</div></div>
+                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Asuransi</div><div class="font-extrabold text-slate-900">${sumAudit.insuranceEntries}</div></div>
+                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Desa / LPP</div><div class="font-extrabold text-slate-900">${sumAudit.desa} / ${sumAudit.lppRows}</div></div>
+                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Jadwal Verif</div><div class="font-extrabold text-slate-900">${sumAudit.verificationSchedules}</div></div>
+                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Jadwal Cair</div><div class="font-extrabold text-slate-900">${sumAudit.disbursementSchedules}</div></div>
+                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Tutup Kas</div><div class="font-extrabold text-slate-900">${sumAudit.cashClosings}</div></div>
+                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Buku Narasi</div><div class="font-extrabold text-slate-900">${sumAudit.narrativeReports}</div></div>
+                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Akun User</div><div class="font-extrabold text-slate-900">${sumAudit.users}</div></div>
+                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Audit Trail</div><div class="font-extrabold text-slate-900">${sumAudit.auditLogs}</div></div>
+                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Storage Lokal</div><div class="font-extrabold text-slate-900">${extraKeysCnt} Key</div></div>
+              </div>
             </div>
 
-            <div class="bg-white rounded-2xl border p-5 shadow-sm flex flex-col justify-between space-y-4">
-              <div class="space-y-1.5">
-                <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center"><i data-lucide="upload" class="w-5 h-5"></i></div>
-                <h3 class="font-bold text-slate-900 text-sm">Restore Data dari Backup JSON</h3>
-                <p class="text-[11px] text-slate-500">Pulihkan data BUMDesma dari file arsip <code>.json</code> yang pernah diunduh. Struktur lama akan otomatis disesuaikan ke versi terbaru.</p>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5 text-xs">
+              <div class="bg-white rounded-2xl border border-blue-200 p-5 shadow-sm flex flex-col justify-between space-y-4">
+                <div class="space-y-1.5">
+                  <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center"><i data-lucide="download" class="w-5 h-5"></i></div>
+                  <h3 class="font-bold text-slate-900 text-sm">Backup Data Penuh 100% (JSON)</h3>
+                  <p class="text-[11px] text-slate-500">Mengunduh <b>seluruh data aplikasi tanpa terkecuali</b> (Kelompok, Pinjaman, Jurnal, Kuitansi, Inventaris, LPP 13 Desa, Asuransi Kredit, Jadwal, Tutup Kas, Buku Narasi, Logo, Pengaturan, Audit Trail &amp; Cache Lokal) dilengkapi <b>Checksum SHA-256</b>.</p>
+                </div>
+                <button onclick="downloadBackupJSON()" class="w-full py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold transition">Backup Semua Data (JSON)</button>
               </div>
-              <label class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-emerald-700 text-white font-bold text-center cursor-pointer transition">Pilih File Restore JSON<input type="file" accept=".json" onchange="restoreBackupJSON(event)" class="hidden" /></label>
+
+              <div class="bg-white rounded-2xl border border-emerald-200 p-5 shadow-sm flex flex-col justify-between space-y-4">
+                <div class="space-y-1.5">
+                  <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center"><i data-lucide="upload" class="w-5 h-5"></i></div>
+                  <h3 class="font-bold text-slate-900 text-sm">Import / Restore Semua Data (JSON)</h3>
+                  <p class="text-[11px] text-slate-500">Memulihkan kembali <b>100% seluruh data</b> dari file backup <code>.json</code> dengan pratinjau audit, cek keutuhan SHA-256, dan verifikasi keseimbangan Neraca sebelum diterapkan. Mendukung format lama &amp; terbaru.</p>
+                </div>
+                <label class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-center cursor-pointer transition">Import / Restore Data JSON<input type="file" accept=".json" onchange="restoreBackupJSON(event)" class="hidden" /></label>
+              </div>
+
+              <div class="bg-white rounded-2xl border border-rose-300 p-5 shadow-sm flex flex-col justify-between space-y-4">
+                <div class="space-y-1.5">
+                  <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center"><i data-lucide="trash-2" class="w-5 h-5"></i></div>
+                  <h3 class="font-bold text-rose-950 text-sm">Reset Total (Hapus Semua Data)</h3>
+                  <p class="text-[11px] text-slate-500">Menghapus <b>100% seluruh data tanpa ada yang tertinggal</b> hingga saldo Rp 0 (Kelompok, Pinjaman, Jurnal, Kuitansi, Aset, Asuransi, LPP, Narasi, Audit &amp; <code>localStorage</code>) dan tetap bersih meski halaman di-refresh (F5).</p>
+                </div>
+                <button onclick="openFullResetModal()" class="w-full py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold transition">Reset &amp; Hapus Semua Data</button>
+              </div>
             </div>
 
-            <div class="bg-white rounded-2xl border border-amber-200 p-5 shadow-sm flex flex-col justify-between space-y-4">
-              <div class="space-y-1.5">
-                <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center"><i data-lucide="rotate-ccw" class="w-5 h-5"></i></div>
-                <h3 class="font-bold text-amber-950 text-sm">Reset ke Data Migrasi Resmi Nov 2026</h3>
-                <p class="text-[11px] text-slate-500">Kembalikan pembukuan ke posisi awal migrasi resmi Laporan Bulan 11 (30 November 2026, Balance 100%). Disarankan backup terlebih dahulu.</p>
+            <!-- Opsi Sekunder: Muat Ulang Data Awal Migrasi Samarang Nov 2026 -->
+            <div class="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="font-bold text-amber-950 text-xs">Opsi Tambahan: Muat Ulang Data Bawaan Migrasi Resmi Nov 2026</div>
+                <div class="text-[11px] text-amber-900/80">Gunakan hanya jika ingin mengisi ulang aplikasi dengan data bawaan Laporan Bulan 11.xlsx per 30 November 2026 (bukan hapus kosong).</div>
               </div>
-              <button onclick="resetSimulasi()" class="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold transition">Reset Data Migrasi</button>
+              <button type="button" onclick="resetSimulasi()" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition">Muat Data Migrasi Nov 2026</button>
             </div>
-          </div>
           </div>
         `;
       }
@@ -13266,46 +13325,590 @@
       });
     }
 
+    // =========================================================================
+    // FULL BACKUP (100%), ZERO-RESIDUAL RESET (100% KOSONG) & FULL IMPORT ENGINE
+    // =========================================================================
+    const FULL_BACKUP_SCHEMA_VERSION = 'ASLAM_LKD_FULL_BACKUP_V2';
+    let pendingFullRestorePayload = null;
+
+    function createZeroEmptyState() {
+      const currentYear = new Date().getFullYear();
+      const preservedDirector = (APP_STATE?.users || []).find(u => u.role === 'direktur');
+      const cleanDirector = {
+        id: 'USR-1',
+        role: 'direktur',
+        username: preservedDirector?.username || 'direktur',
+        password: preservedDirector?.password || '1234',
+        displayName: 'Administrator / Direktur',
+        jabatanLabel: 'Direktur',
+        permissions: getDefaultPermissionsForRole('direktur')
+      };
+
+      return {
+        settings: {
+          isCleanReset: true,
+          namaLembaga: '',
+          alamat: '',
+          telepon: '',
+          wilayah: '',
+          noBadanHukum: '',
+          skKemenkumham: '',
+          logoDataUrl: '',
+          tahunBukuAktif: currentYear,
+          daftarDesa: [],
+          jasaDefault: 1.5,
+          dendaPerHariPersen: 0,
+          shuAlloc: { modal: 0, pades: 0, sosial: 0, pengelola: 0, pengawas: 0 },
+          pejabat: {
+            direktur: '',
+            managerTU: '',
+            managerOperasional: '',
+            managerKeuangan: '',
+            stafKasir: '',
+            stafPenagihan: '',
+            ketuaTV: '',
+            badanPenasehat: '',
+            badanPengawas: '',
+            ketuaUPDB: '',
+            jabatanUPDB: '',
+            alamatUPDB: ''
+          },
+          tenorPresets: getDefaultTenorPresets(),
+          iptwConfig: getDefaultIptwConfig(),
+          showQuickLoginOnHome: true,
+          closedMonths: [],
+          closedYears: [],
+          depreciationPostedMonths: [],
+          ckpnRates: { k1: 0, k2: 10, k3: 25, k4: 50, k5: 100 },
+          hashPasswordsEnabled: true,
+          lastBackupAt: '',
+          v34NarrativeMenuMigrated: true,
+          thermalPrinter: {
+            connectionMode: 'BROWSER',
+            paperWidth: '58mm',
+            fontSize: 11,
+            baudRate: 9600,
+            autoPrint: false,
+            showLogo: false,
+            cutPaper: true,
+            headerSub: '',
+            footerText: '',
+            lastDeviceName: ''
+          }
+        },
+        users: [cleanDirector],
+        groups: [],
+        loans: [],
+        payments: [],
+        journals: [],
+        assets: [],
+        verificationSchedules: [],
+        disbursementSchedules: [],
+        cashClosings: [],
+        narrativeReports: {},
+        insurance: {
+          premiPerJuta: 10000,
+          premiPersenDefault: 1.0,
+          maxUsiaAsuransi: 60,
+          namaPengelola: '',
+          entries: []
+        },
+        excelRekap: {
+          periode: '',
+          cutoffDate: '',
+          lppDapm: [],
+          lppSpp: [],
+          lppUep: [],
+          lppLkd: [],
+          kolDapm: [],
+          kolSpp: [],
+          kolUep: [],
+          kolLkd: [],
+          form84a: [],
+          modalDesaLkd: [],
+          rincianBank: {
+            bankOps: { rek: '', saldo: 0 },
+            bankDbm: { rek: '', saldo: 0 },
+            bankLkd: { rek: '', saldo: 0 }
+          },
+          rincianPinjamanDbm: { uep: 0, spp: 0, bumdesma: 0, total: 0 },
+          rincianModalDbm: { blmUep: 0, blmSpp: 0, op2Persen: 0, total: 0 },
+          biayaDibayarDimuka: { perolehan: 0, akumAmortisasi: 0, nilaiBuku: 0 },
+          alokasiDesaSerahTerima: { prasarana: 0, pendidikan: 0, kesehatan: 0, kegLain: 0, opsDesa: 0, total: 0 }
+        },
+        auditLogs: []
+      };
+    }
+
+    function collectExtraLocalStorage() {
+      const extras = {};
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k !== STORAGE_KEY) {
+            extras[k] = localStorage.getItem(k);
+          }
+        }
+      } catch (e) {
+        console.warn('Gagal membaca extraLocalStorage:', e);
+      }
+      return extras;
+    }
+
+    function resetRuntimeMemoryState() {
+      const fy = getActiveFiscalYear();
+      globalFundFilter = 'ALL';
+      currentReportTab = 'neraca';
+      reportFilter = { dateFrom: `${fy}-01-01`, dateTo: `${fy}-12-31` };
+      assetFilterMode = 'ACTIVE';
+      kolekViewTab = 'rekap_excel';
+      kasirState = {
+        mode: 'spk', selectedLoanId: '', selectedLegacyGroupId: '', legacyFund: 'DBM',
+        inputTab: 'kolektif', searchHistory: '', filterMethod: 'ALL', searchTarget: '',
+        historyScope: 'today', posFullscreen: false
+      };
+      smartUpkImportBuffer = null;
+      if (typeof kelompokImportBuffer !== 'undefined') {
+        kelompokImportBuffer = { fileName: '', mode: 'fill_empty', parsedGroups: [], warnings: [], totalMembers: 0 };
+      }
+      kelompokUIState = { activeTab: 'kelompok', jenisNasabah: 'ALL', searchGroup: '', filterDesa: 'ALL', searchMember: '', filterMemberStatus: 'ALL' };
+      insuranceFilter = { dateFrom: `${fy}-01-01`, dateTo: todayISO(), type: 'ALL', metode: 'ALL' };
+      insuranceClaimUI = { loanId: '', memberIdx: '0', claimType: 'KLAIM_ANGGOTA' };
+      asuransiPremiUI = { search: '', status: 'ALL', payDate: todayISO(), payMetode: 'TUNAI' };
+      if (typeof migrasiPinjamanUI !== 'undefined') migrasiPinjamanUI = { kategori: 'BERJALAN', search: '', filterKat: 'ALL' };
+      akunUIState = { search: '', group: 'ALL', showPasswords: false };
+      document.body.classList.remove('kasir-pos-mode');
+      syncFundFilterUI();
+    }
+
+    function syncActiveUserHeaderUI(user) {
+      if (!user) return;
+      ensureUserPermissions(user);
+      const rm = getRoleMeta(user.role);
+      const badge = document.getElementById('header-user-badge');
+      if (badge) {
+        badge.className = `hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold ${rm.badge}`;
+        badge.innerHTML = `<i data-lucide="${rm.icon}" class="w-3.5 h-3.5"></i><span>${user.jabatanLabel || rm.label}</span>`;
+      }
+      const initials = (user.displayName || 'US').split(' ').filter(w => w && !w.endsWith('.')).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'US';
+      const avEl = document.getElementById('sidebar-user-avatar');
+      const nmEl = document.getElementById('sidebar-user-name');
+      const rlEl = document.getElementById('sidebar-user-role');
+      if (avEl) avEl.textContent = initials;
+      if (nmEl) nmEl.textContent = user.displayName;
+      if (rlEl) rlEl.textContent = rm.label;
+    }
+
+    function summarizeStateForAudit(stateObj) {
+      const prev = APP_STATE;
+      let acc = { totalAktiva: 0, totalPasiva: 0, selisih: 0, isBalanced: true };
+      let insSaldo = 0;
+      try {
+        APP_STATE = stateObj;
+        acc = computeAccounting('ALL');
+        insSaldo = computeInsuranceSummary().saldoAll;
+      } catch (_) {
+      } finally {
+        APP_STATE = prev;
+      }
+
+      const rk = stateObj?.excelRekap || {};
+      const lppRows = (rk.lppDapm?.length || 0) + (rk.lppSpp?.length || 0) + (rk.lppUep?.length || 0) + (rk.lppLkd?.length || 0);
+      return {
+        namaLembaga: stateObj?.settings?.namaLembaga || '(Belum Diatur / Kosong)',
+        tahunBuku: stateObj?.settings?.tahunBukuAktif || '-',
+        users: (stateObj?.users || []).length,
+        desa: (stateObj?.settings?.daftarDesa || []).length,
+        groups: (stateObj?.groups || []).length,
+        loans: (stateObj?.loans || []).length,
+        payments: (stateObj?.payments || []).length,
+        journals: (stateObj?.journals || []).length,
+        assets: (stateObj?.assets || []).length,
+        insuranceEntries: (stateObj?.insurance?.entries || []).length,
+        verificationSchedules: (stateObj?.verificationSchedules || []).length,
+        disbursementSchedules: (stateObj?.disbursementSchedules || []).length,
+        cashClosings: (stateObj?.cashClosings || []).length,
+        narrativeReports: Object.keys(stateObj?.narrativeReports || {}).length,
+        lppRows,
+        auditLogs: (stateObj?.auditLogs || []).length,
+        totalAktiva: Math.round(acc.totalAktiva || 0),
+        totalPasiva: Math.round(acc.totalPasiva || 0),
+        selisihNeraca: Math.round(acc.selisih || 0),
+        isBalanced: !!acc.isBalanced,
+        saldoAsuransi: Math.round(insSaldo || 0)
+      };
+    }
+
+    /**
+     * 1. BACKUP DATA 100% LENGKAP (TANPA TERKECUALI)
+     */
     function downloadBackupJSON() {
+      if (!APP_STATE) {
+        showToast('State aplikasi tidak ditemukan.', 'error');
+        return;
+      }
       ensureV24Defaults();
-      APP_STATE.settings.lastBackupAt = todayISO();
-      const safeExport = JSON.parse(JSON.stringify(APP_STATE));
-      (safeExport.users || []).forEach(u => {
+
+      const nowIso = new Date().toISOString();
+      APP_STATE.settings.lastBackupAt = nowIso;
+      logAudit('Backup & Restore', 'Unduh Full Backup JSON', `Mengunduh arsip penuh 100% seluruh modul & penyimpanan lokal Tahun Buku ${getActiveFiscalYear()}`);
+      saveState();
+
+      // Deep clone seluruh APP_STATE (menjamin semua 14 modul & seluruh key settings ikut terbackup)
+      const fullAppState = JSON.parse(JSON.stringify(APP_STATE));
+      (fullAppState.users || []).forEach(u => {
         if (u.password && !String(u.password).startsWith('sha256:')) u.password = hashPasswordV30(u.password);
       });
-      logAudit('Backup Data', 'Unduh Backup JSON', `Mengunduh arsip penuh JSON Tahun Buku ${getActiveFiscalYear()} (password terenkripsi SHA-256)`);
-      saveState();
+      const extraLocalStorage = collectExtraLocalStorage();
+      const uiState = {
+        reportFilter: { ...reportFilter },
+        globalFundFilter
+      };
+      const summary = summarizeStateForAudit(fullAppState);
+      const rawPayloadString = JSON.stringify({ appState: fullAppState, extraLocalStorage, uiState });
+      const checksumSha256 = typeof sha256Hex === 'function' ? sha256Hex(rawPayloadString) : '';
+
+      const backupPackage = {
+        schemaVersion: FULL_BACKUP_SCHEMA_VERSION,
+        storageKey: STORAGE_KEY,
+        exportedAt: nowIso,
+        exportedBy: currentUser ? `${currentUser.displayName} (${currentUser.role})` : 'Sistem',
+        checksumSha256,
+        summary,
+        extraStorageKeysCount: Object.keys(extraLocalStorage).length,
+        uiState,
+        appState: fullAppState,
+        extraLocalStorage
+      };
+
+      const blob = new Blob([JSON.stringify(backupPackage, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const safeName = (APP_STATE.settings.namaLembaga || 'BUMDesma_LKD')
+        .replace(/[^a-zA-Z0-9]+/g, '_')
+        .replace(/^_|_$/g, '');
+      const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
+
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([JSON.stringify(safeExport, null, 2)], { type: 'application/json' }));
-      a.download = `Backup_BUMDesma_TB${getActiveFiscalYear()}_${todayISO()}.json`;
+      a.href = url;
+      a.download = `FULL_BACKUP_${safeName}_TB${getActiveFiscalYear()}_${stamp}.json`;
+      document.body.appendChild(a);
       a.click();
-      showToast('✓ Backup JSON penuh berhasil diunduh & tanggal backup tercatat!');
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+      showToast(
+        `✓ Backup 100% selesai! (${summary.groups} klp, ${summary.loans} pinjaman, ${summary.payments} setoran, ${summary.journals} jurnal, ${summary.assets} aset, ${summary.insuranceEntries} asuransi, ${summary.narrativeReports} narasi + ${Object.keys(extraLocalStorage).length} data lokal)`
+      );
       if (currentRoute === 'dashboard' || currentRoute === 'pengaturan') renderCurrentPage();
     }
 
+    /**
+     * 2. IMPORT / RESTORE DATA 100% LENGKAP (MENDUKUNG FORMAT V2 & FORMAT LAMA)
+     */
     function restoreBackupJSON(e) {
-      const file = e.target.files[0]; if (!file) return;
-      const r = new FileReader();
-      r.onload = ev => {
+      const file = e?.target?.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
         try {
           const parsed = JSON.parse(ev.target.result);
-          if (!parsed || !parsed.settings || !Array.isArray(parsed.users)) throw new Error('Struktur JSON tidak valid');
-          APP_STATE = parsed;
-          ensureV24Defaults();
-          syncDesaListFromSettings();
-          saveState();
-          showToast('Data direstore');
-          renderCurrentPage();
+          let extractedState = null;
+          let extractedExtras = {};
+          let extractedUiState = null;
+          let checksumStatus = 'LEGACY';
+
+          if (parsed && parsed.schemaVersion === FULL_BACKUP_SCHEMA_VERSION && parsed.appState) {
+            extractedState = parsed.appState;
+            extractedExtras = parsed.extraLocalStorage || {};
+            extractedUiState = parsed.uiState || null;
+
+            if (parsed.checksumSha256 && typeof sha256Hex === 'function') {
+              const recomputed = sha256Hex(JSON.stringify({
+                appState: extractedState,
+                extraLocalStorage: extractedExtras,
+                uiState: extractedUiState
+              }));
+              checksumStatus = (recomputed === parsed.checksumSha256) ? 'VALID' : 'MISMATCH';
+            } else {
+              checksumStatus = 'NO_CHECKSUM';
+            }
+          } else if (parsed && parsed.settings && Array.isArray(parsed.users) && Array.isArray(parsed.journals)) {
+            extractedState = parsed;
+            extractedExtras = {};
+            extractedUiState = null;
+            checksumStatus = 'LEGACY';
+          } else {
+            throw new Error('Format file JSON bukan arsip backup aplikasi BUMDesma LKD.');
+          }
+
+          if (!extractedState.settings || !Array.isArray(extractedState.users) || !Array.isArray(extractedState.journals)) {
+            throw new Error('Struktur data inti (settings/users/journals) tidak lengkap.');
+          }
+
+          pendingFullRestorePayload = {
+            fileName: file.name,
+            exportedAt: parsed.exportedAt || '-',
+            exportedBy: parsed.exportedBy || '-',
+            checksumStatus,
+            uiState: extractedUiState,
+            appState: extractedState,
+            extraLocalStorage: extractedExtras
+          };
+
+          openConfirmRestoreModal(pendingFullRestorePayload);
         } catch (err) {
-          showToast('JSON tidak valid', 'error');
+          console.error('Gagal membaca file backup:', err);
+          showToast('File backup tidak valid / rusak: ' + err.message, 'error');
+        } finally {
+          if (e && e.target) e.target.value = '';
         }
       };
-      r.readAsText(file);
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    function openConfirmRestoreModal(payload) {
+      const sum = summarizeStateForAudit(payload.appState);
+      const extraCount = Object.keys(payload.extraLocalStorage || {}).length;
+      const badgeChecksum = payload.checksumStatus === 'VALID'
+        ? '<span class="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 font-bold text-[10px]">✓ SHA-256 VALID (UTUH 100%)</span>'
+        : payload.checksumStatus === 'MISMATCH'
+          ? '<span class="px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-200 border border-rose-400/40 font-bold text-[10px]">⚠ PERINGATAN: FILE PERNAH DIUBAH MANUAL</span>'
+          : '<span class="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/40 font-bold text-[10px]">FORMAT BACKUP LAMA (KOMPATIBEL)</span>';
+
+      const body = `
+        <div class="space-y-4 text-xs">
+          <div class="p-4 rounded-xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-[10px] text-amber-300 font-bold uppercase">Pratinjau Audit Sebelum Import / Restore</div>
+              <div class="font-bold text-sm mt-0.5 break-all">${payload.fileName}</div>
+              <div class="text-[11px] text-slate-300 mt-0.5">Lembaga: <b>${sum.namaLembaga}</b> • Tahun Buku: <b>${sum.tahunBuku}</b></div>
+            </div>
+            <div>${badgeChecksum}</div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div class="p-2.5 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Nasabah / Klp</div><div class="font-extrabold text-sm">${sum.groups}</div></div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Pinjaman / SPK</div><div class="font-extrabold text-sm">${sum.loans}</div></div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Setoran Kasir</div><div class="font-extrabold text-sm">${sum.payments}</div></div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Jurnal Akuntansi</div><div class="font-extrabold text-sm">${sum.journals}</div></div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Inventaris Aset</div><div class="font-extrabold text-sm">${sum.assets}</div></div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Asuransi Kredit</div><div class="font-extrabold text-sm">${sum.insuranceEntries}</div></div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Narasi / Tutup Kas</div><div class="font-extrabold text-sm">${sum.narrativeReports} / ${sum.cashClosings}</div></div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Desa / Akun / Lokal</div><div class="font-extrabold text-sm">${sum.desa} / ${sum.users} / ${extraCount}</div></div>
+          </div>
+
+          <div class="p-3.5 rounded-xl border ${sum.isBalanced ? 'bg-emerald-50 border-emerald-200 text-emerald-950' : 'bg-rose-50 border-rose-200 text-rose-950'}">
+            <div class="font-bold">Verifikasi Neraca Data Backup: ${sum.isBalanced ? 'BALANCE (Selisih Rp 0)' : 'TIDAK BALANCE (Selisih ' + formatRp(sum.selisihNeraca) + ')'}</div>
+            <div class="mt-0.5 tabular-nums">Total Aktiva: <b>${formatRp(sum.totalAktiva)}</b> | Total Pasiva: <b>${formatRp(sum.totalPasiva)}</b> | Saldo Asuransi: <b>${formatRp(sum.saldoAsuransi)}</b></div>
+          </div>
+
+          <p class="text-[11px] text-slate-600">Seluruh data saat ini akan dibersihkan terlebih dahulu lalu <b>diganti penuh 100%</b> dengan seluruh data dari file backup di atas agar tidak terjadi percampuran data.</p>
+        </div>
+      `;
+
+      openModal(
+        'Konfirmasi Import Full Backup Data',
+        body,
+        `
+          <button onclick="pendingFullRestorePayload=null; closeModal()" class="px-4 py-2 rounded-xl border text-xs font-semibold">Batal</button>
+          <button onclick="executeFullRestoreData()" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Pulihkan Semua Data (100%)</button>
+        `,
+        'max-w-2xl'
+      );
+    }
+
+    function executeFullRestoreData() {
+      if (!pendingFullRestorePayload || !pendingFullRestorePayload.appState) {
+        showToast('Tidak ada file backup yang siap dipulihkan.', 'error');
+        return;
+      }
+
+      const payload = pendingFullRestorePayload;
+      const prevUsername = currentUser?.username || '';
+
+      // 1. Bersihkan total penyimpanan lama agar 0% residu tercampur
+      try { localStorage.clear(); } catch (e) { console.error(e); }
+      try { sessionStorage.clear(); } catch (e) { console.error(e); }
+
+      // 2. Pulihkan seluruh key localStorage tambahan (tema, konfigurasi cloud, dll.)
+      const extras = payload.extraLocalStorage || {};
+      Object.keys(extras).forEach(k => {
+        if (k !== STORAGE_KEY && extras[k] !== null && extras[k] !== undefined) {
+          try { localStorage.setItem(k, extras[k]); } catch (err) { console.warn('Skip restore key:', k, err); }
+        }
+      });
+
+      // 3. Muat 100% salinan utuh APP_STATE dari file backup
+      APP_STATE = JSON.parse(JSON.stringify(payload.appState));
+      if (!APP_STATE.settings) APP_STATE.settings = {};
+      const hasAnyData = (APP_STATE.journals || []).length > 0
+        || (APP_STATE.groups || []).length > 0
+        || (APP_STATE.loans || []).length > 0
+        || (APP_STATE.assets || []).length > 0
+        || (APP_STATE.insurance?.entries || []).length > 0;
+      if (hasAnyData) APP_STATE.settings.isCleanReset = false;
+
+      // 4. Normalisasi & sinkronisasi seluruh komponen aplikasi
+      ensureV24Defaults();
+      migrateGroupMembersData();
+      syncDesaListFromSettings();
+      if (typeof applySavedTheme === 'function') applySavedTheme();
+
+      // 5. Pastikan user aktif sinkron dengan daftar user hasil restore
+      if (Array.isArray(APP_STATE.users) && APP_STATE.users.length > 0) {
+        currentUser = APP_STATE.users.find(u => u.username === prevUsername)
+          || APP_STATE.users.find(u => u.role === 'direktur')
+          || APP_STATE.users[0];
+      }
+
+      // 6. Reset buffer/chart lama & pulihkan filter laporan jika tersimpan di backup
+      Object.values(chartInstances || {}).forEach(ch => { try { ch?.destroy(); } catch (_) {} });
+      chartInstances = {};
+      resetRuntimeMemoryState();
+      if (payload.uiState?.reportFilter?.dateFrom && payload.uiState?.reportFilter?.dateTo) {
+        reportFilter = { ...payload.uiState.reportFilter };
+      }
+      if (payload.uiState?.globalFundFilter) {
+        globalFundFilter = payload.uiState.globalFundFilter;
+        syncFundFilterUI();
+      }
+
+      logAudit('Backup & Restore', 'Full Restore JSON', `Memulihkan 100% seluruh data dari ${payload.fileName} (${payload.checksumStatus})`);
+      saveState();
+
+      syncActiveUserHeaderUI(currentUser);
+      syncHeaderJasaBadge();
+      syncLogoEverywhere();
+      updateBalanceBadge();
+      renderSidebar();
+
+      pendingFullRestorePayload = null;
+      closeModal();
+      showToast('✓ Seluruh data dari file backup berhasil masuk kembali 100%!');
+      renderCurrentPage();
+    }
+
+    /**
+     * 3. RESET TOTAL 100% BERSIH (HAPUS SEMUA DATA TANPA ADA YANG TERTINGGAL)
+     */
+    function openFullResetModal() {
+      if (currentUser && currentUser.role !== 'direktur') {
+        showToast('Hanya Direktur yang berwenang melakukan Reset Total Aplikasi!', 'error');
+        return;
+      }
+
+      const sum = summarizeStateForAudit(APP_STATE);
+      const extraCnt = Object.keys(collectExtraLocalStorage()).length;
+      const body = `
+        <div class="space-y-4 text-xs">
+          <div class="p-4 rounded-xl bg-rose-50 border border-rose-300 text-rose-950 space-y-1.5">
+            <div class="font-extrabold text-sm flex items-center gap-2 text-rose-800">
+              <i data-lucide="alert-octagon" class="w-4 h-4"></i> PERINGATAN AUDIT: RESET TOTAL SEMUA DATA (100% NOL BERSIH)
+            </div>
+            <p>Tindakan ini akan <b>menghapus 100% seluruh data aplikasi tanpa ada yang tertinggal</b>: <b>${sum.groups}</b> kelompok/nasabah, <b>${sum.loans}</b> pinjaman/SPK, <b>${sum.payments}</b> setoran kasir, <b>${sum.journals}</b> jurnal, <b>${sum.assets}</b> aset inventaris, <b>${sum.insuranceEntries}</b> transaksi asuransi, <b>${sum.desa}</b> desa &amp; seluruh LPP, jadwal verifikasi/pencairan, tutup kas, buku laporan narasi, identitas lembaga, logo, audit trail, serta <b>${extraCnt}</b> key <code>localStorage</code>.</p>
+            <p class="font-semibold text-rose-800">Sistem hanya mempertahankan 1 akun Direktur agar Anda tetap bisa masuk untuk Setup Awal atau Import Backup kembali. Refresh browser (F5) tetap bersih Rp 0.</p>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
+            <span class="font-semibold text-amber-950">Sangat disarankan mengunduh Full Backup JSON terlebih dahulu sebelum reset.</span>
+            <button type="button" onclick="downloadBackupJSON()" class="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold">
+              Backup Semua Data Dulu
+            </button>
+          </div>
+
+          <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+            <input id="confirm-reset-cloud" type="checkbox" class="mt-0.5 accent-rose-700 w-4 h-4" />
+            <div>
+              <div class="font-bold text-slate-800">Ikut kosongkan data di Cloud Supabase (jika terhubung)</div>
+              <div class="text-[11px] text-slate-500">Biarkan tidak dicentang jika hanya ingin mereset perangkat ini (aman untuk uji coba Backup → Reset → Import tanpa menghapus data Cloud).</div>
+            </div>
+          </label>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Ketik persis <span class="font-mono text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded">HAPUS SEMUA DATA</span> untuk konfirmasi:</label>
+            <input id="confirm-reset-phrase" type="text" autocomplete="off" placeholder="HAPUS SEMUA DATA" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-rose-300 font-mono font-bold text-rose-900 uppercase" />
+          </div>
+        </div>
+      `;
+
+      openModal(
+        'Konfirmasi Reset Total — Hapus 100% Data Aplikasi',
+        body,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs font-semibold">Batal</button>
+          <button onclick="executeFullResetData()" class="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold">Ya, Hapus Semua Data Sekarang</button>
+        `,
+        'max-w-xl'
+      );
+    }
+
+    function executeFullResetData() {
+      const phrase = (document.getElementById('confirm-reset-phrase')?.value || '').trim().toUpperCase();
+      if (phrase !== 'HAPUS SEMUA DATA') {
+        showToast('Konfirmasi tidak cocok! Ketik persis: HAPUS SEMUA DATA', 'error');
+        return;
+      }
+      const alsoResetCloud = !!document.getElementById('confirm-reset-cloud')?.checked;
+      const savedCloudCfgRaw = alsoResetCloud ? localStorage.getItem(SUPABASE_CFG_KEY) : null;
+
+      // 1. Hentikan timer auto-push cloud yang mungkin masih tertunda
+      if (typeof cloudSyncTimer !== 'undefined' && cloudSyncTimer) {
+        clearTimeout(cloudSyncTimer);
+        cloudSyncTimer = null;
+      }
+
+      // 2. Bangun state kosong 100% bersih (Saldo Rp 0, seluruh modul kosong, isCleanReset: true)
+      const emptyState = createZeroEmptyState();
+
+      // 3. Hapus 100% seluruh data localStorage & sessionStorage tanpa ada yang tertinggal
+      try { localStorage.clear(); } catch (e) { console.error(e); }
+      try { sessionStorage.clear(); } catch (e) { console.error(e); }
+      if (alsoResetCloud && savedCloudCfgRaw) {
+        try { localStorage.setItem(SUPABASE_CFG_KEY, savedCloudCfgRaw); } catch (_) {}
+      }
+
+      // 4. Terapkan state kosong 100% ke memori
+      APP_STATE = emptyState;
+      DESA_SAMARANG = [];
+      currentUser = APP_STATE.users[0];
+
+      // 5. Bersihkan tema gelap, seluruh chart, dan seluruh variabel memori sementara
+      document.documentElement.classList.remove('dark');
+      const themeIco = document.getElementById('theme-icon');
+      if (themeIco) themeIco.setAttribute('data-lucide', 'moon');
+      Object.values(chartInstances || {}).forEach(ch => { try { ch?.destroy(); } catch (_) {} });
+      chartInstances = {};
+      resetRuntimeMemoryState();
+
+      // 6. Simpan state kosong (skip auto-push cloud kecuali user mencentang reset cloud)
+      saveState(!alsoResetCloud);
+      if (alsoResetCloud && typeof pushStateToSupabase === 'function') {
+        pushStateToSupabase(false);
+      }
+
+      syncDesaListFromSettings();
+      syncActiveUserHeaderUI(currentUser);
+      syncHeaderJasaBadge();
+      syncLogoEverywhere();
+      updateBalanceBadge();
+      renderSidebar();
+
+      closeModal();
+      showToast('✓ 100% seluruh data aplikasi telah dihapus bersih tanpa sisa (Saldo Rp 0).', 'warning');
+      renderCurrentPage();
     }
 
     function resetSimulasi() {
-      askConfirm('Reset ke Data Migrasi Resmi Nov 2026?', 'Semua data akan dikembalikan ke posisi migrasi resmi Laporan Bulan 11.xlsx per 30 November 2026 (100% Balance).', () => {
-        APP_STATE = createSimulationState(); saveState(); showToast('Data migrasi resmi Nov 2026 dimuat ulang'); renderSidebar(); renderCurrentPage();
+      askConfirm('Muat Ulang Data Migrasi Resmi Nov 2026?', 'Semua data akan diganti dengan data bawaan migrasi resmi Laporan Bulan 11.xlsx per 30 November 2026 (100% Balance).', () => {
+        APP_STATE = createSimulationState();
+        ensureV24Defaults();
+        syncDesaListFromSettings();
+        syncLogoEverywhere();
+        saveState();
+        showToast('Data migrasi resmi Nov 2026 dimuat ulang');
+        renderSidebar();
+        renderCurrentPage();
       });
     }
 
