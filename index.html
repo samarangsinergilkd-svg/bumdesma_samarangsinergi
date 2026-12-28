@@ -17767,8 +17767,8 @@
       let stored = {};
       try { stored = JSON.parse(localStorage.getItem(SUPABASE_CFG_KEY) || '{}') || {}; } catch (_) {}
       return {
-        url: String(stored.url || injected?.url || '').trim().replace(/\/+$/, ''),
-        anonKey: String(stored.anonKey || injected?.anonKey || '').trim(),
+        url: String(stored.url || injected?.url || 'https://ykofzgdhhhggpifxoptl.supabase.co').trim().replace(/\/+$/, ''),
+        anonKey: String(stored.anonKey || injected?.anonKey || 'sb_publishable_ZFNQH9VvzMyehIFMQdDueA_zxvk7A8U').trim(),
         tenantId: String(stored.tenantId || injected?.tenantId || 'samarang-sinergi').trim().toLowerCase().replace(/[^a-z0-9-_]/g, ''),
         autoSync: typeof stored.autoSync === 'boolean' ? stored.autoSync : false,
         lastSyncedAt: stored.lastSyncedAt || '',
