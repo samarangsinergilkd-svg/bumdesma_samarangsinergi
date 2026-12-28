@@ -1937,6 +1937,197 @@
       openModal('Audit Diagnostik Sinkronisasi Lintas Menu (6-Titik)', body, `<button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Tutup</button>`, 'max-w-2xl');
     }
 
+    // =========================================================================
+    // 3C. STRUCTURED ADDRESS ENGINE (KAMPUNG/JALAN · RT · RW · DESA · KEC · KAB · PROV · KODE POS)
+    // =========================================================================
+    function getDefaultWilayahParts() {
+      const wil = String(APP_STATE?.settings?.wilayah || 'Kec. Samarang, Kab. Garut');
+      let kec = 'Samarang';
+      let kab = 'Garut';
+      let prov = 'Jawa Barat';
+      const mKec = wil.match(/kec(?:amatan)?\.?\s*([^,]+)/i);
+      if (mKec) kec = mKec[1].trim();
+      const mKab = wil.match(/kab(?:upaten)?\.?\s*([^,]+)|kota\s*([^,]+)/i);
+      if (mKab) kab = (mKab[1] || mKab[2] || 'Garut').trim();
+      const mProv = wil.match(/prov(?:insi)?\.?\s*([^,]+)/i);
+      if (mProv) prov = mProv[1].trim();
+      return { kecamatan: kec, kabupaten: kab, provinsi: prov };
+    }
+
+    function normalizeRtRw(val) {
+      const s = String(val ?? '').trim();
+      if (!s || s === '-') return '';
+      const cleaned = s.replace(/^(rt|rw)\.?\s*/i, '').replace(/[^0-9]/g, '');
+      return cleaned;
+    }
+
+    function parseAddressString(rawStr = '', fallbackDesa = '') {
+      const defW = getDefaultWilayahParts();
+      let s = String(rawStr || '').trim();
+      // Abaikan catatan migrasi otomatis seperti "(Sumber: BKH ...)" atau "(Impor Migrasi ...)"
+      s = s.replace(/\(sumber:[^)]*\)/gi, '').replace(/\(impor[^)]*\)/gi, '').trim();
+
+      let kampungJalan = '';
+      let rt = '';
+      let rw = '';
+      let desa = String(fallbackDesa || '').trim();
+      let kecamatan = defW.kecamatan;
+      let kabupaten = defW.kabupaten;
+      let provinsi = defW.provinsi;
+      let kodePos = '';
+
+      if (s) {
+        // Ekstrak Kode Pos (5 digit di akhir / setelah kode pos)
+        const mPos = s.match(/(?:kode\s*pos\s*[:.]?\s*|)(\d{5})/i);
+        if (mPos) {
+          kodePos = mPos[1];
+          s = s.replace(mPos[0], ' ');
+        }
+        // Ekstrak Provinsi
+        const mProv = s.match(/(?:prov(?:insi)?\.?\s*)([a-zA-Z\s]+?)(?:,|$)/i);
+        if (mProv && mProv[1].trim()) {
+          provinsi = mProv[1].trim();
+          s = s.replace(mProv[0], ' ');
+        }
+        // Ekstrak Kabupaten / Kota
+        const mKab = s.match(/(?:kab(?:upaten)?\.?\s*|kota\s+)([a-zA-Z\s]+?)(?:,|$)/i);
+        if (mKab && mKab[1].trim()) {
+          kabupaten = mKab[1].trim();
+          s = s.replace(mKab[0], ' ');
+        }
+        // Ekstrak Kecamatan
+        const mKec = s.match(/(?:kec(?:amatan)?\.?\s*)([a-zA-Z\s]+?)(?:,|$)/i);
+        if (mKec && mKec[1].trim()) {
+          kecamatan = mKec[1].trim();
+          s = s.replace(mKec[0], ' ');
+        }
+        // Ekstrak Desa / Kelurahan
+        const mDes = s.match(/(?:desa|ds\.?|kel(?:urahan)?\.?)\s+([a-zA-Z0-9\s]+?)(?:,|$)/i);
+        if (mDes && mDes[1].trim()) {
+          desa = resolveCanonicalDesa(mDes[1].trim(), DESA_SAMARANG) || mDes[1].trim();
+          s = s.replace(mDes[0], ' ');
+        }
+        // Ekstrak RT/RW berbagai format: "RT 02/10", "RT 03 RW 04", "RT.01 / RW.02", "02/10"
+        const mRtRwSlash = s.match(/RT\.?\s*(\d{1,3})\s*[\/\-]\s*(?:RW\.?\s*)?(\d{1,3})/i);
+        if (mRtRwSlash) {
+          rt = mRtRwSlash[1];
+          rw = mRtRwSlash[2];
+          s = s.replace(mRtRwSlash[0], ' ');
+        } else {
+          const mRtRwSpace = s.match(/RT\.?\s*(\d{1,3})\s+RW\.?\s*(\d{1,3})/i);
+          if (mRtRwSpace) {
+            rt = mRtRwSpace[1];
+            rw = mRtRwSpace[2];
+            s = s.replace(mRtRwSpace[0], ' ');
+          } else {
+            const mRtOnly = s.match(/RT\.?\s*(\d{1,3})/i);
+            if (mRtOnly) { rt = mRtOnly[1]; s = s.replace(mRtOnly[0], ' '); }
+            const mRwOnly = s.match(/RW\.?\s*(\d{1,3})/i);
+            if (mRwOnly) { rw = mRwOnly[1]; s = s.replace(mRwOnly[0], ' '); }
+            if (!rt && !rw) {
+              const mSlashOnly = s.match(/(\d{2,3})\s*\/\s*(\d{2,3})/);
+              if (mSlashOnly) { rt = mSlashOnly[1]; rw = mSlashOnly[2]; s = s.replace(mSlashOnly[0], ' '); }
+            }
+          }
+        }
+        // Sisa teks adalah Kampung / Jalan
+        kampungJalan = s.replace(/[,\s]+/g, ' ').replace(/^[,.\s-]+|[,.\s-]+$/g, '').trim();
+        // Jika sisa teks ternyata hanya nama kecamatan/desa persis, kosongkan kampungJalan
+        if (kampungJalan && (normDesaKey(kampungJalan) === normDesaKey(desa) || normDesaKey(kampungJalan) === normDesaKey(kecamatan))) {
+          kampungJalan = '';
+        }
+      }
+
+      return { kampungJalan, rt, rw, desa, kecamatan, kabupaten, provinsi, kodePos };
+    }
+
+    function formatStructuredAddress(parts = {}, fallbackDesa = '') {
+      const kp = String(parts.kampungJalan || '').trim();
+      const rt = normalizeRtRw(parts.rt);
+      const rw = normalizeRtRw(parts.rw);
+      const desa = String(parts.desa || parts.desaKtp || fallbackDesa || '').trim();
+      const kec = String(parts.kecamatan || parts.kecamatanKtp || '').trim();
+      const kab = String(parts.kabupaten || parts.kabupatenKtp || '').trim();
+      const prov = String(parts.provinsi || parts.provinsiKtp || '').trim();
+      const pos = String(parts.kodePos || parts.kodePosKtp || '').trim();
+
+      const segs = [];
+      if (kp) segs.push(kp);
+      if (rt || rw) segs.push(`RT ${rt || '-'}/RW ${rw || '-'}`);
+      if (desa) segs.push(`Desa ${desa}`);
+      if (kec) segs.push(`Kec. ${kec}`);
+      if (kab) segs.push(`Kab. ${kab}`);
+      if (prov) segs.push(prov);
+      if (pos) segs.push(pos);
+      return segs.join(', ');
+    }
+
+    function getGroupAddressParts(g) {
+      const defW = getDefaultWilayahParts();
+      if (!g) return { kampungJalan: '', rt: '', rw: '', desa: '', kecamatan: defW.kecamatan, kabupaten: defW.kabupaten, provinsi: defW.provinsi, kodePos: '', full: '-' };
+      const hasStruct = ('kampungJalan' in g) || ('rt' in g) || ('rw' in g) || ('kecamatan' in g);
+      const parsed = hasStruct ? null : parseAddressString(g.alamat || '', g.desa || '');
+      const parts = {
+        kampungJalan: String(hasStruct ? (g.kampungJalan || '') : (parsed?.kampungJalan || '')).trim(),
+        rt: normalizeRtRw(hasStruct ? g.rt : parsed?.rt),
+        rw: normalizeRtRw(hasStruct ? g.rw : parsed?.rw),
+        desa: String(g.desa || parsed?.desa || '').trim(),
+        kecamatan: String(hasStruct ? (g.kecamatan || defW.kecamatan) : (parsed?.kecamatan || defW.kecamatan)).trim(),
+        kabupaten: String(hasStruct ? (g.kabupaten || defW.kabupaten) : (parsed?.kabupaten || defW.kabupaten)).trim(),
+        provinsi: String(hasStruct ? (g.provinsi || defW.provinsi) : (parsed?.provinsi || defW.provinsi)).trim(),
+        kodePos: String(hasStruct ? (g.kodePos || '') : (parsed?.kodePos || '')).trim()
+      };
+      parts.full = formatStructuredAddress(parts, g.desa) || g.alamat || '-';
+      return parts;
+    }
+
+    function getPersonAddressParts(p, fallbackDesa = '') {
+      const defW = getDefaultWilayahParts();
+      if (!p) return { kampungJalan: '', rt: '', rw: '', desa: fallbackDesa || '', kecamatan: defW.kecamatan, kabupaten: defW.kabupaten, provinsi: defW.provinsi, kodePos: '', full: '-' };
+      const hasStruct = ('kampungJalan' in p) || ('rt' in p) || ('rw' in p) || ('desaKtp' in p) || ('kecamatanKtp' in p);
+      const parsed = hasStruct ? null : parseAddressString(p.alamatKtp || '', fallbackDesa || p.desa || '');
+      const parts = {
+        kampungJalan: String(hasStruct ? (p.kampungJalan || '') : (parsed?.kampungJalan || '')).trim(),
+        rt: normalizeRtRw(hasStruct ? p.rt : parsed?.rt),
+        rw: normalizeRtRw(hasStruct ? p.rw : parsed?.rw),
+        desa: String(hasStruct ? (p.desaKtp || fallbackDesa || p.desa || '') : (parsed?.desa || fallbackDesa || p.desa || '')).trim(),
+        kecamatan: String(hasStruct ? (p.kecamatanKtp || defW.kecamatan) : (parsed?.kecamatan || defW.kecamatan)).trim(),
+        kabupaten: String(hasStruct ? (p.kabupatenKtp || defW.kabupaten) : (parsed?.kabupaten || defW.kabupaten)).trim(),
+        provinsi: String(hasStruct ? (p.provinsiKtp || defW.provinsi) : (parsed?.provinsi || defW.provinsi)).trim(),
+        kodePos: String(hasStruct ? (p.kodePosKtp || '') : (parsed?.kodePos || '')).trim()
+      };
+      parts.full = formatStructuredAddress(parts, fallbackDesa || p.desa) || p.alamatKtp || '-';
+      return parts;
+    }
+
+    function syncPersonAddressFields(p, fallbackDesa = '') {
+      if (!p) return;
+      const parts = getPersonAddressParts(p, fallbackDesa);
+      p.kampungJalan = parts.kampungJalan;
+      p.rt = parts.rt;
+      p.rw = parts.rw;
+      p.desaKtp = parts.desa;
+      p.kecamatanKtp = parts.kecamatan;
+      p.kabupatenKtp = parts.kabupaten;
+      p.provinsiKtp = parts.provinsi;
+      p.kodePosKtp = parts.kodePos;
+      p.alamatKtp = formatStructuredAddress(parts, fallbackDesa);
+    }
+
+    function syncGroupAddressFields(g) {
+      if (!g) return;
+      const parts = getGroupAddressParts(g);
+      g.kampungJalan = parts.kampungJalan;
+      g.rt = parts.rt;
+      g.rw = parts.rw;
+      if (parts.desa) g.desa = parts.desa;
+      g.kecamatan = parts.kecamatan;
+      g.kabupaten = parts.kabupaten;
+      g.provinsi = parts.provinsi;
+      g.kodePos = parts.kodePos;
+      g.alamat = formatStructuredAddress(parts, g.desa);
+    }
+
     function migrateGroupMembersData() {
       if (!APP_STATE || !Array.isArray(APP_STATE.groups)) return;
       const fillPerson = (p, desa, idx) => {
@@ -1946,10 +2137,11 @@
         if (!p.tempatLahir) p.tempatLahir = 'Garut';
         if (!p.statusPerkawinan) p.statusPerkawinan = 'Kawin';
         if (!p.namaPasangan) p.namaPasangan = '-';
-        if (!p.alamatKtp) p.alamatKtp = `Desa ${desa || 'Samarang'}, Kec. Samarang, Kab. Garut`;
+        syncPersonAddressFields(p, desa);
       };
       let counter = 1;
       APP_STATE.groups.forEach(g => {
+        syncGroupAddressFields(g);
         if (g.pengurus) {
           fillPerson(g.pengurus.ketua, g.desa, counter++);
           fillPerson(g.pengurus.sekretaris, g.desa, counter++);
@@ -2540,16 +2732,22 @@
           || (kelompokUIState.jenisNasabah === 'PERORANGAN' && isPrg);
         const q = kelompokUIState.searchGroup.toLowerCase();
         const matchDesa = kelompokUIState.filterDesa === 'ALL' || g.desa === kelompokUIState.filterDesa;
+        const ga = getGroupAddressParts(g);
         const matchQ = !q || g.nama.toLowerCase().includes(q) || g.kode.toLowerCase().includes(q)
-          || getAllGroupMembers(g).some(m => (m.nama || '').toLowerCase().includes(q) || (m.nik || '').includes(q) || (m.namaPasangan || '').toLowerCase().includes(q));
+          || ga.kampungJalan.toLowerCase().includes(q) || ga.rt.includes(q) || ga.rw.includes(q)
+          || ga.desa.toLowerCase().includes(q) || ga.kecamatan.toLowerCase().includes(q) || ga.kabupaten.toLowerCase().includes(q)
+          || getAllGroupMembers(g).some(m => (m.nama || '').toLowerCase().includes(q) || (m.nik || '').includes(q) || (m.namaPasangan || '').toLowerCase().includes(q) || (m.kampungJalan || '').toLowerCase().includes(q));
         return matchJenis && matchDesa && matchQ;
       });
 
       const filteredMembers = allMembers.filter(m => {
         const q = kelompokUIState.searchMember.toLowerCase();
+        const ma = getPersonAddressParts(m, m.desa);
         const matchQ = !q || (m.nama || '').toLowerCase().includes(q) || (m.nik || '').includes(q)
           || (m.namaPasangan || '').toLowerCase().includes(q) || (m.noRegister || '').toLowerCase().includes(q)
-          || (m.groupNama || '').toLowerCase().includes(q) || (m.desa || '').toLowerCase().includes(q);
+          || (m.groupNama || '').toLowerCase().includes(q) || (m.desa || '').toLowerCase().includes(q)
+          || ma.kampungJalan.toLowerCase().includes(q) || ma.rt.includes(q) || ma.rw.includes(q)
+          || ma.desa.toLowerCase().includes(q) || ma.kecamatan.toLowerCase().includes(q) || ma.kabupaten.toLowerCase().includes(q);
         const matchSt = kelompokUIState.filterMemberStatus === 'ALL'
           || (kelompokUIState.filterMemberStatus === 'AKTIF' && m.hist.aktifRecords.length > 0)
           || (kelompokUIState.filterMemberStatus === 'DIAJUKAN' && m.hist.diajukanRecords.length > 0)
@@ -2633,17 +2831,22 @@
                 <thead class="bg-slate-100 uppercase border-b text-[11px]">
                   <tr>
                     <th class="p-3">Kode &amp; Nama Kelompok</th>
-                    <th class="p-3">Desa &amp; Alamat</th>
+                    <th class="p-3">Kampung / Jalan</th>
+                    <th class="p-3 text-center">RT</th>
+                    <th class="p-3 text-center">RW</th>
+                    <th class="p-3">Desa</th>
+                    <th class="p-3">Kec. / Kab. / Prov.</th>
                     <th class="p-3">Pengurus Inti &amp; Pasangan</th>
                     <th class="p-3 text-center">Anggota</th>
-                    <th class="p-3 text-right">Riwayat Lunas (Lalu)</th>
-                    <th class="p-3 text-right">Sedang Diajukan / Aktif</th>
+                    <th class="p-3 text-right">Riwayat Lunas</th>
+                    <th class="p-3 text-right">Ajuan / Aktif</th>
                     <th class="p-3 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y">
                   ${filteredGroups.map(g => {
                     const mems = getAllGroupMembers(g);
+                    const ga = getGroupAddressParts(g);
                     const gLoans = APP_STATE.loans.filter(l => l.groupId === g.id);
                     const pastLunas = gLoans.filter(l => l.status === 'LUNAS');
                     const ongoing = gLoans.filter(l => ['DIAJUKAN', 'DISETUJUI_VERIFIKASI', 'BERKAS_SIAP_CAIR', 'AKTIF'].includes(l.status));
@@ -2657,9 +2860,13 @@
                         </div>
                         <div class="font-mono text-emerald-700 font-semibold">${g.kode}</div>
                       </td>
-                      <td class="p-3">
-                        <b>Desa ${g.desa}</b>
-                        <div class="text-slate-500">${g.alamat || '-'}</div>
+                      <td class="p-3 font-medium text-slate-800">${ga.kampungJalan || '<span class="text-slate-400">-</span>'}</td>
+                      <td class="p-3 text-center font-mono font-semibold text-slate-700">${ga.rt || '-'}</td>
+                      <td class="p-3 text-center font-mono font-semibold text-slate-700">${ga.rw || '-'}</td>
+                      <td class="p-3 font-bold text-slate-900 whitespace-nowrap">${ga.desa || '-'}</td>
+                      <td class="p-3 text-[11px] text-slate-600">
+                        <div>Kec. ${ga.kecamatan || '-'}, Kab. ${ga.kabupaten || '-'}</div>
+                        <div class="text-[10px] text-slate-400">${ga.provinsi || '-'}${ga.kodePos ? ` • ${ga.kodePos}` : ''}</div>
                       </td>
                       <td class="p-3 space-y-0.5">
                         <div>Ketua: <b>${g.pengurus.ketua.nama}</b> <span class="text-slate-500">(Psgn: ${g.pengurus.ketua.namaPasangan || '-'})</span></div>
@@ -2706,16 +2913,22 @@
                   <tr>
                     <th class="p-3">Identitas KTP &amp; No. Reg</th>
                     <th class="p-3">Nama Suami / Istri</th>
-                    <th class="p-3">Kelompok &amp; Alamat KTP</th>
-                    <th class="p-3 text-right">Pinjaman Sebelumnya (Pernah)</th>
-                    <th class="p-3 text-right">Sedang Diajukan / Aktif</th>
+                    <th class="p-3">Kelompok &amp; Usaha</th>
+                    <th class="p-3">Kampung / Jalan</th>
+                    <th class="p-3 text-center">RT</th>
+                    <th class="p-3 text-center">RW</th>
+                    <th class="p-3">Desa</th>
+                    <th class="p-3">Kec. / Kab. / Prov.</th>
+                    <th class="p-3 text-right">Pinjaman Lalu</th>
+                    <th class="p-3 text-right">Ajuan / Aktif</th>
                     <th class="p-3 text-right">Aksi Cek</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y">
-                  ${filteredMembers.length === 0 ? '<tr><td colspan="6" class="p-6 text-center text-slate-400">Tidak ada data anggota yang cocok dengan pencarian.</td></tr>' :
+                  ${filteredMembers.length === 0 ? '<tr><td colspan="11" class="p-6 text-center text-slate-400">Tidak ada data anggota yang cocok dengan pencarian.</td></tr>' :
                     filteredMembers.map(m => {
                       const h = m.hist;
+                      const ma = getPersonAddressParts(m, m.desa);
                       const encNik = encodeURIComponent(m.nik || '');
                       const encNama = encodeURIComponent(m.nama || '');
                       return `<tr class="hover:bg-slate-50/80">
@@ -2734,9 +2947,16 @@
                         </td>
                         <td class="p-3">
                           <div><b>${m.groupNama}</b> <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 font-bold">${m.jabatan}</span></div>
-                          <div class="text-[11px] text-slate-500 max-w-[240px] truncate" title="${m.alamatKtp || ''}">${m.alamatKtp || `Desa ${m.desa}`}</div>
                           <div class="text-[10px] text-slate-500">Usaha: ${m.usaha || '-'} • HP: ${m.hp || '-'}</div>
                           ${h.isMultiGroup ? `<span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">Terdaftar di ${h.groupsJoined.length} Kelompok!</span>` : ''}
+                        </td>
+                        <td class="p-3 font-medium text-slate-800">${ma.kampungJalan || '<span class="text-slate-400">-</span>'}</td>
+                        <td class="p-3 text-center font-mono font-semibold text-slate-700">${ma.rt || '-'}</td>
+                        <td class="p-3 text-center font-mono font-semibold text-slate-700">${ma.rw || '-'}</td>
+                        <td class="p-3 font-bold text-slate-900 whitespace-nowrap">${ma.desa || '-'}</td>
+                        <td class="p-3 text-[11px] text-slate-600">
+                          <div>Kec. ${ma.kecamatan || '-'}, Kab. ${ma.kabupaten || '-'}</div>
+                          <div class="text-[10px] text-slate-400">${ma.provinsi || '-'}${ma.kodePos ? ` • ${ma.kodePos}` : ''}</div>
                         </td>
                         <td class="p-3 text-right">
                           ${h.lunasRecords.length > 0 ? `
@@ -2880,27 +3100,38 @@
       const totNow = mems.reduce((s, m) => s + (m.hist.totalSedangAktif || m.hist.totalSedangDiajukan), 0);
       const canEdit = ['direktur', 'tu', 'operasional'].includes(currentUser.role);
 
+      const ga = getGroupAddressParts(g);
       const body = `
         <div class="space-y-4 text-xs">
-          <div class="p-4 rounded-xl bg-slate-900 text-white grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <div class="sm:col-span-2">
-              <div class="text-[10px] text-amber-400 font-bold uppercase">${g.kode} • DESA ${g.desa.toUpperCase()}</div>
-              <div class="text-base font-extrabold mt-0.5">${g.nama}</div>
-              <div class="text-[11px] text-slate-300 mt-0.5">${g.alamat || '-'}</div>
+          <div class="p-4 rounded-xl bg-slate-900 text-white space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div class="sm:col-span-2">
+                <div class="text-[10px] text-amber-400 font-bold uppercase">${g.kode} • DESA ${(ga.desa || '-').toUpperCase()}</div>
+                <div class="text-base font-extrabold mt-0.5">${g.nama}</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-slate-400">Pinjaman Sebelumnya (Lunas)</div>
+                <div class="text-sm font-extrabold text-sky-300 mt-0.5">${formatRp(totPrev)}</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-slate-400">Sedang Diajukan / Aktif</div>
+                <div class="text-sm font-extrabold text-emerald-400 mt-0.5">${formatRp(totNow)}</div>
+              </div>
             </div>
-            <div>
-              <div class="text-[10px] text-slate-400">Pinjaman Sebelumnya (Lunas)</div>
-              <div class="text-sm font-extrabold text-sky-300 mt-0.5">${formatRp(totPrev)}</div>
-            </div>
-            <div>
-              <div class="text-[10px] text-slate-400">Sedang Diajukan / Aktif</div>
-              <div class="text-sm font-extrabold text-emerald-400 mt-0.5">${formatRp(totNow)}</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 pt-2.5 border-t border-white/15 text-[11px]">
+              <div class="sm:col-span-2"><span class="text-[9px] uppercase text-slate-400 block">Kampung / Jalan</span><b class="text-white">${ga.kampungJalan || '-'}</b></div>
+              <div><span class="text-[9px] uppercase text-slate-400 block">RT</span><b class="font-mono text-amber-300">${ga.rt || '-'}</b></div>
+              <div><span class="text-[9px] uppercase text-slate-400 block">RW</span><b class="font-mono text-amber-300">${ga.rw || '-'}</b></div>
+              <div><span class="text-[9px] uppercase text-slate-400 block">Desa</span><b>${ga.desa || '-'}</b></div>
+              <div><span class="text-[9px] uppercase text-slate-400 block">Kecamatan</span><b>${ga.kecamatan || '-'}</b></div>
+              <div><span class="text-[9px] uppercase text-slate-400 block">Kabupaten</span><b>${ga.kabupaten || '-'}</b></div>
+              <div><span class="text-[9px] uppercase text-slate-400 block">Provinsi / Pos</span><b>${ga.provinsi || '-'}${ga.kodePos ? ` (${ga.kodePos})` : ''}</b></div>
             </div>
           </div>
 
-          <!-- TABEL LENGKAP DATA KTP + PASANGAN + RIWAYAT PINJAMAN -->
+          <!-- TABEL LENGKAP DATA KTP + PASANGAN + ALAMAT TERPISAH PER KOLOM -->
           <div>
-            <div class="font-bold text-slate-900 uppercase mb-2 flex items-center justify-between">
+            <div class="font-bold text-slate-900 uppercase mb-2 flex items-center justify-between flex-wrap gap-2">
               <span>Daftar Pengurus &amp; Anggota Sesuai KTP + Suami/Istri (${mems.length} Orang)</span>
               <span class="text-[11px] text-slate-500 font-normal">Klik "Riwayat" pada baris untuk detail perorangan</span>
             </div>
@@ -2911,16 +3142,21 @@
                     <th class="p-2">No</th>
                     <th class="p-2">Nama, NIK &amp; TTL (KTP)</th>
                     <th class="p-2">Jabatan &amp; Status</th>
-                    <th class="p-2">Nama Suami / Istri</th>
-                    <th class="p-2">Alamat KTP &amp; Usaha</th>
-                    <th class="p-2 text-right">Pernah Pinjam (Lunas)</th>
-                    <th class="p-2 text-right">Sedang Diajukan / Aktif</th>
+                    <th class="p-2">Suami / Istri</th>
+                    <th class="p-2">Kampung / Jalan</th>
+                    <th class="p-2 text-center">RT</th>
+                    <th class="p-2 text-center">RW</th>
+                    <th class="p-2">Desa</th>
+                    <th class="p-2">Kec. / Kab. / Prov.</th>
+                    <th class="p-2">Usaha &amp; HP</th>
+                    <th class="p-2 text-right">Lunas / Aktif</th>
                     <th class="p-2 text-right">Cek</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y">
                   ${mems.map((m, idx) => {
                     const h = m.hist;
+                    const ma = getPersonAddressParts(m, g.desa);
                     const encNik = encodeURIComponent(m.nik || '');
                     const encNama = encodeURIComponent(m.nama || '');
                     return `<tr class="hover:bg-slate-50">
@@ -2932,23 +3168,29 @@
                       </td>
                       <td class="p-2">
                         <span class="px-1.5 py-0.5 rounded bg-slate-200 font-bold">${m.jabatan}</span>
-                        <div class="text-[10px] mt-1 font-semibold ${h.jumlahSiklusLunas > 0 ? 'text-blue-700' : 'text-slate-500'}">${h.statusKeanggotaan} (${h.jumlahSiklusLunas}x Lunas)</div>
+                        <div class="text-[10px] mt-1 font-semibold ${h.jumlahSiklusLunas > 0 ? 'text-blue-700' : 'text-slate-500'}">${h.statusKeanggotaan} (${h.jumlahSiklusLunas}x)</div>
                       </td>
                       <td class="p-2">
                         <b class="text-slate-800">${m.namaPasangan || '-'}</b>
                         <div class="text-[10px] text-slate-500">${m.statusPerkawinan || '-'}${m.nikPasangan ? `<br/>NIK: ${m.nikPasangan}` : ''}</div>
                       </td>
-                      <td class="p-2 max-w-[200px]">
-                        <div>${m.alamatKtp || '-'}</div>
-                        <div class="text-[10px] text-emerald-700 font-semibold">Usaha: ${m.usaha || '-'} • HP: ${m.hp || '-'}</div>
+                      <td class="p-2 font-medium text-slate-800">${ma.kampungJalan || '-'}</td>
+                      <td class="p-2 text-center font-mono font-semibold">${ma.rt || '-'}</td>
+                      <td class="p-2 text-center font-mono font-semibold">${ma.rw || '-'}</td>
+                      <td class="p-2 font-bold whitespace-nowrap">${ma.desa || '-'}</td>
+                      <td class="p-2 text-[10px] text-slate-600">
+                        <div>Kec. ${ma.kecamatan || '-'}, Kab. ${ma.kabupaten || '-'}</div>
+                        <div class="text-slate-400">${ma.provinsi || '-'}${ma.kodePos ? ` • ${ma.kodePos}` : ''}</div>
                       </td>
-                      <td class="p-2 text-right">
-                        ${h.lunasRecords.length > 0 ? `<b class="text-blue-700">${formatRp(h.pinjamanTerakhirLunas)}</b><div class="text-[10px] text-slate-500">Kum: ${formatRp(h.totalPernahDicairkan)}</div>` : '<span class="text-slate-400">-</span>'}
+                      <td class="p-2 text-[10px]">
+                        <div class="text-emerald-700 font-semibold">${m.usaha || '-'}</div>
+                        <div class="text-slate-500">${m.hp || '-'}</div>
                       </td>
-                      <td class="p-2 text-right">
-                        ${h.aktifRecords.length > 0 ? `<b class="text-emerald-700">${formatRp(h.totalSedangAktif)}</b><div class="text-[10px] text-amber-700">Aktif (Sisa ${formatRp(h.totalSisaPokokEst)})</div>`
-                          : h.diajukanRecords.length > 0 ? `<b class="text-purple-700">${formatRp(h.totalSedangDiajukan)}</b><div class="text-[10px] text-purple-700">Diajukan</div>`
-                          : '<span class="text-slate-400">-</span>'}
+                      <td class="p-2 text-right whitespace-nowrap">
+                        ${h.lunasRecords.length > 0 ? `<div class="text-blue-700 font-bold">Lunas: ${formatRp(h.pinjamanTerakhirLunas)}</div>` : ''}
+                        ${h.aktifRecords.length > 0 ? `<div class="text-emerald-700 font-bold">Aktif: ${formatRp(h.totalSedangAktif)}</div>`
+                          : h.diajukanRecords.length > 0 ? `<div class="text-purple-700 font-bold">Ajuan: ${formatRp(h.totalSedangDiajukan)}</div>`
+                          : (h.lunasRecords.length === 0 ? '<span class="text-slate-400">-</span>' : '')}
                       </td>
                       <td class="p-2 text-right">
                         <button onclick="openMemberHistoryModal(decodeURIComponent('${encNik}'), decodeURIComponent('${encNama}'), '${g.id}')" class="px-2 py-1 rounded bg-slate-900 text-white font-semibold text-[10px]">Riwayat</button>
@@ -3013,8 +3255,21 @@
               <div>NIK KTP : <b class="font-mono">${mem?.nik || nik || '-'}</b></div>
               <div>No. Register : <b class="font-mono text-emerald-700">${mem?.noRegister || '-'}</b></div>
               <div>Tempat, Tgl Lahir : <b>${mem?.tempatLahir || '-'}, ${formatDateLongID(mem?.tglLahir)}</b></div>
-              <div>Alamat KTP : <b>${mem?.alamatKtp || '-'}</b></div>
-              <div>Usaha / Pekerjaan : <b>${mem?.usaha || '-'}</b> • HP: <b>${mem?.hp || '-'}</b></div>
+              ${(() => {
+                const ma = getPersonAddressParts(mem, g?.desa || '');
+                return `
+                  <div class="pt-1 mt-1 border-t border-slate-200 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px]">
+                    <div class="col-span-2">Kampung / Jalan : <b>${ma.kampungJalan || '-'}</b></div>
+                    <div>RT : <b class="font-mono">${ma.rt || '-'}</b></div>
+                    <div>RW : <b class="font-mono">${ma.rw || '-'}</b></div>
+                    <div>Desa : <b>${ma.desa || '-'}</b></div>
+                    <div>Kecamatan : <b>${ma.kecamatan || '-'}</b></div>
+                    <div>Kabupaten : <b>${ma.kabupaten || '-'}</b></div>
+                    <div>Provinsi / Pos : <b>${ma.provinsi || '-'}${ma.kodePos ? ` (${ma.kodePos})` : ''}</b></div>
+                  </div>
+                `;
+              })()}
+              <div class="pt-1">Usaha / Pekerjaan : <b>${mem?.usaha || '-'}</b> • HP: <b>${mem?.hp || '-'}</b></div>
             </div>
             <div class="space-y-1 md:border-l md:pl-4">
               <div class="text-[10px] font-bold uppercase text-amber-700">Data Pasangan &amp; Keanggotaan</div>
@@ -3091,23 +3346,70 @@
       );
     }
 
+    function copyGroupAddressToPerson(roleKey) {
+      const f = document.getElementById('form-group');
+      if (!f) return;
+      const getVal = (nm) => (f.querySelector(`[name="${nm}"]`)?.value || '').trim();
+      const setVal = (nm, val) => { const el = f.querySelector(`[name="${nm}"]`); if (el) el.value = val; };
+      setVal(`${roleKey}_kampungJalan`, getVal('kampungJalan'));
+      setVal(`${roleKey}_rt`, getVal('rt'));
+      setVal(`${roleKey}_rw`, getVal('rw'));
+      setVal(`${roleKey}_desaKtp`, getVal('desa'));
+      setVal(`${roleKey}_kecamatanKtp`, getVal('kecamatan'));
+      setVal(`${roleKey}_kabupatenKtp`, getVal('kabupaten'));
+      setVal(`${roleKey}_provinsiKtp`, getVal('provinsi'));
+      setVal(`${roleKey}_kodePosKtp`, getVal('kodePos'));
+      showToast('Alamat sekretariat kelompok berhasil disalin!', 'info');
+    }
+
+    function copyGroupAddressToAngRow(btn) {
+      const f = document.getElementById('form-group');
+      const row = btn?.closest('.ang-row');
+      if (!f || !row) return;
+      const getVal = (nm) => (f.querySelector(`[name="${nm}"]`)?.value || '').trim();
+      const setCls = (cls, val) => { const el = row.querySelector(cls); if (el) el.value = val; };
+      setCls('.a-kp', getVal('kampungJalan'));
+      setCls('.a-rt', getVal('rt'));
+      setCls('.a-rw', getVal('rw'));
+      setCls('.a-desa', getVal('desa'));
+      setCls('.a-kec', getVal('kecamatan'));
+      setCls('.a-kab', getVal('kabupaten'));
+      setCls('.a-prov', getVal('provinsi'));
+      setCls('.a-pos', getVal('kodePos'));
+      showToast('Alamat kelompok disalin ke anggota!', 'info');
+    }
+
     function openGroupModal(groupId = null) {
       const g = groupId ? APP_STATE.groups.find(x => x.id === groupId) : null;
+      const ga = getGroupAddressParts(g);
+      const defW = getDefaultWilayahParts();
       const nextKode = 'KLP-SMR-' + String(APP_STATE.groups.length + 1).padStart(3, '0');
-      const ang = g ? (g.anggota || []) : [{ nama: '', nik: '', noRegister: '', jenisKelamin: 'P', tempatLahir: 'Garut', tglLahir: '', alamatKtp: '', statusPerkawinan: 'Kawin', namaPasangan: '', nikPasangan: '', usaha: '', hp: '' }];
+      const ang = g ? (g.anggota || []) : [{
+        nama: '', nik: '', noRegister: '', jenisKelamin: 'P', tempatLahir: 'Garut', tglLahir: '',
+        kampungJalan: '', rt: '', rw: '', desaKtp: ga.desa || DESA_SAMARANG[0] || '',
+        kecamatanKtp: defW.kecamatan, kabupatenKtp: defW.kabupaten, provinsiKtp: defW.provinsi, kodePosKtp: '',
+        statusPerkawinan: 'Kawin', namaPasangan: '', nikPasangan: '', usaha: '', hp: ''
+      }];
+
+      const desaOptionsList = (selectedVal) => {
+        const list = [...DESA_SAMARANG];
+        if (selectedVal && !list.some(d => normDesaKey(d) === normDesaKey(selectedVal))) list.unshift(selectedVal);
+        return list.map(d => `<option value="${escapeHtmlAttr(d)}" ${normDesaKey(selectedVal) === normDesaKey(d) ? 'selected' : ''}>${d}</option>`).join('');
+      };
 
       const renderPengurusBlock = (roleKey, title) => {
         const p = g?.pengurus?.[roleKey] || {};
+        const pa = getPersonAddressParts(p, ga.desa);
         return `
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-            <div class="font-bold text-slate-800 text-[11px] uppercase flex items-center justify-between">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <div class="font-bold text-slate-800 text-[11px] uppercase flex flex-wrap items-center justify-between gap-2">
               <span>${title}</span>
-              <span class="text-[10px] text-slate-500 font-normal">Isi data lengkap sesuai KTP + Suami/Istri</span>
+              <button type="button" onclick="copyGroupAddressToPerson('${roleKey}')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold normal-case transition">Salin Alamat Kelompok</button>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
-              <div class="sm:col-span-2"><label class="text-[10px] text-slate-500">Nama Lengkap (KTP) *</label><input name="${roleKey}_nama" value="${p.nama || ''}" required placeholder="Nama sesuai KTP" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
-              <div><label class="text-[10px] text-slate-500">NIK (16 Digit KTP) *</label><input name="${roleKey}_nik" value="${p.nik || ''}" required placeholder="320512..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono" /></div>
-              <div><label class="text-[10px] text-slate-500">No. Register</label><input name="${roleKey}_noReg" value="${p.noRegister || ''}" placeholder="SMR-..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono" /></div>
+              <div class="sm:col-span-2"><label class="text-[10px] text-slate-500">Nama Lengkap (KTP) *</label><input name="${roleKey}_nama" value="${escapeHtmlAttr(p.nama || '')}" required placeholder="Nama sesuai KTP" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+              <div><label class="text-[10px] text-slate-500">NIK (16 Digit KTP) *</label><input name="${roleKey}_nik" value="${escapeHtmlAttr(p.nik || '')}" required placeholder="320512..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono" /></div>
+              <div><label class="text-[10px] text-slate-500">No. Register</label><input name="${roleKey}_noReg" value="${escapeHtmlAttr(p.noRegister || '')}" placeholder="SMR-..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono" /></div>
 
               <div><label class="text-[10px] text-slate-500">Jenis Kelamin</label>
                 <select name="${roleKey}_jk" class="w-full px-2 py-1.5 rounded-lg border bg-white">
@@ -3115,7 +3417,7 @@
                   <option value="L" ${p.jenisKelamin === 'L' ? 'selected' : ''}>Laki-laki (L)</option>
                 </select>
               </div>
-              <div><label class="text-[10px] text-slate-500">Tempat Lahir</label><input name="${roleKey}_tmpLahir" value="${p.tempatLahir || 'Garut'}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+              <div><label class="text-[10px] text-slate-500">Tempat Lahir</label><input name="${roleKey}_tmpLahir" value="${escapeHtmlAttr(p.tempatLahir || 'Garut')}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
               <div><label class="text-[10px] text-slate-500">Tanggal Lahir</label><input type="date" name="${roleKey}_tglLahir" value="${p.tglLahir || ''}" class="w-full px-2 py-1.5 rounded-lg border bg-white" /></div>
               <div><label class="text-[10px] text-slate-500">Status Kawin</label>
                 <select name="${roleKey}_statusKawin" class="w-full px-2 py-1.5 rounded-lg border bg-white">
@@ -3123,12 +3425,25 @@
                 </select>
               </div>
 
-              <div class="sm:col-span-2"><label class="text-[10px] text-amber-800 font-bold">Nama Suami / Istri *</label><input name="${roleKey}_pasangan" value="${p.namaPasangan || ''}" required placeholder="Nama Suami / Istri" class="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50/40 font-semibold" /></div>
-              <div><label class="text-[10px] text-slate-500">NIK Suami / Istri</label><input name="${roleKey}_nikPasangan" value="${p.nikPasangan || ''}" placeholder="NIK Pasangan" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono" /></div>
-              <div><label class="text-[10px] text-slate-500">No. HP / WA</label><input name="${roleKey}_hp" value="${p.hp || ''}" placeholder="08..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+              <div class="sm:col-span-2"><label class="text-[10px] text-amber-800 font-bold">Nama Suami / Istri *</label><input name="${roleKey}_pasangan" value="${escapeHtmlAttr(p.namaPasangan || '')}" required placeholder="Nama Suami / Istri" class="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50/40 font-semibold" /></div>
+              <div><label class="text-[10px] text-slate-500">NIK Suami / Istri</label><input name="${roleKey}_nikPasangan" value="${escapeHtmlAttr(p.nikPasangan || '')}" placeholder="NIK Pasangan" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono" /></div>
+              <div><label class="text-[10px] text-slate-500">No. HP / WA</label><input name="${roleKey}_hp" value="${escapeHtmlAttr(p.hp || '')}" placeholder="08..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+            </div>
 
-              <div class="sm:col-span-3"><label class="text-[10px] text-slate-500">Alamat Lengkap Sesuai KTP</label><input name="${roleKey}_alamatKtp" value="${p.alamatKtp || ''}" placeholder="Kp. ..., RT/RW ..., Desa ..., Kec. Samarang" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
-              <div><label class="text-[10px] text-slate-500">Pekerjaan / Jenis Usaha</label><input name="${roleKey}_usaha" value="${p.usaha || ''}" placeholder="Warung / Tani / dll" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+            <!-- ALAMAT KTP TERPISAH PER KOLOM -->
+            <div class="p-2.5 rounded-lg bg-white border border-slate-200/90 space-y-2">
+              <div class="text-[10px] font-bold uppercase text-emerald-700">Alamat Sesuai KTP (Terpisah Per Kolom)</div>
+              <div class="grid grid-cols-2 sm:grid-cols-12 gap-2">
+                <div class="col-span-2 sm:col-span-4"><label class="text-[10px] text-slate-500">Kampung / Jalan</label><input name="${roleKey}_kampungJalan" value="${escapeHtmlAttr(pa.kampungJalan)}" placeholder="Kp. / Jl. / Dusun ..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+                <div class="col-span-1 sm:col-span-1"><label class="text-[10px] text-slate-500">RT</label><input name="${roleKey}_rt" value="${escapeHtmlAttr(pa.rt)}" placeholder="001" class="w-full px-2 py-1.5 rounded-lg border bg-white font-mono text-center" /></div>
+                <div class="col-span-1 sm:col-span-1"><label class="text-[10px] text-slate-500">RW</label><input name="${roleKey}_rw" value="${escapeHtmlAttr(pa.rw)}" placeholder="002" class="w-full px-2 py-1.5 rounded-lg border bg-white font-mono text-center" /></div>
+                <div class="col-span-2 sm:col-span-3"><label class="text-[10px] text-slate-500">Desa / Kelurahan</label><input name="${roleKey}_desaKtp" value="${escapeHtmlAttr(pa.desa)}" list="dl-desa-list" placeholder="Nama Desa" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-semibold" /></div>
+                <div class="col-span-2 sm:col-span-3"><label class="text-[10px] text-slate-500">Kecamatan</label><input name="${roleKey}_kecamatanKtp" value="${escapeHtmlAttr(pa.kecamatan)}" placeholder="Samarang" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+                <div class="col-span-1 sm:col-span-3"><label class="text-[10px] text-slate-500">Kabupaten / Kota</label><input name="${roleKey}_kabupatenKtp" value="${escapeHtmlAttr(pa.kabupaten)}" placeholder="Garut" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+                <div class="col-span-1 sm:col-span-3"><label class="text-[10px] text-slate-500">Provinsi</label><input name="${roleKey}_provinsiKtp" value="${escapeHtmlAttr(pa.provinsi)}" placeholder="Jawa Barat" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+                <div class="col-span-1 sm:col-span-2"><label class="text-[10px] text-slate-500">Kode Pos</label><input name="${roleKey}_kodePosKtp" value="${escapeHtmlAttr(pa.kodePos)}" placeholder="44161" class="w-full px-2 py-1.5 rounded-lg border bg-white font-mono" /></div>
+                <div class="col-span-1 sm:col-span-4"><label class="text-[10px] text-slate-500">Pekerjaan / Jenis Usaha</label><input name="${roleKey}_usaha" value="${escapeHtmlAttr(p.usaha || '')}" placeholder="Warung / Tani / dll" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+              </div>
             </div>
           </div>
         `;
@@ -3136,11 +3451,31 @@
 
       const body = `
         <form id="form-group" class="space-y-4 text-xs">
-          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 p-3 rounded-xl bg-emerald-50/60 border border-emerald-200">
-            <div><label class="font-semibold text-slate-600">Kode Kelompok</label><input name="kode" value="${g ? g.kode : nextKode}" readonly class="w-full px-3 py-2 rounded-xl border bg-slate-100 font-mono" /></div>
-            <div class="sm:col-span-2"><label class="font-semibold text-slate-600">Nama Kelompok *</label><input name="nama" value="${g ? g.nama : ''}" required class="w-full px-3 py-2 rounded-xl border bg-white font-bold" /></div>
-            <div><label class="font-semibold text-slate-600">Desa *</label><select name="desa" class="w-full px-3 py-2 rounded-xl border bg-white">${DESA_SAMARANG.map(d => `<option ${g && g.desa === d ? 'selected' : ''}>${d}</option>`).join('')}</select></div>
-            <div class="sm:col-span-4"><label class="font-semibold text-slate-600">Alamat Sekretariat Kelompok</label><input name="alamat" value="${g ? g.alamat : ''}" placeholder="Kp. ..., RT ../RW .." class="w-full px-3 py-2 rounded-xl border bg-white" /></div>
+          <datalist id="dl-desa-list">${DESA_SAMARANG.map(d => `<option value="${escapeHtmlAttr(d)}"></option>`).join('')}</datalist>
+
+          <!-- IDENTITAS & ALAMAT SEKRETARIAT KELOMPOK (TERPISAH PER KOLOM) -->
+          <div class="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+              <div><label class="font-semibold text-slate-600">Kode Kelompok</label><input name="kode" value="${g ? g.kode : nextKode}" readonly class="w-full px-3 py-2 rounded-xl border bg-slate-100 font-mono" /></div>
+              <div class="sm:col-span-3"><label class="font-semibold text-slate-600">Nama Kelompok *</label><input name="nama" value="${escapeHtmlAttr(g ? g.nama : '')}" required class="w-full px-3 py-2 rounded-xl border bg-white font-bold" /></div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-white/90 border border-emerald-200/80 space-y-2">
+              <div class="text-[10px] font-bold uppercase text-emerald-800">Alamat Sekretariat Kelompok (Terpisah Per Kolom)</div>
+              <div class="grid grid-cols-2 sm:grid-cols-12 gap-2">
+                <div class="col-span-2 sm:col-span-4"><label class="text-[10px] font-semibold text-slate-600">Kampung / Jalan</label><input name="kampungJalan" value="${escapeHtmlAttr(ga.kampungJalan)}" placeholder="Kp. / Jl. / Dusun ..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+                <div class="col-span-1 sm:col-span-2"><label class="text-[10px] font-semibold text-slate-600">RT</label><input name="rt" value="${escapeHtmlAttr(ga.rt)}" placeholder="001" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono text-center" /></div>
+                <div class="col-span-1 sm:col-span-2"><label class="text-[10px] font-semibold text-slate-600">RW</label><input name="rw" value="${escapeHtmlAttr(ga.rw)}" placeholder="002" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono text-center" /></div>
+                <div class="col-span-2 sm:col-span-4"><label class="text-[10px] font-semibold text-slate-600">Desa / Kelurahan *</label>
+                  ${DESA_SAMARANG.length > 0
+                    ? `<select name="desa" required class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-bold">${desaOptionsList(ga.desa)}</select>`
+                    : `<input name="desa" value="${escapeHtmlAttr(ga.desa)}" required placeholder="Nama Desa" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-bold" />`}
+                </div>
+                <div class="col-span-1 sm:col-span-3"><label class="text-[10px] font-semibold text-slate-600">Kecamatan</label><input name="kecamatan" value="${escapeHtmlAttr(ga.kecamatan)}" placeholder="Samarang" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+                <div class="col-span-1 sm:col-span-3"><label class="text-[10px] font-semibold text-slate-600">Kabupaten / Kota</label><input name="kabupaten" value="${escapeHtmlAttr(ga.kabupaten)}" placeholder="Garut" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+                <div class="col-span-1 sm:col-span-4"><label class="text-[10px] font-semibold text-slate-600">Provinsi</label><input name="provinsi" value="${escapeHtmlAttr(ga.provinsi)}" placeholder="Jawa Barat" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+                <div class="col-span-1 sm:col-span-2"><label class="text-[10px] font-semibold text-slate-600">Kode Pos</label><input name="kodePos" value="${escapeHtmlAttr(ga.kodePos)}" placeholder="44161" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono" /></div>
+              </div>
+            </div>
           </div>
 
           <div class="space-y-2.5">
@@ -3153,22 +3488,23 @@
           <div class="border-t pt-3">
             <div class="flex justify-between items-center mb-2">
               <span class="font-bold text-emerald-800 uppercase">Daftar Anggota Kelompok (Data KTP + Suami/Istri)</span>
-              <button type="button" onclick="document.getElementById('ang-list').insertAdjacentHTML('beforeend', renderAngRow())" class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold">+ Tambah Anggota</button>
+              <button type="button" onclick="document.getElementById('ang-list').insertAdjacentHTML('beforeend', renderAngRow({}, document.querySelector('#form-group [name=desa]')?.value || ''))" class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold">+ Tambah Anggota</button>
             </div>
-            <div id="ang-list" class="space-y-2.5">${ang.map(a => renderAngRow(a)).join('')}</div>
+            <div id="ang-list" class="space-y-2.5">${ang.map(a => renderAngRow(a, ga.desa)).join('')}</div>
           </div>
         </form>
       `;
       openModal(g ? `Edit Database Kelompok — ${g.nama}` : 'Tambah Database Kelompok Baru', body, `<button onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Batal</button><button onclick="saveGroup('${groupId || ''}')" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Simpan Database Kelompok</button>`, 'max-w-5xl');
     }
 
-    function renderAngRow(a = {}) {
+    function renderAngRow(a = {}, fallbackDesa = '') {
+      const aa = getPersonAddressParts(a, fallbackDesa);
       return `
         <div class="ang-row p-3 rounded-xl border border-slate-200 bg-white shadow-sm space-y-2">
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <div class="sm:col-span-4"><label class="text-[10px] text-slate-500">Nama Anggota (KTP) *</label><input value="${a.nama || ''}" placeholder="Nama sesuai KTP" class="w-full px-2 py-1.5 border rounded-lg a-nama font-semibold" /></div>
-            <div class="sm:col-span-3"><label class="text-[10px] text-slate-500">NIK (16 Digit KTP)</label><input value="${a.nik || ''}" placeholder="320512..." class="w-full px-2 py-1.5 border rounded-lg a-nik font-mono" /></div>
-            <div class="sm:col-span-2"><label class="text-[10px] text-slate-500">No. Register</label><input value="${a.noRegister || ''}" placeholder="SMR-..." class="w-full px-2 py-1.5 border rounded-lg a-noreg font-mono" /></div>
+            <div class="sm:col-span-4"><label class="text-[10px] text-slate-500">Nama Anggota (KTP) *</label><input value="${escapeHtmlAttr(a.nama || '')}" placeholder="Nama sesuai KTP" class="w-full px-2 py-1.5 border rounded-lg a-nama font-semibold" /></div>
+            <div class="sm:col-span-3"><label class="text-[10px] text-slate-500">NIK (16 Digit KTP)</label><input value="${escapeHtmlAttr(a.nik || '')}" placeholder="320512..." class="w-full px-2 py-1.5 border rounded-lg a-nik font-mono" /></div>
+            <div class="sm:col-span-2"><label class="text-[10px] text-slate-500">No. Register</label><input value="${escapeHtmlAttr(a.noRegister || '')}" placeholder="SMR-..." class="w-full px-2 py-1.5 border rounded-lg a-noreg font-mono" /></div>
             <div class="sm:col-span-2"><label class="text-[10px] text-slate-500">L/P</label>
               <select class="w-full px-2 py-1.5 border rounded-lg bg-white a-jk">
                 <option value="P" ${a.jenisKelamin !== 'L' ? 'selected' : ''}>Perempuan (P)</option>
@@ -3178,20 +3514,33 @@
             <div class="sm:col-span-1 flex items-end justify-end"><button type="button" onclick="this.closest('.ang-row').remove()" class="px-2.5 py-1.5 rounded-lg bg-rose-100 text-rose-700 font-bold hover:bg-rose-200">Hapus</button></div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <div class="sm:col-span-2"><label class="text-[10px] text-slate-500">Tempat Lahir</label><input value="${a.tempatLahir || 'Garut'}" placeholder="Garut" class="w-full px-2 py-1.5 border rounded-lg a-tmplahir" /></div>
+            <div class="sm:col-span-2"><label class="text-[10px] text-slate-500">Tempat Lahir</label><input value="${escapeHtmlAttr(a.tempatLahir || 'Garut')}" placeholder="Garut" class="w-full px-2 py-1.5 border rounded-lg a-tmplahir" /></div>
             <div class="sm:col-span-2"><label class="text-[10px] text-slate-500">Tgl Lahir (KTP)</label><input type="date" value="${a.tglLahir || ''}" class="w-full px-2 py-1.5 border rounded-lg a-tgllahir" /></div>
             <div class="sm:col-span-2"><label class="text-[10px] text-slate-500">Status Kawin</label>
               <select class="w-full px-2 py-1.5 border rounded-lg bg-white a-kawin">
                 ${['Kawin', 'Belum Kawin', 'Cerai Hidup', 'Cerai Mati'].map(st => `<option ${a.statusPerkawinan === st ? 'selected' : ''}>${st}</option>`).join('')}
               </select>
             </div>
-            <div class="sm:col-span-3"><label class="text-[10px] text-amber-800 font-bold">Nama Suami / Istri</label><input value="${a.namaPasangan || ''}" placeholder="Nama Suami / Istri" class="w-full px-2 py-1.5 border border-amber-300 bg-amber-50/40 rounded-lg a-pasangan font-semibold" /></div>
-            <div class="sm:col-span-3"><label class="text-[10px] text-slate-500">NIK Suami / Istri</label><input value="${a.nikPasangan || ''}" placeholder="NIK Pasangan" class="w-full px-2 py-1.5 border rounded-lg a-nikpasangan font-mono" /></div>
+            <div class="sm:col-span-3"><label class="text-[10px] text-amber-800 font-bold">Nama Suami / Istri</label><input value="${escapeHtmlAttr(a.namaPasangan || '')}" placeholder="Nama Suami / Istri" class="w-full px-2 py-1.5 border border-amber-300 bg-amber-50/40 rounded-lg a-pasangan font-semibold" /></div>
+            <div class="sm:col-span-3"><label class="text-[10px] text-slate-500">NIK Suami / Istri</label><input value="${escapeHtmlAttr(a.nikPasangan || '')}" placeholder="NIK Pasangan" class="w-full px-2 py-1.5 border rounded-lg a-nikpasangan font-mono" /></div>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <div class="sm:col-span-6"><label class="text-[10px] text-slate-500">Alamat Lengkap Sesuai KTP</label><input value="${a.alamatKtp || ''}" placeholder="Kp. ..., RT/RW ..., Desa ..., Kec. Samarang" class="w-full px-2 py-1.5 border rounded-lg a-alamat" /></div>
-            <div class="sm:col-span-3"><label class="text-[10px] text-slate-500">Pekerjaan / Jenis Usaha</label><input value="${a.usaha || ''}" placeholder="Usaha anggota" class="w-full px-2 py-1.5 border rounded-lg a-usaha" /></div>
-            <div class="sm:col-span-3"><label class="text-[10px] text-slate-500">No. HP / WA</label><input value="${a.hp || ''}" placeholder="08..." class="w-full px-2 py-1.5 border rounded-lg a-hp" /></div>
+          <div class="p-2 rounded-lg bg-slate-50/80 border border-slate-200 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase text-emerald-700">Alamat KTP Anggota (Terpisah Per Kolom)</span>
+              <button type="button" onclick="copyGroupAddressToAngRow(this)" class="px-2 py-0.5 rounded bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">Salin Alamat Kelompok</button>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-12 gap-2">
+              <div class="col-span-2 sm:col-span-4"><label class="text-[10px] text-slate-500">Kampung / Jalan</label><input value="${escapeHtmlAttr(aa.kampungJalan)}" placeholder="Kp. / Jl. ..." class="w-full px-2 py-1.5 border rounded-lg bg-white a-kp" /></div>
+              <div class="col-span-1 sm:col-span-1"><label class="text-[10px] text-slate-500">RT</label><input value="${escapeHtmlAttr(aa.rt)}" placeholder="001" class="w-full px-2 py-1.5 border rounded-lg bg-white font-mono text-center a-rt" /></div>
+              <div class="col-span-1 sm:col-span-1"><label class="text-[10px] text-slate-500">RW</label><input value="${escapeHtmlAttr(aa.rw)}" placeholder="002" class="w-full px-2 py-1.5 border rounded-lg bg-white font-mono text-center a-rw" /></div>
+              <div class="col-span-2 sm:col-span-3"><label class="text-[10px] text-slate-500">Desa / Kelurahan</label><input value="${escapeHtmlAttr(aa.desa)}" list="dl-desa-list" placeholder="Nama Desa" class="w-full px-2 py-1.5 border rounded-lg bg-white font-semibold a-desa" /></div>
+              <div class="col-span-2 sm:col-span-3"><label class="text-[10px] text-slate-500">Kecamatan</label><input value="${escapeHtmlAttr(aa.kecamatan)}" placeholder="Samarang" class="w-full px-2 py-1.5 border rounded-lg bg-white a-kec" /></div>
+              <div class="col-span-1 sm:col-span-3"><label class="text-[10px] text-slate-500">Kabupaten / Kota</label><input value="${escapeHtmlAttr(aa.kabupaten)}" placeholder="Garut" class="w-full px-2 py-1.5 border rounded-lg bg-white a-kab" /></div>
+              <div class="col-span-1 sm:col-span-3"><label class="text-[10px] text-slate-500">Provinsi</label><input value="${escapeHtmlAttr(aa.provinsi)}" placeholder="Jawa Barat" class="w-full px-2 py-1.5 border rounded-lg bg-white a-prov" /></div>
+              <div class="col-span-1 sm:col-span-2"><label class="text-[10px] text-slate-500">Kode Pos</label><input value="${escapeHtmlAttr(aa.kodePos)}" placeholder="44161" class="w-full px-2 py-1.5 border rounded-lg bg-white font-mono a-pos" /></div>
+              <div class="col-span-1 sm:col-span-2"><label class="text-[10px] text-slate-500">Usaha</label><input value="${escapeHtmlAttr(a.usaha || '')}" placeholder="Usaha" class="w-full px-2 py-1.5 border rounded-lg bg-white a-usaha" /></div>
+              <div class="col-span-2 sm:col-span-2"><label class="text-[10px] text-slate-500">No. HP / WA</label><input value="${escapeHtmlAttr(a.hp || '')}" placeholder="08..." class="w-full px-2 py-1.5 border rounded-lg bg-white a-hp" /></div>
+            </div>
           </div>
         </div>
       `;
@@ -3200,25 +3549,68 @@
     function saveGroup(groupId) {
       const f = document.getElementById('form-group'); if (!f.reportValidity()) return;
       const fd = new FormData(f);
-      const readPengurus = (r) => ({
-        noRegister: (fd.get(`${r}_noReg`) || '').trim() || `SMR-${Date.now().toString().slice(-6)}`,
-        nama: (fd.get(`${r}_nama`) || '').trim(),
-        nik: (fd.get(`${r}_nik`) || '').trim(),
-        jenisKelamin: fd.get(`${r}_jk`) || 'P',
-        tempatLahir: (fd.get(`${r}_tmpLahir`) || 'Garut').trim(),
-        tglLahir: fd.get(`${r}_tglLahir`) || '',
-        statusPerkawinan: fd.get(`${r}_statusKawin`) || 'Kawin',
-        namaPasangan: (fd.get(`${r}_pasangan`) || '').trim(),
-        nikPasangan: (fd.get(`${r}_nikPasangan`) || '').trim(),
-        alamatKtp: (fd.get(`${r}_alamatKtp`) || '').trim(),
-        usaha: (fd.get(`${r}_usaha`) || '').trim(),
-        hp: (fd.get(`${r}_hp`) || '').trim()
-      });
+      const defW = getDefaultWilayahParts();
+      const grpDesa = (fd.get('desa') || '').trim();
+      const grpAddrParts = {
+        kampungJalan: (fd.get('kampungJalan') || '').trim(),
+        rt: normalizeRtRw(fd.get('rt')),
+        rw: normalizeRtRw(fd.get('rw')),
+        desa: grpDesa,
+        kecamatan: (fd.get('kecamatan') || defW.kecamatan).trim(),
+        kabupaten: (fd.get('kabupaten') || defW.kabupaten).trim(),
+        provinsi: (fd.get('provinsi') || defW.provinsi).trim(),
+        kodePos: (fd.get('kodePos') || '').trim()
+      };
+
+      const readPengurus = (r) => {
+        const pAddr = {
+          kampungJalan: (fd.get(`${r}_kampungJalan`) || '').trim(),
+          rt: normalizeRtRw(fd.get(`${r}_rt`)),
+          rw: normalizeRtRw(fd.get(`${r}_rw`)),
+          desa: (fd.get(`${r}_desaKtp`) || grpDesa).trim(),
+          kecamatan: (fd.get(`${r}_kecamatanKtp`) || grpAddrParts.kecamatan).trim(),
+          kabupaten: (fd.get(`${r}_kabupatenKtp`) || grpAddrParts.kabupaten).trim(),
+          provinsi: (fd.get(`${r}_provinsiKtp`) || grpAddrParts.provinsi).trim(),
+          kodePos: (fd.get(`${r}_kodePosKtp`) || '').trim()
+        };
+        return {
+          noRegister: (fd.get(`${r}_noReg`) || '').trim() || `SMR-${Date.now().toString().slice(-6)}`,
+          nama: (fd.get(`${r}_nama`) || '').trim(),
+          nik: (fd.get(`${r}_nik`) || '').trim(),
+          jenisKelamin: fd.get(`${r}_jk`) || 'P',
+          tempatLahir: (fd.get(`${r}_tmpLahir`) || 'Garut').trim(),
+          tglLahir: fd.get(`${r}_tglLahir`) || '',
+          statusPerkawinan: fd.get(`${r}_statusKawin`) || 'Kawin',
+          namaPasangan: (fd.get(`${r}_pasangan`) || '').trim(),
+          nikPasangan: (fd.get(`${r}_nikPasangan`) || '').trim(),
+          kampungJalan: pAddr.kampungJalan,
+          rt: pAddr.rt,
+          rw: pAddr.rw,
+          desaKtp: pAddr.desa,
+          kecamatanKtp: pAddr.kecamatan,
+          kabupatenKtp: pAddr.kabupaten,
+          provinsiKtp: pAddr.provinsi,
+          kodePosKtp: pAddr.kodePos,
+          alamatKtp: formatStructuredAddress(pAddr, grpDesa),
+          usaha: (fd.get(`${r}_usaha`) || '').trim(),
+          hp: (fd.get(`${r}_hp`) || '').trim()
+        };
+      };
 
       const anggota = [];
       document.querySelectorAll('#ang-list .ang-row').forEach((r, idx) => {
         const nama = r.querySelector('.a-nama').value.trim();
         if (nama) {
+          const aAddr = {
+            kampungJalan: (r.querySelector('.a-kp')?.value || '').trim(),
+            rt: normalizeRtRw(r.querySelector('.a-rt')?.value),
+            rw: normalizeRtRw(r.querySelector('.a-rw')?.value),
+            desa: (r.querySelector('.a-desa')?.value || grpDesa).trim(),
+            kecamatan: (r.querySelector('.a-kec')?.value || grpAddrParts.kecamatan).trim(),
+            kabupaten: (r.querySelector('.a-kab')?.value || grpAddrParts.kabupaten).trim(),
+            provinsi: (r.querySelector('.a-prov')?.value || grpAddrParts.provinsi).trim(),
+            kodePos: (r.querySelector('.a-pos')?.value || '').trim()
+          };
           anggota.push({
             noRegister: r.querySelector('.a-noreg').value.trim() || `SMR-${Date.now().toString().slice(-5)}-${idx + 1}`,
             nama,
@@ -3229,19 +3621,36 @@
             statusPerkawinan: r.querySelector('.a-kawin').value || 'Kawin',
             namaPasangan: r.querySelector('.a-pasangan').value.trim(),
             nikPasangan: r.querySelector('.a-nikpasangan').value.trim(),
-            alamatKtp: r.querySelector('.a-alamat').value.trim(),
+            kampungJalan: aAddr.kampungJalan,
+            rt: aAddr.rt,
+            rw: aAddr.rw,
+            desaKtp: aAddr.desa,
+            kecamatanKtp: aAddr.kecamatan,
+            kabupatenKtp: aAddr.kabupaten,
+            provinsiKtp: aAddr.provinsi,
+            kodePosKtp: aAddr.kodePos,
+            alamatKtp: formatStructuredAddress(aAddr, grpDesa),
             usaha: r.querySelector('.a-usaha').value.trim(),
             hp: r.querySelector('.a-hp').value.trim()
           });
         }
       });
 
+      const prevObj = groupId ? APP_STATE.groups.find(x => x.id === groupId) : null;
       const obj = {
+        ...(prevObj || {}),
         id: groupId || uid('GRP'),
         kode: fd.get('kode'),
         nama: fd.get('nama').trim(),
-        desa: fd.get('desa'),
-        alamat: fd.get('alamat').trim(),
+        desa: grpDesa,
+        kampungJalan: grpAddrParts.kampungJalan,
+        rt: grpAddrParts.rt,
+        rw: grpAddrParts.rw,
+        kecamatan: grpAddrParts.kecamatan,
+        kabupaten: grpAddrParts.kabupaten,
+        provinsi: grpAddrParts.provinsi,
+        kodePos: grpAddrParts.kodePos,
+        alamat: formatStructuredAddress(grpAddrParts, grpDesa),
         pengurus: {
           ketua: readPengurus('ketua'),
           sekretaris: readPengurus('sekretaris'),
@@ -3253,18 +3662,21 @@
       if (groupId) { const i = APP_STATE.groups.findIndex(x => x.id === groupId); APP_STATE.groups[i] = obj; }
       else APP_STATE.groups.push(obj);
 
-      logAudit('Database Kelompok', groupId ? 'Edit Database Kelompok' : 'Tambah Database Kelompok', `${obj.nama} (${3 + anggota.length} anggota lengkap data KTP & Pasangan)`);
-      saveState(); closeModal(); showToast('Database kelompok & data KTP anggota tersimpan'); renderCurrentPage();
+      logAudit('Database Kelompok', groupId ? 'Edit Database Kelompok' : 'Tambah Database Kelompok', `${obj.nama} (${3 + anggota.length} anggota lengkap data KTP & Alamat Terpisah)`);
+      saveState(); closeModal(); showToast('Database kelompok & kolom alamat terpisah berhasil tersimpan'); renderCurrentPage();
     }
 
     // =========================================================================
     // 8B. DOWNLOAD TEMPLATE, EXPORT & IMPOR EXCEL/CSV DATABASE KELOMPOK
     // =========================================================================
     const KELOMPOK_IMPORT_HEADERS = [
-      'Kode_Kelompok', 'Nama_Kelompok', 'Desa', 'Alamat_Kelompok', 'Jabatan',
-      'No_Register', 'NIK_KTP', 'Nama_Lengkap_KTP', 'Jenis_Kelamin',
+      'Kode_Kelompok', 'Nama_Kelompok',
+      'Kampung_Jalan_Kelompok', 'RT_Kelompok', 'RW_Kelompok', 'Desa_Kelompok', 'Kecamatan_Kelompok', 'Kabupaten_Kelompok', 'Provinsi_Kelompok', 'Kode_Pos_Kelompok',
+      'Jabatan', 'No_Register', 'NIK_KTP', 'Nama_Lengkap_KTP', 'Jenis_Kelamin',
       'Tempat_Lahir', 'Tanggal_Lahir', 'Status_Perkawinan',
-      'Nama_Suami_Istri', 'NIK_Suami_Istri', 'Alamat_KTP', 'Jenis_Usaha', 'No_HP'
+      'Nama_Suami_Istri', 'NIK_Suami_Istri',
+      'Kampung_Jalan_KTP', 'RT_KTP', 'RW_KTP', 'Desa_KTP', 'Kecamatan_KTP', 'Kabupaten_KTP', 'Provinsi_KTP', 'Kode_Pos_KTP',
+      'Jenis_Usaha', 'No_HP'
     ];
 
     let kelompokImportBuffer = {
@@ -3376,16 +3788,17 @@
      * 1. DOWNLOAD TEMPLATE EXCEL (.xlsx) UNTUK PENGINPUTAN CEPAT DATABASE KELOMPOK
      */
     function downloadTemplateKelompok() {
+      const defW = getDefaultWilayahParts();
       const sampleRows = [
-        ['KLP-SMR-006', 'SPP Mawar Cintakarya', 'Cintakarya', 'Kp. Pasir Ucing RT 02/10', 'Ketua', 'SMR-12051984-0101', '3205125205840001', 'Siti Aminah', 'P', 'Garut', '1984-05-12', 'Kawin', 'Dadan Ramdani', '3205121403800002', 'Kp. Pasir Ucing RT 02/10 Ds. Cintakarya, Samarang', 'Warung Sembako', '081234560001'],
-        ['KLP-SMR-006', 'SPP Mawar Cintakarya', 'Cintakarya', 'Kp. Pasir Ucing RT 02/10', 'Sekretaris', 'SMR-08081988-0102', '3205124808880002', 'Rina Kartika', 'P', 'Garut', '1988-08-08', 'Kawin', 'Hendra Kusuma', '3205122001850003', 'Kp. Pasir Ucing RT 02/10 Ds. Cintakarya, Samarang', 'Penjahit Rumahan', '081234560002'],
-        ['KLP-SMR-006', 'SPP Mawar Cintakarya', 'Cintakarya', 'Kp. Pasir Ucing RT 02/10', 'Bendahara', 'SMR-17031982-0103', '3205125703820003', 'Lilis Suryani', 'P', 'Garut', '1982-03-17', 'Kawin', 'Ujang Hidayat', '3205120509790001', 'Kp. Pasir Ucing RT 01/10 Ds. Cintakarya, Samarang', 'Jual Kue Basah', '081234560003'],
-        ['KLP-SMR-006', 'SPP Mawar Cintakarya', 'Cintakarya', 'Kp. Pasir Ucing RT 02/10', 'Anggota', 'SMR-21111990-0104', '3205126111900004', 'Neng Elis', 'P', 'Garut', '1990-11-21', 'Kawin', 'Asep Kurnia', '3205121107870002', 'Kp. Pasir Ucing RT 03/10 Ds. Cintakarya, Samarang', 'Dagang Sayur', '081234560004'],
-        ['KLP-SMR-006', 'SPP Mawar Cintakarya', 'Cintakarya', 'Kp. Pasir Ucing RT 02/10', 'Anggota', 'SMR-04061986-0105', '3205124406860005', 'Imas Masitoh', 'P', 'Garut', '1986-06-04', 'Kawin', 'Cecep Supriadi', '3205121802830004', 'Kp. Pasir Ucing RT 03/10 Ds. Cintakarya, Samarang', 'Konter Pulsa', '081234560005']
+        ['KLP-SMR-006', 'SPP Mawar Cintakarya', 'Kp. Pasir Ucing', '002', '010', 'Cintakarya', defW.kecamatan, defW.kabupaten, defW.provinsi, '44161', 'Ketua', 'SMR-12051984-0101', '3205125205840001', 'Siti Aminah', 'P', 'Garut', '1984-05-12', 'Kawin', 'Dadan Ramdani', '3205121403800002', 'Kp. Pasir Ucing', '002', '010', 'Cintakarya', defW.kecamatan, defW.kabupaten, defW.provinsi, '44161', 'Warung Sembako', '081234560001'],
+        ['KLP-SMR-006', 'SPP Mawar Cintakarya', 'Kp. Pasir Ucing', '002', '010', 'Cintakarya', defW.kecamatan, defW.kabupaten, defW.provinsi, '44161', 'Sekretaris', 'SMR-08081988-0102', '3205124808880002', 'Rina Kartika', 'P', 'Garut', '1988-08-08', 'Kawin', 'Hendra Kusuma', '3205122001850003', 'Kp. Pasir Ucing', '002', '010', 'Cintakarya', defW.kecamatan, defW.kabupaten, defW.provinsi, '44161', 'Penjahit Rumahan', '081234560002'],
+        ['KLP-SMR-006', 'SPP Mawar Cintakarya', 'Kp. Pasir Ucing', '002', '010', 'Cintakarya', defW.kecamatan, defW.kabupaten, defW.provinsi, '44161', 'Bendahara', 'SMR-17031982-0103', '3205125703820003', 'Lilis Suryani', 'P', 'Garut', '1982-03-17', 'Kawin', 'Ujang Hidayat', '3205120509790001', 'Kp. Pasir Ucing', '001', '010', 'Cintakarya', defW.kecamatan, defW.kabupaten, defW.provinsi, '44161', 'Jual Kue Basah', '081234560003'],
+        ['KLP-SMR-006', 'SPP Mawar Cintakarya', 'Kp. Pasir Ucing', '002', '010', 'Cintakarya', defW.kecamatan, defW.kabupaten, defW.provinsi, '44161', 'Anggota', 'SMR-21111990-0104', '3205126111900004', 'Neng Elis', 'P', 'Garut', '1990-11-21', 'Kawin', 'Asep Kurnia', '3205121107870002', 'Kp. Pasir Ucing', '003', '010', 'Cintakarya', defW.kecamatan, defW.kabupaten, defW.provinsi, '44161', 'Dagang Sayur', '081234560004'],
+        ['KLP-SMR-006', 'SPP Mawar Cintakarya', 'Kp. Pasir Ucing', '002', '010', 'Cintakarya', defW.kecamatan, defW.kabupaten, defW.provinsi, '44161', 'Anggota', 'SMR-04061986-0105', '3205124406860005', 'Imas Masitoh', 'P', 'Garut', '1986-06-04', 'Kawin', 'Cecep Supriadi', '3205121802830004', 'Kp. Pasir Ucing', '003', '010', 'Cintakarya', defW.kecamatan, defW.kabupaten, defW.provinsi, '44161', 'Konter Pulsa', '081234560005']
       ];
 
       if (typeof XLSX === 'undefined') {
-        downloadCSVFallback('Template_Database_Kelompok_BUMDesma_Samarang.csv', KELOMPOK_IMPORT_HEADERS, sampleRows);
+        downloadCSVFallback('Template_Database_Kelompok_Alamat_Terpisah.csv', KELOMPOK_IMPORT_HEADERS, sampleRows);
         showToast('Template CSV berhasil diunduh');
         return;
       }
@@ -3394,8 +3807,8 @@
       const wsData = [KELOMPOK_IMPORT_HEADERS, ...sampleRows];
       const ws = XLSX.utils.aoa_to_sheet(wsData);
 
-      // Pastikan kolom NIK, NIK Pasangan, dan No HP diformat teks agar tidak berubah menjadi E+15 di Excel
-      const textCols = [5, 6, 10, 13, 16];
+      // Format teks (@) untuk kolom RT, RW, Kode Pos, No_Register, NIK, Tanggal, NIK Pasangan, No_HP
+      const textCols = [3, 4, 9, 11, 12, 16, 19, 21, 22, 27, 29];
       for (let r = 1; r <= sampleRows.length; r++) {
         textCols.forEach(c => {
           const ref = XLSX.utils.encode_cell({ r, c });
@@ -3403,68 +3816,80 @@
         });
       }
       ws['!cols'] = [
-        { wch: 15 }, { wch: 24 }, { wch: 15 }, { wch: 26 }, { wch: 12 },
-        { wch: 19 }, { wch: 19 }, { wch: 22 }, { wch: 13 },
+        { wch: 15 }, { wch: 24 },
+        { wch: 22 }, { wch: 11 }, { wch: 11 }, { wch: 16 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 14 },
+        { wch: 12 }, { wch: 19 }, { wch: 19 }, { wch: 22 }, { wch: 13 },
         { wch: 13 }, { wch: 14 }, { wch: 17 },
-        { wch: 20 }, { wch: 19 }, { wch: 36 }, { wch: 18 }, { wch: 15 }
+        { wch: 20 }, { wch: 19 },
+        { wch: 22 }, { wch: 9 }, { wch: 9 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 15 }, { wch: 12 },
+        { wch: 18 }, { wch: 15 }
       ];
       XLSX.utils.book_append_sheet(wb, ws, 'Template_Import_Kelompok');
 
       // Sheet 2: Panduan Pengisian untuk Staf Tata Usaha
       const guideRows = [
-        ['PANDUAN PENGISIAN TEMPLATE DATABASE KELOMPOK — BUMDESMA SAMARANG SINERGI'],
+        ['PANDUAN PENGISIAN TEMPLATE DATABASE KELOMPOK (ALAMAT TERPISAH PER KOLOM)'],
         [''],
         ['Kolom', 'Wajib?', 'Keterangan & Format Pengisian'],
         ['Kode_Kelompok', 'Ya', 'Kode unik kelompok (misal: KLP-SMR-006). Semua anggota dalam 1 kelompok WAJIB memakai Kode_Kelompok yang sama.'],
         ['Nama_Kelompok', 'Ya', 'Nama kelompok pinjaman (misal: SPP Mawar Cintakarya).'],
-        ['Desa', 'Ya', 'Nama desa di Kec. Samarang: ' + DESA_SAMARANG.join(', ')],
-        ['Alamat_Kelompok', 'Opsional', 'Alamat sekretariat kelompok (Kp., RT/RW).'],
-        ['Jabatan', 'Ya', 'Isi salah satu: Ketua, Sekretaris, Bendahara, atau Anggota. Setiap kelompok sebaiknya memiliki 1 Ketua, 1 Sekretaris, 1 Bendahara.'],
-        ['No_Register', 'Opsional', 'Nomor register anggota (misal: SMR-12051984-0101). Jika dikosongkan akan dibuat otomatis oleh sistem.'],
-        ['NIK_KTP', 'Ya', '16 digit NIK sesuai KTP. Tips Excel: awali tanda petik satu (\') atau format kolom sebagai Text agar angka tidak terpotong.'],
+        ['Kampung_Jalan_Kelompok', 'Disarankan', 'Nama Kampung / Jalan / Dusun sekretariat kelompok (misal: Kp. Pasir Ucing).'],
+        ['RT_Kelompok / RW_Kelompok', 'Disarankan', 'Nomor RT & RW sekretariat kelompok (format teks, misal: 002 dan 010).'],
+        ['Desa_Kelompok', 'Ya', 'Nama desa sekretariat kelompok: ' + (DESA_SAMARANG.join(', ') || 'Isi nama desa')],
+        ['Kecamatan / Kabupaten / Provinsi / Kode_Pos_Kelompok', 'Opsional', 'Wilayah administratif sekretariat kelompok (default otomatis dari Pengaturan Wilayah).'],
+        ['Jabatan', 'Ya', 'Isi salah satu: Ketua, Sekretaris, Bendahara, atau Anggota.'],
+        ['No_Register', 'Opsional', 'Nomor register anggota. Jika dikosongkan dibuat otomatis oleh sistem.'],
+        ['NIK_KTP', 'Ya', '16 digit NIK sesuai KTP (format kolom Text agar tidak terpotong).'],
         ['Nama_Lengkap_KTP', 'Ya', 'Nama lengkap pengurus/anggota sesuai KTP.'],
         ['Jenis_Kelamin', 'Ya', 'Isi P (Perempuan) atau L (Laki-laki).'],
-        ['Tempat_Lahir', 'Opsional', 'Tempat lahir sesuai KTP (default: Garut).'],
-        ['Tanggal_Lahir', 'Opsional', 'Format YYYY-MM-DD (contoh: 1985-04-12) atau DD/MM/YYYY.'],
+        ['Tempat_Lahir / Tanggal_Lahir', 'Opsional', 'Tempat lahir & tanggal lahir (YYYY-MM-DD atau DD/MM/YYYY).'],
         ['Status_Perkawinan', 'Opsional', 'Kawin / Belum Kawin / Cerai Hidup / Cerai Mati.'],
-        ['Nama_Suami_Istri', 'Disarankan', 'Nama lengkap pasangan (Suami / Istri) untuk verifikasi & tanggung renteng.'],
-        ['NIK_Suami_Istri', 'Opsional', '16 digit NIK pasangan.'],
-        ['Alamat_KTP', 'Disarankan', 'Alamat lengkap sesuai KTP.'],
+        ['Nama_Suami_Istri / NIK_Suami_Istri', 'Disarankan', 'Nama & NIK pasangan untuk verifikasi & tanggung renteng.'],
+        ['Kampung_Jalan_KTP', 'Disarankan', 'Nama Kampung / Jalan / Dusun sesuai KTP anggota.'],
+        ['RT_KTP / RW_KTP', 'Disarankan', 'Nomor RT & RW sesuai KTP anggota (dipisah kolom tersendiri).'],
+        ['Desa_KTP / Kecamatan_KTP / Kabupaten_KTP / Provinsi_KTP / Kode_Pos_KTP', 'Disarankan', 'Wilayah administratif sesuai KTP anggota (dipisah per kolom).'],
         ['Jenis_Usaha', 'Disarankan', 'Jenis usaha produktif anggota.'],
         ['No_HP', 'Opsional', 'Nomor HP / WhatsApp aktif (contoh: 081234567890).'],
         [''],
-        ['CATATAN:', '', 'Hapus baris contoh (KLP-SMR-006) sebelum mengimpor data asli, atau ganti langsung dengan data kelompok Anda.']
+        ['CATATAN:', '', 'File Excel lama yang masih memakai kolom gabungan Alamat_Kelompok / Alamat_KTP tetap didukung dan akan otomatis dipecah per kolom saat diimpor.']
       ];
       const wsGuide = XLSX.utils.aoa_to_sheet(guideRows);
-      wsGuide['!cols'] = [{ wch: 22 }, { wch: 12 }, { wch: 95 }];
+      wsGuide['!cols'] = [{ wch: 44 }, { wch: 12 }, { wch: 90 }];
       XLSX.utils.book_append_sheet(wb, wsGuide, 'Panduan_Pengisian');
 
-      XLSX.writeFile(wb, `Template_Database_Kelompok_BUMDesma_Samarang.xlsx`);
-      logAudit('Database Kelompok', 'Download Template', 'Mengunduh template Excel penginputan database kelompok');
+      XLSX.writeFile(wb, `Template_Database_Kelompok_Alamat_Terpisah.xlsx`);
+      logAudit('Database Kelompok', 'Download Template', 'Mengunduh template Excel database kelompok dengan kolom alamat terpisah');
       saveState();
-      showToast('Template Excel (.xlsx) berhasil diunduh beserta panduan pengisian');
+      showToast('Template Excel (.xlsx) dengan kolom alamat terpisah berhasil diunduh');
     }
 
     /**
-     * 2. EXPORT SELURUH DATABASE KELOMPOK, DATA KTP & RINGKASAN RIWAYAT PINJAMAN (.xlsx)
+     * 2. EXPORT SELURUH DATABASE KELOMPOK, DATA KTP (ALAMAT TERPISAH) & RINGKASAN RIWAYAT PINJAMAN (.xlsx)
      */
     function exportDatabaseKelompokExcel() {
       const exportRows = [];
       const summaryRows = [];
 
       APP_STATE.groups.forEach(g => {
+        const ga = getGroupAddressParts(g);
         const mems = getAllGroupMembers(g);
         mems.forEach(m => {
+          const ma = getPersonAddressParts(m, ga.desa);
           const h = getMemberLoanHistory(m.nik, m.nama);
           exportRows.push([
-            g.kode || '', g.nama || '', g.desa || '', g.alamat || '', m.jabatan || 'Anggota',
-            m.noRegister || '', m.nik || '', m.nama || '', m.jenisKelamin || 'P',
+            g.kode || '', g.nama || '',
+            ga.kampungJalan || '', ga.rt || '', ga.rw || '', ga.desa || '', ga.kecamatan || '', ga.kabupaten || '', ga.provinsi || '', ga.kodePos || '',
+            m.jabatan || 'Anggota', m.noRegister || '', m.nik || '', m.nama || '', m.jenisKelamin || 'P',
             m.tempatLahir || 'Garut', m.tglLahir || '', m.statusPerkawinan || 'Kawin',
-            m.namaPasangan || '', m.nikPasangan || '', m.alamatKtp || '', m.usaha || '', m.hp || ''
+            m.namaPasangan || '', m.nikPasangan || '',
+            ma.kampungJalan || '', ma.rt || '', ma.rw || '', ma.desa || '', ma.kecamatan || '', ma.kabupaten || '', ma.provinsi || '', ma.kodePos || '',
+            m.usaha || '', m.hp || ''
           ]);
           summaryRows.push([
-            g.kode, g.nama, g.desa, m.jabatan, m.noRegister || '-', m.nik || '-', m.nama,
-            m.namaPasangan || '-', m.usaha || '-', m.hp || '-',
+            g.kode, g.nama, m.jabatan, m.noRegister || '-', m.nik || '-', m.nama,
+            m.namaPasangan || '-',
+            ma.kampungJalan || '-', ma.rt || '-', ma.rw || '-', ma.desa || '-', ma.kecamatan || '-', ma.kabupaten || '-', ma.provinsi || '-', ma.kodePos || '-',
+            m.usaha || '-', m.hp || '-',
             h.statusKeanggotaan, h.jumlahSiklusLunas, h.pinjamanTerakhirLunas,
             h.totalPernahDicairkan, h.totalSedangAktif, h.totalSedangDiajukan, h.totalSisaPokokEst
           ]);
@@ -3477,16 +3902,16 @@
       }
 
       if (typeof XLSX === 'undefined') {
-        downloadCSVFallback(`Database_Kelompok_BUMDesma_Samarang_${todayISO()}.csv`, KELOMPOK_IMPORT_HEADERS, exportRows);
+        downloadCSVFallback(`Database_Kelompok_BUMDesma_${todayISO()}.csv`, KELOMPOK_IMPORT_HEADERS, exportRows);
         showToast('Database kelompok diekspor ke CSV');
         return;
       }
 
       const wb = XLSX.utils.book_new();
 
-      // Sheet 1: Data Siap Impor Ulang (Format identik dengan Template)
+      // Sheet 1: Data Siap Impor Ulang (Format identik dengan Template Alamat Terpisah)
       const ws1 = XLSX.utils.aoa_to_sheet([KELOMPOK_IMPORT_HEADERS, ...exportRows]);
-      const textCols = [5, 6, 10, 13, 16];
+      const textCols = [3, 4, 9, 11, 12, 16, 19, 21, 22, 27, 29];
       for (let r = 1; r <= exportRows.length; r++) {
         textCols.forEach(c => {
           const ref = XLSX.utils.encode_cell({ r, c });
@@ -3494,36 +3919,43 @@
         });
       }
       ws1['!cols'] = [
-        { wch: 15 }, { wch: 24 }, { wch: 15 }, { wch: 26 }, { wch: 12 },
-        { wch: 19 }, { wch: 19 }, { wch: 22 }, { wch: 13 },
+        { wch: 15 }, { wch: 24 },
+        { wch: 22 }, { wch: 11 }, { wch: 11 }, { wch: 16 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 14 },
+        { wch: 12 }, { wch: 19 }, { wch: 19 }, { wch: 22 }, { wch: 13 },
         { wch: 13 }, { wch: 14 }, { wch: 17 },
-        { wch: 20 }, { wch: 19 }, { wch: 36 }, { wch: 18 }, { wch: 15 }
+        { wch: 20 }, { wch: 19 },
+        { wch: 22 }, { wch: 9 }, { wch: 9 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 15 }, { wch: 12 },
+        { wch: 18 }, { wch: 15 }
       ];
       XLSX.utils.book_append_sheet(wb, ws1, 'Data_Kelompok_KTP');
 
-      // Sheet 2: Rekap Riwayat Pinjaman Per Anggota (Untuk Analisis Pengurus)
+      // Sheet 2: Rekap Riwayat Pinjaman Per Anggota (Dengan Kolom Alamat Terpisah)
       const sumHeaders = [
-        'Kode_Kelompok', 'Nama_Kelompok', 'Desa', 'Jabatan', 'No_Register', 'NIK_KTP', 'Nama_Anggota',
-        'Nama_Suami_Istri', 'Jenis_Usaha', 'No_HP',
+        'Kode_Kelompok', 'Nama_Kelompok', 'Jabatan', 'No_Register', 'NIK_KTP', 'Nama_Anggota',
+        'Nama_Suami_Istri',
+        'Kampung_Jalan', 'RT', 'RW', 'Desa', 'Kecamatan', 'Kabupaten', 'Provinsi', 'Kode_Pos',
+        'Jenis_Usaha', 'No_HP',
         'Status_Keanggotaan', 'Siklus_Lunas', 'Pinjaman_Lunas_Terakhir',
         'Total_Kumulatif_Lunas', 'Pinjaman_Aktif_Berjalan', 'Sedang_Diajukan', 'Estimasi_Sisa_Pokok'
       ];
       const ws2 = XLSX.utils.aoa_to_sheet([sumHeaders, ...summaryRows]);
       for (let r = 1; r <= summaryRows.length; r++) {
-        [4, 5, 9].forEach(c => {
+        [3, 4, 8, 9, 14, 16].forEach(c => {
           const ref = XLSX.utils.encode_cell({ r, c });
           if (ws2[ref]) { ws2[ref].t = 's'; ws2[ref].z = '@'; }
         });
       }
       ws2['!cols'] = [
-        { wch: 14 }, { wch: 24 }, { wch: 14 }, { wch: 12 }, { wch: 19 }, { wch: 19 }, { wch: 22 },
-        { wch: 20 }, { wch: 18 }, { wch: 15 }, { wch: 16 }, { wch: 12 }, { wch: 20 },
+        { wch: 14 }, { wch: 24 }, { wch: 12 }, { wch: 19 }, { wch: 19 }, { wch: 22 },
+        { wch: 20 },
+        { wch: 22 }, { wch: 8 }, { wch: 8 }, { wch: 16 }, { wch: 15 }, { wch: 15 }, { wch: 14 }, { wch: 10 },
+        { wch: 18 }, { wch: 15 }, { wch: 16 }, { wch: 12 }, { wch: 20 },
         { wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 20 }
       ];
       XLSX.utils.book_append_sheet(wb, ws2, 'Rekap_Riwayat_Pinjaman');
 
-      XLSX.writeFile(wb, `Database_Kelompok_BUMDesma_Samarang_${todayISO()}.xlsx`);
-      logAudit('Database Kelompok', 'Export Excel', `Mengekspor ${APP_STATE.groups.length} kelompok (${exportRows.length} anggota) ke Excel`);
+      XLSX.writeFile(wb, `Database_Kelompok_BUMDesma_${todayISO()}.xlsx`);
+      logAudit('Database Kelompok', 'Export Excel', `Mengekspor ${APP_STATE.groups.length} kelompok (${exportRows.length} anggota) dengan kolom alamat terpisah ke Excel`);
       saveState();
       showToast(`Berhasil mengekspor ${APP_STATE.groups.length} kelompok (${exportRows.length} anggota) ke Excel (.xlsx)`);
     }
@@ -3551,7 +3983,12 @@
     }
 
     function mergePersonFieldsSmart(existingPerson, incomingPerson, mode) {
-      const fields = ['noRegister', 'nama', 'nik', 'jenisKelamin', 'tempatLahir', 'tglLahir', 'statusPerkawinan', 'namaPasangan', 'nikPasangan', 'alamatKtp', 'usaha', 'hp'];
+      const fields = [
+        'noRegister', 'nama', 'nik', 'jenisKelamin', 'tempatLahir', 'tglLahir',
+        'statusPerkawinan', 'namaPasangan', 'nikPasangan',
+        'kampungJalan', 'rt', 'rw', 'desaKtp', 'kecamatanKtp', 'kabupatenKtp', 'provinsiKtp', 'kodePosKtp',
+        'usaha', 'hp'
+      ];
       const merged = { ...(existingPerson || {}) };
       const filledFields = [];
       const revisedFields = [];
@@ -3571,6 +4008,7 @@
           revisedFields.push(f);
         }
       });
+      syncPersonAddressFields(merged, merged.desaKtp || incomingPerson?.desaKtp || '');
       return { merged, filledFields, revisedFields };
     }
 
@@ -3594,8 +4032,8 @@
       let skippedDupMembers = 0;
       const changeNotes = [];
 
-      // 1. Field level kelompok (kode, desa, alamat)
-      ['alamat', 'desa'].forEach(f => {
+      // 1. Field level kelompok (kampungJalan, rt, rw, desa, kecamatan, kabupaten, provinsi, kodePos)
+      ['kampungJalan', 'rt', 'rw', 'desa', 'kecamatan', 'kabupaten', 'provinsi', 'kodePos'].forEach(f => {
         const incV = incomingGroup[f];
         if (isPlaceholderField(incV, f)) return;
         if (isPlaceholderField(cloned[f], f)) {
@@ -3608,6 +4046,7 @@
           changeNotes.push(`Revisi ${f} kelompok`);
         }
       });
+      syncGroupAddressFields(cloned);
 
       // 2. Pengurus inti (Ketua, Sekretaris, Bendahara)
       if (!cloned.pengurus) cloned.pengurus = {};
@@ -3845,10 +4284,21 @@
           return;
         }
 
+        const defW = getDefaultWilayahParts();
         const kodeRaw = pick(row, ['Kode_Kelompok', 'Kode Kelompok', 'Kode']);
-        const desaRaw = pick(row, ['Desa', 'Nama_Desa']);
-        const alamatKlp = pick(row, ['Alamat_Kelompok', 'Alamat Kelompok', 'Sekretariat']);
-        const matchedDesa = resolveCanonicalDesa(desaRaw, DESA_SAMARANG) || DESA_SAMARANG[0] || 'Samarang';
+        const desaRaw = pick(row, ['Desa_Kelompok', 'Desa Kelompok', 'Desa', 'Nama_Desa']);
+        const alamatKlpLegacy = pick(row, ['Alamat_Kelompok', 'Alamat Kelompok', 'Sekretariat']);
+        const parsedKlpLegacy = alamatKlpLegacy ? parseAddressString(alamatKlpLegacy, desaRaw) : null;
+
+        const kpKlp = pick(row, ['Kampung_Jalan_Kelompok', 'Kampung_Kelompok', 'Jalan_Kelompok']) || parsedKlpLegacy?.kampungJalan || '';
+        const rtKlp = normalizeRtRw(pick(row, ['RT_Kelompok', 'RT Kelompok']) || parsedKlpLegacy?.rt || '');
+        const rwKlp = normalizeRtRw(pick(row, ['RW_Kelompok', 'RW Kelompok']) || parsedKlpLegacy?.rw || '');
+        const matchedDesa = resolveCanonicalDesa(desaRaw || parsedKlpLegacy?.desa || '', DESA_SAMARANG) || DESA_SAMARANG[0] || 'Samarang';
+        const kecKlp = pick(row, ['Kecamatan_Kelompok', 'Kecamatan Kelompok']) || parsedKlpLegacy?.kecamatan || '';
+        const kabKlp = pick(row, ['Kabupaten_Kelompok', 'Kabupaten Kelompok']) || parsedKlpLegacy?.kabupaten || '';
+        const provKlp = pick(row, ['Provinsi_Kelompok', 'Provinsi Kelompok']) || parsedKlpLegacy?.provinsi || '';
+        const posKlp = pick(row, ['Kode_Pos_Kelompok', 'Kode Pos Kelompok']) || parsedKlpLegacy?.kodePos || '';
+
         // Kunci anti-duplikat kelompok dalam 1 file (by kode atau normalisasi nama+desa)
         const key = kodeRaw ? ('KODE:' + kodeRaw.toLowerCase()) : ('NAMA:' + normImportGroupName(namaKelompok) + '|' + normDesaKey(matchedDesa));
 
@@ -3856,8 +4306,15 @@
           grouped.set(key, {
             kode: kodeRaw,
             nama: namaKelompok,
+            kampungJalan: kpKlp,
+            rt: rtKlp,
+            rw: rwKlp,
             desa: matchedDesa,
-            alamat: alamatKlp || '',
+            kecamatan: kecKlp,
+            kabupaten: kabKlp,
+            provinsi: provKlp,
+            kodePos: posKlp,
+            alamat: formatStructuredAddress({ kampungJalan: kpKlp, rt: rtKlp, rw: rwKlp, desa: matchedDesa, kecamatan: kecKlp || defW.kecamatan, kabupaten: kabKlp || defW.kabupaten, provinsi: provKlp || defW.provinsi, kodePos: posKlp }, matchedDesa),
             ketua: null,
             sekretaris: null,
             bendahara: null,
@@ -3874,6 +4331,18 @@
         const tglLahir = normalizeImportDate(pick(row, ['Tanggal_Lahir', 'Tgl_Lahir', 'TTL']));
         const noReg = pick(row, ['No_Register', 'No Register', 'Nomor_Registrasi']);
 
+        // Baca kolom alamat KTP terpisah + fallback otomatis dari kolom Alamat_KTP gabungan lama
+        const alamatKtpLegacy = pick(row, ['Alamat_KTP', 'Alamat KTP', 'Alamat_Anggota']);
+        const parsedMemLegacy = alamatKtpLegacy ? parseAddressString(alamatKtpLegacy, matchedDesa) : null;
+        const kpMem = pick(row, ['Kampung_Jalan_KTP', 'Kampung_Jalan', 'Kampung', 'Jalan', 'Dusun']) || parsedMemLegacy?.kampungJalan || '';
+        const rtMem = normalizeRtRw(pick(row, ['RT_KTP', 'RT']) || parsedMemLegacy?.rt || '');
+        const rwMem = normalizeRtRw(pick(row, ['RW_KTP', 'RW']) || parsedMemLegacy?.rw || '');
+        const desaMem = resolveCanonicalDesa(pick(row, ['Desa_KTP', 'Desa Anggota', 'Kelurahan_KTP']) || parsedMemLegacy?.desa || '', DESA_SAMARANG) || '';
+        const kecMem = pick(row, ['Kecamatan_KTP', 'Kecamatan']) || parsedMemLegacy?.kecamatan || '';
+        const kabMem = pick(row, ['Kabupaten_KTP', 'Kabupaten', 'Kota']) || parsedMemLegacy?.kabupaten || '';
+        const provMem = pick(row, ['Provinsi_KTP', 'Provinsi']) || parsedMemLegacy?.provinsi || '';
+        const posMem = pick(row, ['Kode_Pos_KTP', 'Kode_Pos', 'Kode Pos']) || parsedMemLegacy?.kodePos || '';
+
         const person = {
           noRegister: noReg || '',
           nama: namaAnggota,
@@ -3884,7 +4353,15 @@
           statusPerkawinan: pick(row, ['Status_Perkawinan', 'Status_Kawin', 'Status']),
           namaPasangan: pick(row, ['Nama_Suami_Istri', 'Suami_Istri', 'Pasangan', 'Nama_Pasangan']),
           nikPasangan: normalizeImportNik(pick(row, ['NIK_Suami_Istri', 'NIK_Pasangan'])),
-          alamatKtp: pick(row, ['Alamat_KTP', 'Alamat KTP', 'Alamat_Anggota']),
+          kampungJalan: kpMem,
+          rt: rtMem,
+          rw: rwMem,
+          desaKtp: desaMem,
+          kecamatanKtp: kecMem,
+          kabupatenKtp: kabMem,
+          provinsiKtp: provMem,
+          kodePosKtp: posMem,
+          alamatKtp: formatStructuredAddress({ kampungJalan: kpMem, rt: rtMem, rw: rwMem, desa: desaMem || matchedDesa, kecamatan: kecMem || defW.kecamatan, kabupaten: kabMem || defW.kabupaten, provinsi: provMem || defW.provinsi, kodePos: posMem }, matchedDesa),
           usaha: pick(row, ['Jenis_Usaha', 'Usaha', 'Pekerjaan']),
           hp: normalizeImportPhone(pick(row, ['No_HP', 'HP', 'Telepon', 'No_Telepon', 'WA']))
         };
@@ -3907,26 +4384,44 @@
         else bucket.anggota.push(person);
       });
 
-      const emptyPerson = (roleLabel, desa) => ({
-        noRegister: '-', nama: `- (${roleLabel} belum diisi)`, nik: '', jenisKelamin: 'P',
-        tempatLahir: 'Garut', tglLahir: '', statusPerkawinan: 'Kawin', namaPasangan: '-',
-        nikPasangan: '', alamatKtp: `Desa ${desa}, Kec. Samarang`, usaha: '-', hp: ''
-      });
+      const defWAll = getDefaultWilayahParts();
+      const emptyPerson = (roleLabel, desa) => {
+        const ep = {
+          noRegister: '-', nama: `- (${roleLabel} belum diisi)`, nik: '', jenisKelamin: 'P',
+          tempatLahir: 'Garut', tglLahir: '', statusPerkawinan: 'Kawin', namaPasangan: '-',
+          nikPasangan: '', kampungJalan: '', rt: '', rw: '', desaKtp: desa,
+          kecamatanKtp: defWAll.kecamatan, kabupatenKtp: defWAll.kabupaten, provinsiKtp: defWAll.provinsi, kodePosKtp: '',
+          usaha: '-', hp: ''
+        };
+        syncPersonAddressFields(ep, desa);
+        return ep;
+      };
 
-      const finalizeNewPerson = (p, desa) => ({
-        noRegister: p.noRegister || `SMR-IMP-${String(seqReg++).padStart(4, '0')}`,
-        nama: p.nama,
-        nik: p.nik || '',
-        jenisKelamin: p.jenisKelamin || 'P',
-        tempatLahir: p.tempatLahir || 'Garut',
-        tglLahir: p.tglLahir || '',
-        statusPerkawinan: p.statusPerkawinan || 'Kawin',
-        namaPasangan: p.namaPasangan || '-',
-        nikPasangan: p.nikPasangan || '',
-        alamatKtp: p.alamatKtp || `Desa ${desa}, Kec. Samarang`,
-        usaha: p.usaha || 'Usaha Produktif',
-        hp: p.hp || ''
-      });
+      const finalizeNewPerson = (p, desa) => {
+        const np = {
+          noRegister: p.noRegister || `SMR-IMP-${String(seqReg++).padStart(4, '0')}`,
+          nama: p.nama,
+          nik: p.nik || '',
+          jenisKelamin: p.jenisKelamin || 'P',
+          tempatLahir: p.tempatLahir || 'Garut',
+          tglLahir: p.tglLahir || '',
+          statusPerkawinan: p.statusPerkawinan || 'Kawin',
+          namaPasangan: p.namaPasangan || '-',
+          nikPasangan: p.nikPasangan || '',
+          kampungJalan: p.kampungJalan || '',
+          rt: p.rt || '',
+          rw: p.rw || '',
+          desaKtp: p.desaKtp || desa,
+          kecamatanKtp: p.kecamatanKtp || defWAll.kecamatan,
+          kabupatenKtp: p.kabupatenKtp || defWAll.kabupaten,
+          provinsiKtp: p.provinsiKtp || defWAll.provinsi,
+          kodePosKtp: p.kodePosKtp || '',
+          usaha: p.usaha || 'Usaha Produktif',
+          hp: p.hp || ''
+        };
+        syncPersonAddressFields(np, desa);
+        return np;
+      };
 
       const parsedGroups = [];
       let totalMembers = 0;
@@ -3949,7 +4444,14 @@
             id: existing.id,
             kode: b.kode || existing.kode,
             nama: b.nama,
+            kampungJalan: b.kampungJalan,
+            rt: b.rt,
+            rw: b.rw,
             desa: b.desa,
+            kecamatan: b.kecamatan,
+            kabupaten: b.kabupaten,
+            provinsi: b.provinsi,
+            kodePos: b.kodePos,
             alamat: b.alamat,
             pengurus: {
               ketua: b.ketua,
@@ -3968,8 +4470,15 @@
             id: uid('GRP'),
             kode: finalKode,
             nama: b.nama,
+            kampungJalan: b.kampungJalan || '',
+            rt: b.rt || '',
+            rw: b.rw || '',
             desa: b.desa,
-            alamat: b.alamat || `Desa ${b.desa}`,
+            kecamatan: b.kecamatan || defWAll.kecamatan,
+            kabupaten: b.kabupaten || defWAll.kabupaten,
+            provinsi: b.provinsi || defWAll.provinsi,
+            kodePos: b.kodePos || '',
+            alamat: '',
             pengurus: {
               ketua: b.ketua ? finalizeNewPerson(b.ketua, b.desa) : emptyPerson('Ketua', b.desa),
               sekretaris: b.sekretaris ? finalizeNewPerson(b.sekretaris, b.desa) : emptyPerson('Sekretaris', b.desa),
@@ -3977,6 +4486,7 @@
             },
             anggota: b.anggota.map(a => finalizeNewPerson(a, b.desa))
           };
+          syncGroupAddressFields(groupObj);
         }
 
         const countReal = [b.ketua, b.sekretaris, b.bendahara, ...b.anggota].filter(p => p && !isPlaceholderField(p.nama, 'nama')).length;
@@ -5405,9 +5915,24 @@
             <div><label class="font-semibold text-slate-600">NIK (16 Digit KTP) *</label><input name="nik" required placeholder="320512..." class="w-full px-3 py-2 rounded-xl border font-mono" /></div>
             <div><label class="font-semibold text-slate-600">Nama Suami / Istri (Penjamin)</label><input name="namaPasangan" placeholder="Nama pasangan / penjamin" class="w-full px-3 py-2 rounded-xl border" /></div>
             <div><label class="font-semibold text-slate-600">No. HP / WhatsApp</label><input name="hp" placeholder="08..." class="w-full px-3 py-2 rounded-xl border" /></div>
-            <div><label class="font-semibold text-slate-600">Desa *</label><select name="desa" class="w-full px-3 py-2 rounded-xl border bg-white">${DESA_SAMARANG.map(d => `<option>${d}</option>`).join('')}</select></div>
-            <div><label class="font-semibold text-slate-600">Jenis Usaha *</label><input name="usaha" required placeholder="Warung, Bengkel, Tani, dll" class="w-full px-3 py-2 rounded-xl border" /></div>
-            <div class="sm:col-span-2"><label class="font-semibold text-slate-600">Alamat Lengkap (Sesuai KTP) *</label><input name="alamat" required placeholder="Kp. ..., RT/RW ..., Desa ..., Kec. Samarang" class="w-full px-3 py-2 rounded-xl border" /></div>
+            <div class="sm:col-span-2"><label class="font-semibold text-slate-600">Jenis Usaha *</label><input name="usaha" required placeholder="Warung, Bengkel, Tani, dll" class="w-full px-3 py-2 rounded-xl border" /></div>
+            <div class="sm:col-span-2 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <div class="text-[10px] font-bold uppercase text-emerald-700">Alamat Pemohon Sesuai KTP (Terpisah Per Kolom)</div>
+              <div class="grid grid-cols-2 sm:grid-cols-12 gap-2">
+                <div class="col-span-2 sm:col-span-5"><label class="text-[10px] text-slate-600 font-semibold">Kampung / Jalan *</label><input name="kampungJalan" required placeholder="Kp. / Jl. / Dusun ..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+                <div class="col-span-1 sm:col-span-2"><label class="text-[10px] text-slate-600 font-semibold">RT *</label><input name="rt" required placeholder="001" class="w-full px-2 py-1.5 rounded-lg border bg-white font-mono text-center" /></div>
+                <div class="col-span-1 sm:col-span-2"><label class="text-[10px] text-slate-600 font-semibold">RW *</label><input name="rw" required placeholder="002" class="w-full px-2 py-1.5 rounded-lg border bg-white font-mono text-center" /></div>
+                <div class="col-span-2 sm:col-span-3"><label class="text-[10px] text-slate-600 font-semibold">Desa *</label>
+                  ${DESA_SAMARANG.length > 0
+                    ? `<select name="desa" required class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-bold">${DESA_SAMARANG.map(d => `<option value="${escapeHtmlAttr(d)}">${d}</option>`).join('')}</select>`
+                    : `<input name="desa" required placeholder="Nama Desa" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-bold" />`}
+                </div>
+                <div class="col-span-1 sm:col-span-3"><label class="text-[10px] text-slate-600 font-semibold">Kecamatan</label><input name="kecamatan" value="${escapeHtmlAttr(getDefaultWilayahParts().kecamatan)}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+                <div class="col-span-1 sm:col-span-3"><label class="text-[10px] text-slate-600 font-semibold">Kabupaten</label><input name="kabupaten" value="${escapeHtmlAttr(getDefaultWilayahParts().kabupaten)}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+                <div class="col-span-1 sm:col-span-4"><label class="text-[10px] text-slate-600 font-semibold">Provinsi</label><input name="provinsi" value="${escapeHtmlAttr(getDefaultWilayahParts().provinsi)}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white" /></div>
+                <div class="col-span-1 sm:col-span-2"><label class="text-[10px] text-slate-600 font-semibold">Kode Pos</label><input name="kodePos" placeholder="44161" class="w-full px-2 py-1.5 rounded-lg border bg-white font-mono" /></div>
+              </div>
+            </div>
             <div><label class="font-semibold text-slate-600">Sumber Dana *</label><select name="sumberDana" class="w-full px-3 py-2 rounded-xl border bg-white"><option value="MODAL_DESA">Dana LKD</option><option value="DBM">DBM</option></select></div>
             <div><label class="font-semibold text-slate-600">Nominal Pengajuan (Rp) *</label><input type="text" inputmode="numeric" name="plafon" value="5.000.000" oninput="updateProposalSimulasi('prg')" required class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border font-extrabold text-emerald-700 text-right" /></div>
             <div>
@@ -5453,9 +5978,20 @@
       const nik = fd.get('nik').trim();
       const namaPasangan = (fd.get('namaPasangan') || '-').trim() || '-';
       const hp = (fd.get('hp') || '').trim();
-      const desa = fd.get('desa');
+      const defW = getDefaultWilayahParts();
+      const desa = (fd.get('desa') || '').trim();
       const usaha = fd.get('usaha').trim();
-      const alamat = fd.get('alamat').trim();
+      const prgAddr = {
+        kampungJalan: (fd.get('kampungJalan') || '').trim(),
+        rt: normalizeRtRw(fd.get('rt')),
+        rw: normalizeRtRw(fd.get('rw')),
+        desa,
+        kecamatan: (fd.get('kecamatan') || defW.kecamatan).trim(),
+        kabupaten: (fd.get('kabupaten') || defW.kabupaten).trim(),
+        provinsi: (fd.get('provinsi') || defW.provinsi).trim(),
+        kodePos: (fd.get('kodePos') || '').trim()
+      };
+      const alamat = formatStructuredAddress(prgAddr, desa);
       const plafon = parseRpInput(fd.get('plafon'));
       if (plafon <= 0) { showToast('Nominal pengajuan harus > 0', 'error'); return; }
 
@@ -5466,14 +6002,28 @@
         noRegister: `SMR-PRG-${Date.now().toString().slice(-4)}`,
         nama, nik, jenisKelamin: 'L', tempatLahir: 'Garut', tglLahir: '',
         statusPerkawinan: 'Kawin', namaPasangan, nikPasangan: '',
+        kampungJalan: prgAddr.kampungJalan, rt: prgAddr.rt, rw: prgAddr.rw, desaKtp: desa,
+        kecamatanKtp: prgAddr.kecamatan, kabupatenKtp: prgAddr.kabupaten, provinsiKtp: prgAddr.provinsi, kodePosKtp: prgAddr.kodePos,
         alamatKtp: alamat, usaha, hp
       };
-      const emptyStub = { noRegister: '-', nama: '-', nik: '', jenisKelamin: '-', tempatLahir: '-', tglLahir: '', statusPerkawinan: '-', namaPasangan: '-', nikPasangan: '', alamatKtp: alamat, usaha: '-', hp: '' };
+      const emptyStub = {
+        noRegister: '-', nama: '-', nik: '', jenisKelamin: '-', tempatLahir: '-', tglLahir: '', statusPerkawinan: '-', namaPasangan: '-', nikPasangan: '',
+        kampungJalan: prgAddr.kampungJalan, rt: prgAddr.rt, rw: prgAddr.rw, desaKtp: desa,
+        kecamatanKtp: prgAddr.kecamatan, kabupatenKtp: prgAddr.kabupaten, provinsiKtp: prgAddr.provinsi, kodePosKtp: prgAddr.kodePos,
+        alamatKtp: alamat, usaha: '-', hp: ''
+      };
       APP_STATE.groups.push({
         id: groupId,
         kode,
         nama: `Perorangan — ${nama}`,
         desa,
+        kampungJalan: prgAddr.kampungJalan,
+        rt: prgAddr.rt,
+        rw: prgAddr.rw,
+        kecamatan: prgAddr.kecamatan,
+        kabupaten: prgAddr.kabupaten,
+        provinsi: prgAddr.provinsi,
+        kodePos: prgAddr.kodePos,
         alamat,
         jenisPinjaman: 'PERORANGAN',
         pengurus: { ketua: person, sekretaris: { ...emptyStub }, bendahara: { ...emptyStub } },
@@ -5855,7 +6405,15 @@
             statusPerkawinan: 'Kawin',
             namaPasangan: nm.namaPasangan || '-',
             nikPasangan: '',
-            alamatKtp: grp.alamat ? `${grp.alamat}, Ds. ${grp.desa}, Kec. Samarang` : `Desa ${grp.desa}, Kec. Samarang`,
+            kampungJalan: getGroupAddressParts(grp).kampungJalan,
+            rt: getGroupAddressParts(grp).rt,
+            rw: getGroupAddressParts(grp).rw,
+            desaKtp: grp.desa,
+            kecamatanKtp: getGroupAddressParts(grp).kecamatan,
+            kabupatenKtp: getGroupAddressParts(grp).kabupaten,
+            provinsiKtp: getGroupAddressParts(grp).provinsi,
+            kodePosKtp: getGroupAddressParts(grp).kodePos,
+            alamatKtp: getGroupAddressParts(grp).full,
             usaha: nm.usaha || 'Usaha Produktif',
             hp: ''
           });
@@ -14479,42 +15037,54 @@
       const totPrev = mems.reduce((s, m) => s + m.hist.pinjamanTerakhirLunas, 0);
       const totNow = mems.reduce((s, m) => s + (m.hist.totalSedangAktif || m.hist.totalSedangDiajukan), 0);
 
+      const ga = getGroupAddressParts(g);
       const html = `
-        <table class="print-table" style="font-size:10.5px;">
-          <tr><th>Kode / Nama Kelompok</th><td><b>${g.kode} — ${g.nama}</b></td><th>Desa</th><td>Desa ${g.desa}, Kec. Samarang</td></tr>
-          <tr><th>Alamat Sekretariat</th><td>${g.alamat || '-'}</td><th>Jumlah Anggota</th><td><b>${mems.length} Orang</b></td></tr>
+        <table class="print-table" style="font-size:10px;">
+          <tr><th>Kode / Nama Kelompok</th><td><b>${g.kode} — ${g.nama}</b></td><th>Jumlah Anggota</th><td><b>${mems.length} Orang</b></td></tr>
+          <tr><th>Kampung / Jalan</th><td>${ga.kampungJalan || '-'}</td><th>RT / RW</th><td>RT ${ga.rt || '-'} / RW ${ga.rw || '-'}</td></tr>
+          <tr><th>Desa / Kecamatan</th><td>Desa ${ga.desa || '-'}, Kec. ${ga.kecamatan || '-'}</td><th>Kabupaten / Provinsi</th><td>Kab. ${ga.kabupaten || '-'}, ${ga.provinsi || '-'}${ga.kodePos ? ` (${ga.kodePos})` : ''}</td></tr>
         </table>
-        <table class="print-table" style="font-size:9.5px;">
+        <table class="print-table" style="font-size:8.5px;">
           <thead>
             <tr>
               <th style="text-align:center;">No</th>
-              <th>No. Reg &amp; NIK (KTP)</th>
+              <th>No. Reg &amp; NIK</th>
               <th>Nama &amp; TTL (KTP)</th>
               <th style="text-align:center;">L/P</th>
               <th>Jabatan</th>
-              <th>Nama Suami / Istri</th>
-              <th>Alamat KTP &amp; Usaha</th>
-              <th style="text-align:right;">Pinjaman Lalu (Lunas)</th>
-              <th style="text-align:right;">Sedang Ajuan / Aktif</th>
+              <th>Suami / Istri</th>
+              <th>Kampung / Jalan</th>
+              <th style="text-align:center;">RT</th>
+              <th style="text-align:center;">RW</th>
+              <th>Desa</th>
+              <th>Kec. / Kab. / Prov.</th>
+              <th style="text-align:right;">Lunas / Aktif</th>
             </tr>
           </thead>
           <tbody>
-            ${mems.map((m, idx) => `
+            ${mems.map((m, idx) => {
+              const ma = getPersonAddressParts(m, g.desa);
+              return `
               <tr>
                 <td style="text-align:center;">${idx + 1}</td>
                 <td style="font-family:monospace;">${m.noRegister || '-'}<br/><b>${m.nik || '-'}</b></td>
                 <td><b>${m.nama}</b><br/>${m.tempatLahir || '-'}, ${formatDateID(m.tglLahir)}</td>
                 <td style="text-align:center;">${m.jenisKelamin || '-'}</td>
-                <td>${m.jabatan}<br/><i>(${m.hist.statusKeanggotaan})</i></td>
+                <td>${m.jabatan}<br/><i>${m.usaha || '-'}</i></td>
                 <td><b>${m.namaPasangan || '-'}</b><br/>${m.statusPerkawinan || '-'}</td>
-                <td>${m.alamatKtp || '-'}<br/><i>Usaha: ${m.usaha || '-'}</i></td>
-                <td style="text-align:right;">${m.hist.pinjamanTerakhirLunas > 0 ? formatRp(m.hist.pinjamanTerakhirLunas) : '-'}</td>
-                <td style="text-align:right;font-weight:700;">${(m.hist.totalSedangAktif || m.hist.totalSedangDiajukan) > 0 ? formatRp(m.hist.totalSedangAktif || m.hist.totalSedangDiajukan) : '-'}</td>
-              </tr>
-            `).join('')}
+                <td>${ma.kampungJalan || '-'}</td>
+                <td style="text-align:center;font-family:monospace;">${ma.rt || '-'}</td>
+                <td style="text-align:center;font-family:monospace;">${ma.rw || '-'}</td>
+                <td>${ma.desa || '-'}</td>
+                <td>Kec. ${ma.kecamatan || '-'}, Kab. ${ma.kabupaten || '-'}, ${ma.provinsi || '-'}${ma.kodePos ? ` ${ma.kodePos}` : ''}</td>
+                <td style="text-align:right;">
+                  ${m.hist.pinjamanTerakhirLunas > 0 ? `Lunas: ${formatRp(m.hist.pinjamanTerakhirLunas)}<br/>` : ''}
+                  <b>${(m.hist.totalSedangAktif || m.hist.totalSedangDiajukan) > 0 ? formatRp(m.hist.totalSedangAktif || m.hist.totalSedangDiajukan) : (m.hist.pinjamanTerakhirLunas > 0 ? '' : '-')}</b>
+                </td>
+              </tr>`;
+            }).join('')}
             <tr>
-              <th colspan="7" style="text-align:center;">TOTAL KELOMPOK</th>
-              <th style="text-align:right;">${formatRp(totPrev)}</th>
+              <th colspan="11" style="text-align:center;">TOTAL KELOMPOK (LUNAS: ${formatRp(totPrev)} | AKTIF/AJUAN)</th>
               <th style="text-align:right;">${formatRp(totNow)}</th>
             </tr>
           </tbody>
@@ -14540,7 +15110,13 @@
           <tr><th>NIK KTP</th><td style="font-family:monospace;"><b>${mem?.nik || nik || '-'}</b></td><th>Nama Suami / Istri</th><td><b>${mem?.namaPasangan || '-'}</b></td></tr>
           <tr><th>No. Register</th><td style="font-family:monospace;">${mem?.noRegister || '-'}</td><th>NIK Suami / Istri</th><td style="font-family:monospace;">${mem?.nikPasangan || '-'}</td></tr>
           <tr><th>Tempat, Tgl Lahir</th><td>${mem?.tempatLahir || '-'}, ${formatDateLongID(mem?.tglLahir)}</td><th>Kelompok / Jabatan</th><td><b>${mem?.groupNama || '-'}</b> (${mem?.jabatan || '-'})</td></tr>
-          <tr><th>Alamat KTP</th><td colspan="3">${mem?.alamatKtp || '-'}</td></tr>
+          ${(() => {
+            const ma = getPersonAddressParts(mem, g?.desa || '');
+            return `
+              <tr><th>Kampung / Jalan</th><td>${ma.kampungJalan || '-'}</td><th>RT / RW</th><td>RT ${ma.rt || '-'} / RW ${ma.rw || '-'}</td></tr>
+              <tr><th>Desa / Kecamatan</th><td>Desa ${ma.desa || '-'}, Kec. ${ma.kecamatan || '-'}</td><th>Kabupaten / Provinsi</th><td>Kab. ${ma.kabupaten || '-'}, ${ma.provinsi || '-'}${ma.kodePos ? ` (${ma.kodePos})` : ''}</td></tr>
+            `;
+          })()}
           <tr><th>Usaha / Pekerjaan</th><td>${mem?.usaha || '-'}</td><th>No. HP / Status</th><td>${mem?.hp || '-'} • <b>${h.statusKeanggotaan}</b></td></tr>
         </table>
         <table class="print-table" style="font-size:10.5px;">
@@ -14613,7 +15189,7 @@
       const pihakPertamaJab = p.jabatanUPDB || 'Ketua Unit Pengelola Dana Bergulir BUMDESMA Kecamatan Samarang';
       const pihakPertamaAlmt = p.alamatUPDB || 'Kp. Kayu Jati RT 02 RW 08 Desa Sirnasari Kec. Samarang';
       const pihakKeduaNama = g?.pengurus?.ketua?.nama || '………………………………………';
-      const pihakKeduaAlmt = `${g?.alamat || 'Kp. ………………'} Desa ${g?.desa || '………………'} Kec. Samarang`;
+      const pihakKeduaAlmt = g ? getGroupAddressParts(g).full : 'Kp. ……………… Desa ……………… Kec. Samarang';
 
       let html = `
         <div style="font-family:'Times New Roman', Times, serif; color:#000; font-size:11.5px; line-height:1.45; text-align:justify;">
@@ -14993,7 +15569,7 @@
             <tr>
               <td style="padding:2px 0;font-weight:700;">Alamat Kelompok</td>
               <td>:</td>
-              <td colspan="4" style="text-transform:uppercase;">${g?.alamat || '-'}, DESA ${g?.desa || '-'} KEC. SAMARANG</td>
+              <td colspan="4" style="text-transform:uppercase;">${g ? getGroupAddressParts(g).full : '-'}</td>
             </tr>
           </table>
 
@@ -15205,14 +15781,17 @@
       activeTab: 'ba' // 'ba' | 'hadir'
     };
 
-    function splitAlamatRTRW(alamat = '', desa = '') {
-      const m = (alamat || '').match(/(RT\s*\d+\s*[\/\-]\s*(?:RW\s*)?\d+|\d{2}\/\d{2})/i);
-      if (m) {
-        const rtRw = m[0].replace(/RT\s*|RW\s*/gi, '').replace(/\s+/g, '');
-        const kp = alamat.replace(m[0], '').replace(/,\s*$/, '').trim();
-        return { kp: kp ? `${kp}, Ds. ${desa}` : `Desa ${desa}`, rtRw };
+    function splitAlamatRTRW(alamatOrGroup = '', desa = '') {
+      if (alamatOrGroup && typeof alamatOrGroup === 'object') {
+        const ga = getGroupAddressParts(alamatOrGroup);
+        const rtRw = (ga.rt || ga.rw) ? `${ga.rt || '-'}/${ga.rw || '-'}` : '-';
+        const kp = ga.kampungJalan ? `${ga.kampungJalan}, Ds. ${ga.desa || desa}` : `Desa ${ga.desa || desa}`;
+        return { kp, rtRw };
       }
-      return { kp: alamat ? `${alamat}, Ds. ${desa}` : `Desa ${desa}`, rtRw: '-' };
+      const parsed = parseAddressString(alamatOrGroup, desa);
+      const rtRw = (parsed.rt || parsed.rw) ? `${parsed.rt || '-'}/${parsed.rw || '-'}` : '-';
+      const kp = parsed.kampungJalan ? `${parsed.kampungJalan}, Ds. ${parsed.desa || desa}` : `Desa ${parsed.desa || desa}`;
+      return { kp, rtRw };
     }
 
     function buildBAPencairanHTML(cfg) {
@@ -15233,7 +15812,7 @@
       // Tabel kelompok yang didanai
       const rowsKelompok = selectedLoans.map((l, idx) => {
         const g = APP_STATE.groups.find(x => x.id === l.groupId);
-        const alm = splitAlamatRTRW(g?.alamat || '', g?.desa || '');
+        const alm = splitAlamatRTRW(g || '', g?.desa || '');
         return `
           <tr>
             <td style="text-align:center;">${idx + 1}</td>
@@ -15380,7 +15959,7 @@
               nama: r.nama,
               kelompok: g?.nama || '-',
               lp: isPerempuan ? 'P' : 'L',
-              alamat: `${g?.alamat || ''} Ds. ${g?.desa || ''}`.trim()
+              alamat: g ? getGroupAddressParts(g).full : '-'
             });
           });
         });
