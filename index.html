@@ -17770,7 +17770,7 @@
         url: String(stored.url || injected?.url || 'https://ykofzgdhhhggpifxoptl.supabase.co').trim().replace(/\/+$/, ''),
         anonKey: String(stored.anonKey || injected?.anonKey || 'sb_publishable_ZFNQH9VvzMyehIFMQdDueA_zxvk7A8U').trim(),
         tenantId: String(stored.tenantId || injected?.tenantId || 'samarang-sinergi').trim().toLowerCase().replace(/[^a-z0-9-_]/g, ''),
-        autoSync: typeof stored.autoSync === 'boolean' ? stored.autoSync : false,
+        autoSync: typeof stored.autoSync === 'boolean' ? stored.autoSync : true,
         lastSyncedAt: stored.lastSyncedAt || '',
         cloudVersion: Number(stored.cloudVersion) || 0
       };
