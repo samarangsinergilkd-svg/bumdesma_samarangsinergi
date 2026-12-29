@@ -14,6 +14,8 @@
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" crossorigin="anonymous"></script>
+  <!-- Konfigurasi Opsional Koneksi Cloud (Taruh file supabase-config.js sejajar index.html agar perangkat baru otomatis terhubung) -->
+  <script src="supabase-config.js" onerror="void(0)"></script>
 
   <script>
     if (typeof tailwind !== 'undefined') {
@@ -915,29 +917,61 @@
         </div>
       </div>
 
-      <!-- Right Login Form & Quick Demo Accounts -->
+      <!-- Right Login Form (Single Sign-On 1x Login Email Cloud + Fallback Lokal) -->
       <div class="lg:col-span-7 p-6 sm:p-8 space-y-5">
         <div>
-          <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[10px] font-bold uppercase tracking-wider">Portal Kelembagaan</span>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[10px] font-bold uppercase tracking-wider">Portal Kelembagaan • 1x Login</span>
+            <span id="login-sso-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">🔒 Single Sign-On Cloud</span>
+          </div>
           <h3 class="text-lg font-extrabold text-slate-900 mt-2">Masuk ke Sistem</h3>
-          <p class="text-xs text-slate-500">Gunakan username &amp; password petugas atau pilih cepat akun pengurus resmi di bawah.</p>
+          <p class="text-xs text-slate-500">Cukup <b>1 kali login</b> dengan <b>Email Cloud</b> (contoh: <code class="font-mono text-emerald-700 font-semibold">direktur@bumdesma.id</code>) untuk langsung masuk aplikasi &amp; sinkron otomatis ke Cloud. Mode offline tetap mendukung username lokal.</p>
         </div>
 
         <form onsubmit="handleLoginSubmit(event)" class="space-y-3 text-xs">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label class="block font-semibold text-slate-600 mb-1">Username</label>
-              <input id="login-user" type="text" required placeholder="direktur / tu / verifikasi / keuangan / kasir" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 outline-none font-semibold" />
+              <label class="block font-semibold text-slate-600 mb-1">Email Cloud / Username Petugas</label>
+              <input id="login-user" type="text" autocomplete="username" required placeholder="direktur@bumdesma.id" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 outline-none font-semibold" />
             </div>
             <div>
               <label class="block font-semibold text-slate-600 mb-1">Password</label>
-              <input id="login-pass" type="password" required value="1234" placeholder="Password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 outline-none font-mono" />
+              <input id="login-pass" type="password" autocomplete="current-password" required placeholder="Masukkan password Anda" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-500 outline-none font-mono" />
             </div>
           </div>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm shadow-emerald-600/20 transition flex items-center justify-center gap-2">
+          <button id="btn-login-submit" type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm shadow-emerald-600/20 transition flex items-center justify-center gap-2">
             <i data-lucide="log-in" class="w-4 h-4"></i> Masuk ke Aplikasi
           </button>
         </form>
+
+        <!-- Pengaturan Koneksi Server Cloud langsung di Halaman Login (Untuk Perangkat Baru tanpa supabase-config.js) -->
+        <details id="login-cloud-setup-details" class="group rounded-xl border border-slate-200/80 bg-slate-50/70 overflow-hidden">
+          <summary class="list-none cursor-pointer px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-700 hover:bg-slate-100/80 transition">
+            <span class="flex items-center gap-2 min-w-0">
+              <i data-lucide="cloud-cog" class="w-3.5 h-3.5 text-indigo-600 shrink-0"></i>
+              <span class="truncate">Koneksi Server Cloud (Supabase)</span>
+            </span>
+            <span id="login-cloud-cfg-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 shrink-0">Belum Diatur</span>
+          </summary>
+          <form onsubmit="saveLoginScreenCloudConfig(event)" class="p-3.5 pt-2 border-t border-slate-200/80 bg-white space-y-2.5 text-[11px]">
+            <p class="text-[10.5px] text-slate-500">Isi 1 kali di perangkat baru agar login <b>Email Cloud</b> langsung aktif. (Atau pasang file <code class="font-mono font-bold">supabase-config.js</code> di Vercel agar semua HP/Laptop otomatis terhubung.)</p>
+            <div>
+              <label class="block font-semibold text-slate-600 mb-0.5">Supabase Project URL</label>
+              <input id="login-sb-url" name="sb_url" type="url" required placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full px-3 py-1.5 rounded-lg border font-mono text-[11px]" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 mb-0.5">Supabase Anon Public Key</label>
+              <input id="login-sb-key" name="sb_key" type="password" required placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full px-3 py-1.5 rounded-lg border font-mono text-[11px]" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-end">
+              <div>
+                <label class="block font-semibold text-slate-600 mb-0.5">Kode Lembaga (Tenant ID)</label>
+                <input id="login-sb-tenant" name="sb_tenant" type="text" required value="samarang-sinergi" class="w-full px-3 py-1.5 rounded-lg border font-mono font-bold text-[11px]" />
+              </div>
+              <button type="submit" class="py-1.5 px-3 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-[11px] transition">Simpan Koneksi Cloud</button>
+            </div>
+          </form>
+        </details>
 
         <div id="quick-login-wrapper" class="pt-3 border-t border-slate-100">
           <details class="group">
@@ -5461,6 +5495,93 @@
     // =========================================================================
     // 5. AUTHENTICATION & LOGIN SCREEN
     // =========================================================================
+    const SSO_AUTO_RESUME_KEY = 'bumdesma_sso_auto_resume_v12';
+
+    function syncLoginScreenCloudBox() {
+      const cfg = typeof getSupabaseConfig === 'function' ? getSupabaseConfig() : null;
+      const badge = document.getElementById('login-cloud-cfg-badge');
+      const ssoBadge = document.getElementById('login-sso-badge');
+      const urlEl = document.getElementById('login-sb-url');
+      const keyEl = document.getElementById('login-sb-key');
+      const tenEl = document.getElementById('login-sb-tenant');
+      const det = document.getElementById('login-cloud-setup-details');
+      if (!cfg) return;
+      const hasCfg = !!(cfg.url && cfg.anonKey);
+      if (urlEl && !urlEl.value) urlEl.value = cfg.url || '';
+      if (keyEl && !keyEl.value) keyEl.value = cfg.anonKey || '';
+      if (tenEl) tenEl.value = cfg.tenantId || 'samarang-sinergi';
+      if (badge) {
+        badge.textContent = hasCfg ? `✓ Siap (${cfg.tenantId})` : 'Belum Diatur';
+        badge.className = hasCfg
+          ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 shrink-0'
+          : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 shrink-0';
+      }
+      if (ssoBadge) {
+        ssoBadge.textContent = hasCfg ? '🔒 1x Login Email Cloud Siap' : 'Mode Lokal / Isi Cloud';
+        ssoBadge.className = hasCfg
+          ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200'
+          : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200';
+      }
+      if (det && hasCfg) det.open = false;
+    }
+
+    function saveLoginScreenCloudConfig(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const cur = getSupabaseConfig();
+      const cfg = {
+        ...cur,
+        url: String(fd.get('sb_url') || '').trim().replace(/\/+$/, ''),
+        anonKey: String(fd.get('sb_key') || '').trim(),
+        tenantId: String(fd.get('sb_tenant') || 'samarang-sinergi').trim().toLowerCase().replace(/[^a-z0-9-_]/g, '') || 'samarang-sinergi',
+        autoSync: true,
+        requireAuth: true
+      };
+      saveSupabaseConfigObj(cfg);
+      syncLoginScreenCloudBox();
+      showToast('✓ Koneksi Server Cloud tersimpan! Sekarang silakan login 1x dengan Email & Password Anda.');
+      document.getElementById('login-user')?.focus();
+    }
+
+    function resolveAppUserForCloudSession(email, membership) {
+      if (!APP_STATE || !Array.isArray(APP_STATE.users)) loadState();
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      const emailPrefix = cleanEmail.split('@')[0] || '';
+      const serverRole = String(membership?.role || '').trim().toLowerCase();
+      const appUname = String(membership?.app_username || '').trim().toLowerCase();
+      const users = APP_STATE.users || [];
+
+      let found =
+        users.find(u => u.cloudEmail && String(u.cloudEmail).trim().toLowerCase() === cleanEmail) ||
+        (appUname ? users.find(u => String(u.username || '').trim().toLowerCase() === appUname) : null) ||
+        users.find(u => String(u.username || '').trim().toLowerCase() === emailPrefix) ||
+        (serverRole ? users.find(u => u.role === serverRole) : null);
+
+      if (!found) {
+        const prettyName = emailPrefix.replace(/[._-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) || cleanEmail;
+        found = {
+          id: uid('USR-SSO'),
+          role: serverRole || 'kasir',
+          username: appUname || emailPrefix || cleanEmail,
+          cloudEmail: cleanEmail,
+          displayName: prettyName,
+          jabatanLabel: getRoleMeta(serverRole || 'kasir').label,
+          password: '',
+          permissions: getDefaultPermissionsForRole(serverRole || 'kasir')
+        };
+      } else {
+        found.cloudEmail = cleanEmail;
+        if (serverRole && found.role !== serverRole) {
+          found.role = serverRole;
+        }
+        const p = ensureUserPermissions(found);
+        if (!isPengurusInti(found)) {
+          p.menus = (p.menus || []).filter(m => m !== 'asuransi');
+        }
+      }
+      return found;
+    }
+
     function renderLoginScreen() {
       document.getElementById('app-shell').classList.add('hidden');
       document.getElementById('login-screen').classList.remove('hidden');
@@ -5481,27 +5602,152 @@
               <div class="min-w-0">
                 <div class="font-bold text-slate-900 text-xs truncate">${u.jabatanLabel || rm.label}</div>
                 <div class="text-[11px] text-slate-600 truncate">${u.displayName}</div>
-                <div class="font-mono text-[10px] text-slate-500">user: ${u.username}</div>
+                <div class="font-mono text-[10px] text-slate-500 truncate">${u.cloudEmail || ('user: ' + u.username)}</div>
               </div>
             </button>
           `;
         }).join('');
       }
+      const lastEmail = localStorage.getItem('bumdesma_last_login_email') || '';
+      const userInp = document.getElementById('login-user');
+      if (userInp && !userInp.value && lastEmail) userInp.value = lastEmail;
+      syncLoginScreenCloudBox();
       syncDesaListFromSettings();
       syncLogoEverywhere();
+      if (typeof updateCloudStatusUI === 'function') updateCloudStatusUI();
       refreshIcons();
     }
 
-    function handleLoginSubmit(e) {
+    async function handleLoginSubmit(e) {
       e.preventDefault();
       if (!APP_STATE || !Array.isArray(APP_STATE.users) || APP_STATE.users.length === 0) {
         loadState();
       }
-      const uname = (document.getElementById('login-user')?.value || '').trim().toLowerCase();
+      const rawInput = (document.getElementById('login-user')?.value || '').trim();
+      const uname = rawInput.toLowerCase();
       const pass = (document.getElementById('login-pass')?.value || '').trim();
+      const btn = document.getElementById('btn-login-submit');
+      const origBtnHtml = btn ? btn.innerHTML : '';
+
+      // JALUR 1: SINGLE SIGN-ON (1x LOGIN LANGSUNG PAKAI EMAIL SUPABASE AUTH!)
+      if (uname.includes('@')) {
+        const cfg = getSupabaseConfig();
+        if (!cfg.url || !cfg.anonKey) {
+          // Fallback offline jika email cocok di data lokal
+          const localByEmail = (APP_STATE.users || []).find(u => u.cloudEmail && String(u.cloudEmail).toLowerCase() === uname && verifyPasswordV30(pass, u.password));
+          if (localByEmail) {
+            loginSuccess(localByEmail);
+            return;
+          }
+          const det = document.getElementById('login-cloud-setup-details');
+          if (det) det.open = true;
+          showToast('Koneksi Server Cloud belum diatur di perangkat ini. Isi Project URL & Anon Key pada panel Koneksi Server Cloud di bawah.', 'warning');
+          return;
+        }
+
+        if (btn) {
+          btn.disabled = true;
+          btn.innerHTML = '<span class="inline-block w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin"></span> Masuk &amp; Sinkron Cloud...';
+        }
+        try {
+          const authRes = await signInSupabaseAuth(uname, pass, true);
+          if (!authRes.ok) {
+            // Fallback offline jika sedang tidak ada internet
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+              const localOffline = (APP_STATE.users || []).find(u => u.cloudEmail && String(u.cloudEmail).toLowerCase() === uname && verifyPasswordV30(pass, u.password));
+              if (localOffline) {
+                showToast('Sedang offline — masuk menggunakan sesi lokal tersimpan.', 'warning');
+                loginSuccess(localOffline, { skipCloudPull: true });
+                return;
+              }
+            }
+            showToast('Login Email Cloud gagal: ' + (authRes.error || 'Email atau password salah'), 'error');
+            return;
+          }
+
+          let membership = authRes.membership;
+          // Auto-bootstrap Direktur pertama bila tenant di server belum memiliki anggota sama sekali
+          if (!membership) {
+            try {
+              const sessNow = getSupabaseAuthSession();
+              const claimRes = await fetch(`${cfg.url}/rest/v1/rpc/claim_first_tenant_director`, {
+                method: 'POST',
+                headers: {
+                  'apikey': cfg.anonKey,
+                  'Authorization': `Bearer ${sessNow.access_token}`,
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ p_tenant_id: cfg.tenantId, p_app_username: uname.split('@')[0] || 'direktur' })
+              });
+              const claimData = await claimRes.json().catch(() => ({}));
+              if (claimRes.ok && claimData?.status === 'OK') {
+                membership = await fetchMyTenantMembership(cfg);
+                showToast(`✓ Akun ${uname} otomatis terdaftar sebagai DIREKTUR resmi tenant "${cfg.tenantId}"!`);
+              }
+            } catch (_) {}
+          }
+
+          if (!membership || !membership.is_active) {
+            await signOutSupabaseAuth(true);
+            showToast(`Email "${uname}" belum didaftarkan atau dinonaktifkan oleh Direktur di menu Anggota & Peran RLS.`, 'error');
+            return;
+          }
+
+          // Tarik data terbaru dari Cloud SEBELUM masuk ke Dashboard agar perangkat baru langsung sinkron 100%
+          const isCore = ['direktur', 'operasional', 'tu', 'keuangan'].includes(membership.role);
+          await pullStateFromSupabase(true, { forceApply: true, forceVault: isCore, skipRender: true });
+
+          const matchedUser = resolveAppUserForCloudSession(uname, membership);
+          try {
+            localStorage.setItem('bumdesma_last_login_email', uname);
+            localStorage.setItem(SSO_AUTO_RESUME_KEY, '1');
+          } catch (_) {}
+          loginSuccess(matchedUser, { skipCloudPull: true, fromCloudSSO: true });
+          return;
+        } finally {
+          if (btn) { btn.disabled = false; btn.innerHTML = origBtnHtml; refreshIcons(); }
+        }
+      }
+
+      // JALUR 2: LOGIN USERNAME LOKAL (MODE OFFLINE / KOMPATIBILITAS LAMA)
       const found = (APP_STATE.users || []).find(u => String(u.username || '').trim().toLowerCase() === uname && verifyPasswordV30(pass, u.password));
-      if (!found) { showToast('Username atau Password salah! (Default: direktur / tu / verifikasi / keuangan / kasir — pass: 1234)', 'error'); return; }
+      if (!found) {
+        showToast('Email / Username atau Password salah! Untuk 1x login Cloud gunakan email (mis. direktur@bumdesma.id).', 'error');
+        return;
+      }
       loginSuccess(found);
+    }
+
+    async function tryAutoResumeCloudSSO() {
+      try {
+        if (localStorage.getItem(SSO_AUTO_RESUME_KEY) !== '1') return false;
+        const cfg = getSupabaseConfig();
+        if (!cfg.url || !cfg.anonKey) return false;
+        const sess = await ensureValidSupabaseAuthSession(cfg);
+        if (!sess?.access_token || !sess?.user?.email) return false;
+
+        let membership = null;
+        if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+          membership = await fetchMyTenantMembership(cfg);
+        }
+        const effectiveRole = membership?.is_active ? membership.role : sess.tenantRole;
+        if (!effectiveRole) return false;
+        if (membership && !membership.is_active) {
+          localStorage.removeItem(SSO_AUTO_RESUME_KEY);
+          await signOutSupabaseAuth(true);
+          return false;
+        }
+
+        const isCore = ['direktur', 'operasional', 'tu', 'keuangan'].includes(effectiveRole);
+        if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+          await pullStateFromSupabase(true, { forceApply: true, forceVault: isCore, skipRender: true });
+        }
+        const matched = resolveAppUserForCloudSession(sess.user.email, membership || { role: effectiveRole });
+        loginSuccess(matched, { skipCloudPull: true, fromCloudSSO: true, silentWelcome: true });
+        return true;
+      } catch (_) {
+        return false;
+      }
     }
 
     function quickLogin(username) {
@@ -5512,10 +5758,10 @@
       if (found) loginSuccess(found);
     }
 
-    function loginSuccess(user) {
+    function loginSuccess(user, opts = {}) {
       currentUser = user;
-      if (!APP_STATE?.settings?.isCleanReset) {
-        logAudit('Autentikasi', 'Login', `${user.displayName} (${getRoleMeta(user.role).label}) masuk ke sistem`);
+      if (!APP_STATE?.settings?.isCleanReset && !opts.silentWelcome) {
+        logAudit('Autentikasi', opts.fromCloudSSO ? 'Login 1x SSO Cloud' : 'Login', `${user.displayName} (${getRoleMeta(user.role).label})${user.cloudEmail ? ' [' + user.cloudEmail + ']' : ''} masuk ke sistem`);
       }
       // Jangan mem-push data lokal menimpa Cloud hanya karena login; tarik data Cloud terbaru terlebih dahulu!
       saveState(true);
@@ -5538,8 +5784,12 @@
         kasirState.posFullscreen = false;
         navigate(startRoute);
       }
-      showToast(`Selamat datang, ${user.displayName} (${rm.label})`);
-      if (typeof checkCloudForUpdates === 'function') {
+      if (!opts.silentWelcome) {
+        showToast(opts.fromCloudSSO
+          ? `✓ Masuk & Tersinkron Cloud — ${user.displayName} (${rm.label})`
+          : `Selamat datang, ${user.displayName} (${rm.label})`);
+      }
+      if (!opts.skipCloudPull && typeof checkCloudForUpdates === 'function') {
         checkCloudForUpdates(true, true);
       }
     }
@@ -5549,10 +5799,16 @@
         logAudit('Autentikasi', 'Logout', `${currentUser.displayName} keluar dari sistem`);
         saveState(true);
       }
+      try { localStorage.removeItem(SSO_AUTO_RESUME_KEY); } catch (_) {}
+      if (typeof signOutSupabaseAuth === 'function' && isSupabaseAuthLoggedIn()) {
+        signOutSupabaseAuth(true);
+      }
       kasirState.posFullscreen = false;
       document.body.classList.remove('kasir-pos-mode');
       stopKasirPosClock();
       currentUser = null;
+      const passEl = document.getElementById('login-pass');
+      if (passEl) passEl.value = '';
       renderLoginScreen();
     }
 
@@ -14921,6 +15177,7 @@
                         </td>
                         <td class="p-3 text-[11px] font-semibold text-slate-600">${rm.group || 'Umum'}</td>
                         <td class="p-3 font-mono text-[11px]">
+                          ${u.cloudEmail ? `<div class="text-indigo-700 font-bold">✉ ${u.cloudEmail}</div>` : ''}
                           <div>user: <b class="text-slate-900">${u.username}</b></div>
                           <div class="text-slate-500">pass: ${String(u.password||'').startsWith('sha256:') ? '<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">🔒 SHA-256</span>' : `<b class="text-slate-800">${akunUIState.showPasswords ? u.password : '••••••••'}</b> <span class="text-[9px] text-amber-600 font-sans">(belum dienkripsi)</span>`}</div>
                         </td>
@@ -15608,6 +15865,11 @@
               <label class="font-semibold text-slate-600 block mb-0.5">Nama Lengkap Petugas *</label>
               <input name="displayName" value="${escapeHtmlAttr(u?.displayName || '')}" required placeholder="Nama lengkap yang tampil di Verifikasi / Kuitansi / Audit" class="w-full px-3 py-2 rounded-xl border font-bold" />
             </div>
+            <div class="sm:col-span-2">
+              <label class="font-semibold text-indigo-800 block mb-0.5">Email Login 1x Cloud (Supabase Auth — Opsional)</label>
+              <input name="cloudEmail" type="email" value="${escapeHtmlAttr(u?.cloudEmail || '')}" placeholder="Contoh: direktur@bumdesma.id atau kasir@bumdesma.id" class="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/30 font-mono text-xs font-semibold" />
+              <div class="text-[10px] text-indigo-700 mt-0.5">Jika diisi sama dengan email di Supabase Auth, petugas cukup 1x login dengan email ini untuk langsung masuk ke profil &amp; hak akses akun ini.</div>
+            </div>
             <div>
               <label class="font-semibold text-slate-600 block mb-0.5">Username Login *</label>
               <input name="username" value="${escapeHtmlAttr(u?.username || '')}" required placeholder="tanpa spasi, mis. verif_budi" class="w-full px-3 py-2 rounded-xl border font-mono font-bold" />
@@ -15781,6 +16043,7 @@
       const displayName = fd.get('displayName').trim();
       const jabatanLabel = (fd.get('jabatanLabel') || '').trim();
       const username = fd.get('username').trim().replace(/\s+/g, '');
+      const cloudEmail = String(fd.get('cloudEmail') || '').trim().toLowerCase();
       const rawPassword = (fd.get('password') || '').trim();
       const defaultRoute = fd.get('defaultRoute') || (role === 'kasir' ? 'kasir' : 'dashboard');
       const existingU = userId ? APP_STATE.users.find(x => x.id === userId) : null;
@@ -15814,6 +16077,7 @@
         u.displayName = displayName;
         u.jabatanLabel = jabatanLabel;
         u.username = username;
+        u.cloudEmail = cloudEmail;
         u.password = password;
         u.defaultRoute = menus.includes(defaultRoute) ? defaultRoute : 'dashboard';
         u.permissions = permissions;
@@ -15824,7 +16088,7 @@
         logAudit('Manajemen Akun', 'Edit Akun & Hak Akses', `Memperbarui akun @${username} (${displayName} • ${getRoleMeta(role).label}) — ${menus.length} menu`);
         showToast(`Akun @${username} berhasil diperbarui!`);
       } else {
-        const newUser = { id: uid('USR'), role, displayName, jabatanLabel, username, password, defaultRoute: menus.includes(defaultRoute) ? defaultRoute : 'dashboard', permissions };
+        const newUser = { id: uid('USR'), role, displayName, jabatanLabel, username, cloudEmail, password, defaultRoute: menus.includes(defaultRoute) ? defaultRoute : 'dashboard', permissions };
         APP_STATE.users.push(newUser);
         logAudit('Manajemen Akun', 'Tambah Akun Baru', `Menambahkan akun @${username} (${displayName} • ${getRoleMeta(role).label}) — ${menus.length} menu`);
         showToast(`Akun baru @${username} (${displayName}) berhasil dibuat!`);
@@ -20550,14 +20814,18 @@
       showToast(isDark ? 'Mode Gelap diaktifkan' : 'Mode Terang diaktifkan', 'info');
     }
 
-    function initApp() {
+    async function initApp() {
       try {
         applySavedTheme();
         applySavedFontSize();
         loadState();
         renderLoginScreen();
+        const resumed = (typeof tryAutoResumeCloudSSO === 'function') ? await tryAutoResumeCloudSSO() : false;
         if (typeof startCloudRealtimeWatcher === 'function') {
           startCloudRealtimeWatcher();
+        }
+        if (!resumed && typeof updateCloudStatusUI === 'function') {
+          updateCloudStatusUI();
         }
       } catch (err) {
         console.error('Init error:', err);
@@ -23627,30 +23895,39 @@
         saveState(true);
         broadcastLocalTabSync('UPDATE');
 
-        const isLoginVisible = !document.getElementById('login-screen')?.classList.contains('hidden');
-        if (!currentUser || isLoginVisible) {
-          renderLoginScreen();
-        } else {
-          const refreshedUser = (APP_STATE.users || []).find(u => u.username === currentUser.username);
-          if (refreshedUser) {
-            currentUser = refreshedUser;
-            syncActiveUserHeaderUI(currentUser);
+        if (!opts.skipRender) {
+          const isLoginVisible = !document.getElementById('login-screen')?.classList.contains('hidden');
+          if (!currentUser || isLoginVisible) {
+            renderLoginScreen();
+          } else {
+            const curEmail = String(currentUser.cloudEmail || '').toLowerCase();
+            const refreshedUser = (APP_STATE.users || []).find(u =>
+              (curEmail && u.cloudEmail && String(u.cloudEmail).toLowerCase() === curEmail) ||
+              (u.username === currentUser.username)
+            );
+            if (refreshedUser) {
+              if (curEmail) refreshedUser.cloudEmail = curEmail;
+              currentUser = refreshedUser;
+              syncActiveUserHeaderUI(currentUser);
+            }
+            syncHeaderJasaBadge();
+            syncLogoEverywhere();
+            updateBalanceBadge();
+            renderSidebar();
+            renderCurrentPage();
           }
-          syncHeaderJasaBadge();
-          syncLogoEverywhere();
-          updateBalanceBadge();
-          renderSidebar();
-          renderCurrentPage();
         }
 
         pendingDeferredCloudPull = false;
         cloudSyncRuntime.status = 'OK';
         updateCloudStatusUI('OK');
-        showToast(silent
-          ? `✓ Tersinkron otomatis dari Cloud (v${cfg.cloudVersion})`
-          : `✓ Data terbaru dari Supabase Cloud (v${cfg.cloudVersion}) berhasil dimuat!`,
-          'info'
-        );
+        if (!opts.skipRender) {
+          showToast(silent
+            ? `✓ Tersinkron otomatis dari Cloud (v${cfg.cloudVersion})`
+            : `✓ Data terbaru dari Supabase Cloud (v${cfg.cloudVersion}) berhasil dimuat!`,
+            'info'
+          );
+        }
         return true;
       } catch (err) {
         cloudSyncRuntime.status = 'ERROR';
@@ -24263,6 +24540,17 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
         .catch(() => downloadSupabaseSchemaSQL());
     }
 
+    function downloadSupabaseConfigJS() {
+      const cfg = getSupabaseConfig();
+      const jsText = `// Konfigurasi Koneksi Cloud BUMDesma LKD (Aman dipasang di Vercel karena RLS Ketat Supabase menolak semua akses tanpa login Email JWT)\nwindow.__SUPABASE_CONFIG__ = {\n  url: ${JSON.stringify(cfg.url || 'https://PROJECT-ID-ANDA.supabase.co')},\n  anonKey: ${JSON.stringify(cfg.anonKey || 'TEMPEL_ANON_PUBLIC_KEY_SUPABASE_ANDA')},\n  tenantId: ${JSON.stringify(cfg.tenantId || 'samarang-sinergi')}\n};\n`;
+      const blob = new Blob([jsText], { type: 'application/javascript;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'supabase-config.js';
+      a.click();
+      showToast('✓ File supabase-config.js berhasil diunduh! Upload sejajar index.html di GitHub/Vercel agar semua perangkat langsung 1x login Email.');
+    }
+
     function renderCloudSupabaseDeployTabHTML() {
       const cfg = getSupabaseConfig();
       const sess = getSupabaseAuthSession();
@@ -24433,6 +24721,9 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
                   <button type="button" onclick="downloadSupabaseSchemaSQL()" class="flex-1 py-2 px-3 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-bold transition">Unduh SQL Ketat v11 (.sql)</button>
                   <button type="button" onclick="copySupabaseSchemaSQL()" class="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold border transition">Salin Skrip SQL</button>
                 </div>
+                <button type="button" onclick="downloadSupabaseConfigJS()" class="w-full py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-bold text-[11px] transition flex items-center justify-center gap-1.5">
+                  <i data-lucide="file-code-2" class="w-3.5 h-3.5"></i> Unduh supabase-config.js (Untuk Auto-Konek 1x Login di Semua HP/Laptop)
+                </button>
               </div>
 
               <!-- KARTU CLOUD SNAPSHOTS (TITIK PULIH) -->
