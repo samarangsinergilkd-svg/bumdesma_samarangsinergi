@@ -2538,6 +2538,8 @@
           enabled: true,
           stampDataUrl: '',
           stampColor: '#1e3a8a',
+          stamps: { pengurus: '', verifikasi: '', penasehat: '', pengawas: '' },
+          stampColors: { pengurus: '#1e3a8a', verifikasi: '#065f46', penasehat: '#7c2d12', pengawas: '#581c87' },
           waOfficeNumber: '',
           waGroupLink: '',
           waGroupName: 'WA Grup Pengurus & Kelompok BUMDesma',
@@ -2548,13 +2550,29 @@
             managerOperasional: '',
             stafKasir: '',
             ketuaTV: '',
-            badanPengawas: ''
+            badanPengawas: '',
+            badanPenasehat: ''
           }
         };
-      } else if (!APP_STATE.settings.digitalSign.signatures) {
-        APP_STATE.settings.digitalSign.signatures = {
-          direktur: '', managerKeuangan: '', managerTU: '', managerOperasional: '', stafKasir: '', ketuaTV: '', badanPengawas: ''
-        };
+      } else {
+        const dsObj = APP_STATE.settings.digitalSign;
+        if (!dsObj.signatures || typeof dsObj.signatures !== 'object') {
+          dsObj.signatures = {};
+        }
+        ['direktur', 'managerKeuangan', 'managerTU', 'managerOperasional', 'stafKasir', 'ketuaTV', 'badanPengawas', 'badanPenasehat'].forEach(k => {
+          if (typeof dsObj.signatures[k] !== 'string') dsObj.signatures[k] = '';
+        });
+        if (!dsObj.stamps || typeof dsObj.stamps !== 'object') {
+          dsObj.stamps = { pengurus: dsObj.stampDataUrl || '', verifikasi: '', penasehat: '', pengawas: '' };
+        } else {
+          if (!dsObj.stamps.pengurus && dsObj.stampDataUrl) dsObj.stamps.pengurus = dsObj.stampDataUrl;
+          ['pengurus', 'verifikasi', 'penasehat', 'pengawas'].forEach(k => {
+            if (typeof dsObj.stamps[k] !== 'string') dsObj.stamps[k] = '';
+          });
+        }
+        if (!dsObj.stampColors || typeof dsObj.stampColors !== 'object') {
+          dsObj.stampColors = { pengurus: dsObj.stampColor || '#1e3a8a', verifikasi: '#065f46', penasehat: '#7c2d12', pengawas: '#581c87' };
+        }
       }
       if (!APP_STATE.settings.v35LppSkTitipanMigrated && Array.isArray(APP_STATE.users)) {
         APP_STATE.users.forEach(u => {
@@ -10983,7 +11001,7 @@
       `;
       printA4('BUKTI PEMBAYARAN PREMI ASURANSI KREDIT', html, [
         { top: 'Penyetor / Pengurus Klp,', role: g?.nama || 'Kelompok Peminjam', name: g?.pengurus?.ketua?.nama || '........................' },
-        { top: getCityNameFromSettings() + ', ' + formatDateLongID(r.date), role: 'Pengelola Asuransi / Kasir', name: r.createdBy || p.managerKeuangan }
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(r.date), role: 'Manager Keuangan / Pengelola Asuransi', name: r.createdBy || p.managerKeuangan }
       ], { orientation: 'portrait', style: 'bookkeeping' });
     }
 
@@ -16807,7 +16825,7 @@
       const sigTopMargin = isLandscape ? '18px' : '24px';
 
       const sigHtml = sigs.length ? `<div class="print-avoid-break" style="display:grid;grid-template-columns:repeat(${sigs.length},1fr);gap:${sigGap};margin-top:${sigTopMargin};text-align:center;font-size:${isLandscape ? '8.8pt' : '9.5pt'};">
-        ${sigs.map(sg => renderDigitalSigPrintCell(sg.top || '&nbsp;', sg.role, sg.name)).join('')}
+        ${sigs.map(sg => renderDigitalSigPrintCell(sg.top || '&nbsp;', sg.role, sg.name, sigs)).join('')}
       </div>` : '';
 
       document.getElementById('print-area').innerHTML = `
@@ -17276,18 +17294,10 @@
               <table style="width:100%;border-collapse:collapse;text-align:center;font-size:11px;">
                 <tr>
                   <td style="width:25%;vertical-align:top;">
-                    <div>Mengetahui,</div>
-                    <div style="font-weight:700;">Direktur BUMDESMA</div>
-                    <div style="height:54px;"></div>
-                    <div style="font-weight:700;text-decoration:underline;">${p.direktur}</div>
+                    ${renderDigitalSigPrintCell('Mengetahui,', 'Direktur BUMDESMA', p.direktur, [{ role: 'Direktur BUMDESMA', name: p.direktur }, { role: 'Pihak Pertama', name: pihakPertamaNama }])}
                   </td>
                   <td style="width:25%;vertical-align:top;">
-                    <div>&nbsp;</div>
-                    <div style="font-weight:700;">Pihak Pertama</div>
-                    <div style="height:54px;display:flex;align-items:center;justify-content:center;">
-                      <span style="border:1px dashed #64748b;padding:3px 6px;font-size:8.5px;color:#475569;">Materai Rp.10.000</span>
-                    </div>
-                    <div style="font-weight:700;text-decoration:underline;">${pihakPertamaNama}</div>
+                    ${renderDigitalSigPrintCell('&nbsp;', 'Pihak Pertama', pihakPertamaNama, [{ role: 'Direktur BUMDESMA', name: p.direktur }, { role: 'Pihak Pertama', name: pihakPertamaNama }], { materai: true })}
                   </td>
                   <td style="width:25%;vertical-align:top;">
                     <div>&nbsp;</div>
@@ -17387,19 +17397,10 @@
             <table style="width:100%;border-collapse:collapse;text-align:center;font-size:11.5px;">
               <tr>
                 <td style="width:33%;vertical-align:top;">
-                  <div>Mengetahui,</div>
-                  <div style="font-weight:700;">Direktur BUMDESMA</div>
-                  <div style="height:56px;"></div>
-                  <div style="font-weight:700;text-decoration:underline;">${p.direktur}</div>
+                  ${renderDigitalSigPrintCell('Mengetahui,', 'Direktur BUMDESMA', p.direktur, [{ role: 'Direktur BUMDESMA', name: p.direktur }, { role: 'Pihak Pertama', name: pihakPertamaNama }])}
                 </td>
                 <td style="width:34%;vertical-align:top;">
-                  <div>&nbsp;</div>
-                  <div style="font-weight:700;">Pihak Pertama</div>
-                  <div style="height:56px;display:flex;align-items:center;justify-content:center;">
-                    <span style="border:1px dashed #64748b;padding:4px 8px;font-size:9px;color:#475569;">Materai Rp.10.000</span>
-                  </div>
-                  <div style="font-weight:700;text-decoration:underline;">${pihakPertamaNama}</div>
-                  <div style="font-size:10.5px;">Manager</div>
+                  ${renderDigitalSigPrintCell('&nbsp;', 'Pihak Pertama', pihakPertamaNama, [{ role: 'Direktur BUMDESMA', name: p.direktur }, { role: 'Pihak Pertama', name: pihakPertamaNama }], { materai: true, bottomRole: 'Manager' })}
                 </td>
                 <td style="width:33%;vertical-align:top;">
                   <div>&nbsp;</div>
@@ -18048,16 +18049,10 @@
             <table style="width:100%;border-collapse:collapse;text-align:center;font-size:11.5px;margin-bottom:14px;">
               <tr>
                 <td style="width:50%;vertical-align:top;">
-                  <div>Mengetahui</div>
-                  <div style="font-weight:700;">Direktur BUMDESMA</div>
-                  <div style="height:52px;"></div>
-                  <div style="font-weight:700;text-decoration:underline;">${namaDirektur}</div>
+                  ${renderDigitalSigPrintCell('Mengetahui', 'Direktur BUMDESMA', namaDirektur, [{ role: 'Direktur BUMDESMA', name: namaDirektur }, { role: 'Manager Keuangan / UPDB', name: namaManager }])}
                 </td>
                 <td style="width:50%;vertical-align:top;">
-                  <div>Unit Pengelola Dana Bergulir</div>
-                  <div style="font-weight:700;">Manager</div>
-                  <div style="height:52px;"></div>
-                  <div style="font-weight:700;text-decoration:underline;">${namaManager}</div>
+                  ${renderDigitalSigPrintCell('Unit Pengelola Dana Bergulir', 'Manager', namaManager, [{ role: 'Direktur BUMDESMA', name: namaDirektur }, { role: 'Manager Keuangan / UPDB', name: namaManager }])}
                 </td>
               </tr>
             </table>
@@ -19796,11 +19791,7 @@
                 <tr>
                   <td style="width:50%;"></td>
                   <td style="width:50%;text-align:center;">
-                    ${kabNama.replace(/^Kabupaten\s+/i, '')}, ${formatDateLongID(data.tglSurat || todayISO())}<br/>
-                    Pelaksana Operasional<br/>
-                    ${s.namaLembaga}<br/><br/><br/><br/>
-                    <b><u>${p.direktur || '[NAMA LENGKAP DIREKTUR]'}</u></b><br/>
-                    Direktur
+                    ${renderDigitalSigPrintCell(kabNama.replace(/^Kabupaten\s+/i, '') + ', ' + formatDateLongID(data.tglSurat || todayISO()), 'Direktur ' + (s.namaLembaga || 'BUMDesma'), p.direktur || '[NAMA LENGKAP DIREKTUR]', [{ role: 'Direktur', name: p.direktur }], { bottomRole: 'Pelaksana Operasional' })}
                   </td>
                 </tr>
               </table>
@@ -19836,34 +19827,22 @@
                 <tr><td>Peserta Forum</td><td>:</td><td>${escapeHtmlAttr(data.pesertaMad)}</td></tr>
               </table>
               <table class="nar-clean-tbl print-avoid-break" style="margin-top:16pt;text-align:center;">
-                <tr>
-                  <td style="width:50%;text-align:center;padding-bottom:24pt !important;">
-                    Telah Diperiksa dan Diverifikasi Oleh,<br/>
-                    Ketua Badan Pengawas<br/>
-                    ${s.namaLembaga}<br/><br/><br/><br/>
-                    <b><u>${p.badanPengawas || '[NAMA KETUA PENGAWAS]'}</u></b>
-                  </td>
-                  <td style="width:50%;text-align:center;padding-bottom:24pt !important;">
-                    Disusun dan Disampaikan Oleh,<br/>
-                    Direktur Pelaksana Operasional<br/>
-                    ${s.namaLembaga}<br/><br/><br/><br/>
-                    <b><u>${p.direktur || '[NAMA DIREKTUR]'}</u></b>
-                  </td>
-                </tr>
-                <tr>
-                  <td style="width:50%;text-align:center;padding-top:10pt !important;">
-                    Menyetujui dan Mengesahkan,<br/>
-                    Ketua Dewan Penasihat<br/>
-                    (Perwakilan Kepala Desa Peserta)<br/><br/><br/><br/>
-                    <b><u>${p.badanPenasehat || '[NAMA KETUA PENASIHAT]'}</u></b>
-                  </td>
-                  <td style="width:50%;text-align:center;padding-top:10pt !important;">
-                    Mengetahui dan Menyaksikan,<br/>
-                    Camat ${kecNama} / Ketua Presidium MAD<br/>
-                    &nbsp;<br/><br/><br/><br/>
-                    <b><u>${escapeHtmlAttr(data.namaCamatMad || '[NAMA CAMAT / PRESIDIUM MAD]')}</u></b>
-                  </td>
-                </tr>
+                ${(() => {
+                  const madSigs = [
+                    { top: 'Telah Diperiksa dan Diverifikasi Oleh,', role: 'Ketua Badan Pengawas', name: p.badanPengawas || '[NAMA KETUA PENGAWAS]' },
+                    { top: 'Disusun dan Disampaikan Oleh,', role: 'Direktur Pelaksana Operasional', name: p.direktur || '[NAMA DIREKTUR]' },
+                    { top: 'Menyetujui dan Mengesahkan,', role: 'Ketua Dewan Penasihat (Perwakilan Kepala Desa Peserta)', name: p.badanPenasehat || '[NAMA KETUA PENASIHAT]' },
+                    { top: 'Mengetahui dan Menyaksikan,', role: 'Camat ' + kecNama + ' / Ketua Presidium MAD', name: escapeHtmlAttr(data.namaCamatMad || '[NAMA CAMAT / PRESIDIUM MAD]') }
+                  ];
+                  return `<tr>
+                    <td style="width:50%;text-align:center;padding-bottom:20pt !important;">${renderDigitalSigPrintCell(madSigs[0].top, madSigs[0].role, madSigs[0].name, madSigs)}</td>
+                    <td style="width:50%;text-align:center;padding-bottom:20pt !important;">${renderDigitalSigPrintCell(madSigs[1].top, madSigs[1].role, madSigs[1].name, madSigs)}</td>
+                  </tr>
+                  <tr>
+                    <td style="width:50%;text-align:center;padding-top:8pt !important;">${renderDigitalSigPrintCell(madSigs[2].top, madSigs[2].role, madSigs[2].name, madSigs)}</td>
+                    <td style="width:50%;text-align:center;padding-top:8pt !important;">${renderDigitalSigPrintCell(madSigs[3].top, madSigs[3].role, madSigs[3].name, madSigs)}</td>
+                  </tr>`;
+                })()}
               </table>
             `
           },
@@ -19956,20 +19935,16 @@
               <div class="nar-chap-title">BAB V<br/>PENUTUP</div>
               ${renderFormalParagraphs(data.penutup)}
               <table class="nar-clean-tbl print-avoid-break" style="margin-top:24pt;">
-                <tr>
-                  <td style="width:50%;text-align:center;">
-                    Disusun Oleh,<br/>
-                    Manager Keuangan / Bendahara<br/>
-                    ${s.namaLembaga}<br/><br/><br/><br/>
-                    <b><u>${p.managerKeuangan || '[NAMA BENDAHARA]'}</u></b>
-                  </td>
-                  <td style="width:50%;text-align:center;">
-                    ${kabNama.replace(/^Kabupaten\s+/i, '')}, ${formatDateLongID(data.tglSurat || todayISO())}<br/>
-                    Direktur Pelaksana Operasional<br/>
-                    ${s.namaLembaga}<br/><br/><br/><br/>
-                    <b><u>${p.direktur || '[NAMA DIREKTUR]'}</u></b>
-                  </td>
-                </tr>
+                ${(() => {
+                  const penSigs = [
+                    { top: 'Disusun Oleh,', role: 'Manager Keuangan / Bendahara', name: p.managerKeuangan || '[NAMA BENDAHARA]' },
+                    { top: kabNama.replace(/^Kabupaten\s+/i, '') + ', ' + formatDateLongID(data.tglSurat || todayISO()), role: 'Direktur Pelaksana Operasional', name: p.direktur || '[NAMA DIREKTUR]' }
+                  ];
+                  return `<tr>
+                    <td style="width:50%;text-align:center;">${renderDigitalSigPrintCell(penSigs[0].top, penSigs[0].role, penSigs[0].name, penSigs)}</td>
+                    <td style="width:50%;text-align:center;">${renderDigitalSigPrintCell(penSigs[1].top, penSigs[1].role, penSigs[1].name, penSigs)}</td>
+                  </tr>`;
+                })()}
               </table>
             `
           },
@@ -20045,9 +20020,7 @@
                 <tr>
                   <td style="width:52%;"></td>
                   <td style="width:48%;text-align:center;">
-                    Hormat kami,<br/>
-                    Direktur ${s.namaLembaga}<br/><br/><br/><br/>
-                    <b><u>${p.direktur || '-'}</u></b>
+                    ${renderDigitalSigPrintCell('Hormat kami,', 'Direktur ' + (s.namaLembaga || 'BUMDesma'), p.direktur || '-', [{ role: 'Direktur', name: p.direktur }])}
                   </td>
                 </tr>
               </table>
@@ -20111,11 +20084,18 @@
               <div class="nar-chap-title">BAB V<br/>PENUTUP</div>
               ${renderFormalParagraphs(data.penutup)}
               <table class="nar-clean-tbl print-avoid-break" style="margin-top:20pt;">
-                <tr>
-                  <td style="width:33%;text-align:center;">Mengetahui,<br/>Badan Pengawas<br/><br/><br/><br/><b><u>${p.badanPengawas || '-'}</u></b></td>
-                  <td style="width:34%;text-align:center;">Menyetujui,<br/>Direktur BUMDesma<br/><br/><br/><br/><b><u>${p.direktur || '-'}</u></b></td>
-                  <td style="width:33%;text-align:center;">${kecNama}, ${formatDateLongID(data.tglSurat || dtTo)}<br/>Manager Keuangan<br/><br/><br/><br/><b><u>${p.managerKeuangan || '-'}</u></b></td>
-                </tr>
+                ${(() => {
+                  const blnSigs = [
+                    { top: 'Mengetahui,', role: 'Badan Pengawas', name: p.badanPengawas || '-' },
+                    { top: 'Menyetujui,', role: 'Direktur BUMDesma', name: p.direktur || '-' },
+                    { top: kecNama + ', ' + formatDateLongID(data.tglSurat || dtTo), role: 'Manager Keuangan', name: p.managerKeuangan || '-' }
+                  ];
+                  return `<tr>
+                    <td style="width:33%;text-align:center;">${renderDigitalSigPrintCell(blnSigs[0].top, blnSigs[0].role, blnSigs[0].name, blnSigs)}</td>
+                    <td style="width:34%;text-align:center;">${renderDigitalSigPrintCell(blnSigs[1].top, blnSigs[1].role, blnSigs[1].name, blnSigs)}</td>
+                    <td style="width:33%;text-align:center;">${renderDigitalSigPrintCell(blnSigs[2].top, blnSigs[2].role, blnSigs[2].name, blnSigs)}</td>
+                  </tr>`;
+                })()}
               </table>
             `
           }
@@ -20264,11 +20244,18 @@
             <div class="nar-chap-title">BAB V<br/>PENUTUP &amp; PENGESAHAN BADAN PENGAWAS</div>
             ${renderFormalParagraphs(data.penutup)}
             <table class="nar-clean-tbl print-avoid-break" style="margin-top:20pt;">
-              <tr>
-                <td style="width:33%;text-align:center;">${kecNama}, ${formatDateLongID(data.tglSurat || todayISO())}<br/>Ketua Badan Pengawas<br/><br/><br/><br/><b><u>${escapeHtmlAttr(data.ketuaPengawas || p.badanPengawas || '-')}</u></b></td>
-                <td style="width:34%;text-align:center;">&nbsp;<br/>Sekretaris Badan Pengawas<br/><br/><br/><br/><b><u>${escapeHtmlAttr(data.sekretarisPengawas || '........................')}</u></b></td>
-                <td style="width:33%;text-align:center;">&nbsp;<br/>Anggota Badan Pengawas<br/><br/><br/><br/><b><u>${escapeHtmlAttr(data.anggotaPengawas || '........................')}</u></b></td>
-              </tr>
+              ${(() => {
+                const lhpSigs = [
+                  { top: kecNama + ', ' + formatDateLongID(data.tglSurat || todayISO()), role: 'Ketua Badan Pengawas', name: escapeHtmlAttr(data.ketuaPengawas || p.badanPengawas || '-') },
+                  { top: '&nbsp;', role: 'Sekretaris Badan Pengawas', name: escapeHtmlAttr(data.sekretarisPengawas || '........................') },
+                  { top: '&nbsp;', role: 'Anggota Badan Pengawas', name: escapeHtmlAttr(data.anggotaPengawas || '........................') }
+                ];
+                return `<tr>
+                  <td style="width:33%;text-align:center;">${renderDigitalSigPrintCell(lhpSigs[0].top, lhpSigs[0].role, lhpSigs[0].name, lhpSigs)}</td>
+                  <td style="width:34%;text-align:center;">${renderDigitalSigPrintCell(lhpSigs[1].top, lhpSigs[1].role, lhpSigs[1].name, lhpSigs)}</td>
+                  <td style="width:33%;text-align:center;">${renderDigitalSigPrintCell(lhpSigs[2].top, lhpSigs[2].role, lhpSigs[2].name, lhpSigs)}</td>
+                </tr>`;
+              })()}
             </table>
           `
         }
@@ -21885,16 +21872,18 @@
           </table>
 
           <div class="print-avoid-break" style="margin-top:16px;">
-            <table style="width:100%;border-collapse:collapse;text-align:center;font-size:11px;">
-              <tr>
-                <td style="width:50%;vertical-align:top;">
-                  ${renderDigitalSigPrintCell('Mengetahui,', 'Ketua Badan Pengawas', sk.ttdPengawas || p.badanPengawas || '………………………………')}
-                </td>
-                <td style="width:50%;vertical-align:top;">
-                  ${renderDigitalSigPrintCell('Ditetapkan di Samarang, ' + formatDateLongID(sk.tglSK), 'Direktur ' + (s.namaLembaga || 'BUMDesma'), sk.ttdDirektur || p.direktur || '………………………………')}
-                </td>
-              </tr>
-            </table>
+            ${(() => {
+              const skSigs = [
+                { top: 'Mengetahui,', role: 'Ketua Badan Pengawas', name: sk.ttdPengawas || p.badanPengawas || '………………………………' },
+                { top: 'Ditetapkan di Samarang, ' + formatDateLongID(sk.tglSK), role: 'Direktur ' + (s.namaLembaga || 'BUMDesma'), name: sk.ttdDirektur || p.direktur || '………………………………' }
+              ];
+              return `<table style="width:100%;border-collapse:collapse;text-align:center;font-size:11px;">
+                <tr>
+                  <td style="width:50%;vertical-align:top;">${renderDigitalSigPrintCell(skSigs[0].top, skSigs[0].role, skSigs[0].name, skSigs)}</td>
+                  <td style="width:50%;vertical-align:top;">${renderDigitalSigPrintCell(skSigs[1].top, skSigs[1].role, skSigs[1].name, skSigs)}</td>
+                </tr>
+              </table>`;
+            })()}
           </div>
         </div>
       `;
@@ -24749,16 +24738,68 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
 
 
     // =========================================================================
-    // 23. TANDA TANGAN DIGITAL, CAP/STEMPEL DIGITAL & KIRIM LANGSUNG WHATSAPP (GRUP · KELOMPOK · ANGGOTA)
+    // 23. TANDA TANGAN DIGITAL, 4 CAP/STEMPEL RESMI TERPISAH & KIRIM WHATSAPP
+    //     • 4 Cap Tersendiri: Pengurus BUMDesma, Tim Verifikasi, Badan Penasehat, Badan Pengawas
+    //     • Aturan Cap Pengurus: Jika ada Direktur di tanda tangan -> hanya Direktur yang bercap.
+    //       Jika tidak ada Direktur -> Manajer terkait (Keuangan/TU/Operasional) boleh memakai Cap Pengurus.
+    //     • Staf Kasir: Cap manual saja (tidak ditempeli cap digital).
     // =========================================================================
+    const DIGITAL_STAMP_UNITS = [
+      {
+        key: 'pengurus',
+        title: 'Cap Pengurus BUMDesma',
+        badge: 'Direktur / Manajer Terkait',
+        desc: 'Jika ada Direktur dalam blok tanda tangan, hanya Direktur yang memakai cap ini. Jika tanpa Direktur, Manajer terkait (Keuangan/TU/Operasional) boleh memakainya. Kasir memakai cap manual.',
+        defaultColor: '#1e3a8a',
+        centerLine1: 'PENGURUS BUMDESMA',
+        centerLine2: 'PELAKSANA OPERASIONAL',
+        innerTop: 'UNIT PENGELOLA',
+        innerBot: 'DANA BERGULIR'
+      },
+      {
+        key: 'verifikasi',
+        title: 'Cap Tim Verifikasi',
+        badge: 'Ketua Tim Verifikasi',
+        desc: 'Cap tersendiri khusus Tim Verifikasi — otomatis menempel pada tanda tangan Ketua Tim Verifikasi (BAV, Jadwal Verifikasi & dokumen kelayakan).',
+        defaultColor: '#065f46',
+        centerLine1: 'TIM VERIFIKASI',
+        centerLine2: 'KELAYAKAN PINJAMAN',
+        innerTop: 'VERIFIKASI 5C',
+        innerBot: 'TERVERIFIKASI'
+      },
+      {
+        key: 'penasehat',
+        title: 'Cap Badan Penasehat',
+        badge: 'Ketua Badan Penasehat / BKAD',
+        desc: 'Cap tersendiri khusus Badan / Dewan Penasehat — otomatis menempel pada Laporan Keuangan A4 dan Lembar Pengesahan MAD Tahunan.',
+        defaultColor: '#7c2d12',
+        centerLine1: 'BADAN PENASEHAT',
+        centerLine2: 'DEWAN PENASIHAT / BKAD',
+        innerTop: 'PENGESAHAN',
+        innerBot: 'KELEMBAGAAN'
+      },
+      {
+        key: 'pengawas',
+        title: 'Cap Badan Pengawas',
+        badge: 'Ketua Badan Pengawas',
+        desc: 'Cap tersendiri khusus Badan Pengawas — otomatis menempel pada SK Penetapan, Laporan Keuangan, LPP, dan LHP Badan Pengawas.',
+        defaultColor: '#581c87',
+        centerLine1: 'BADAN PENGAWAS',
+        centerLine2: 'PENGAWASAN INTERNAL',
+        innerTop: 'PEMERIKSAAN',
+        innerBot: 'BUMDESMA LKD'
+      }
+    ];
+
     const DIGITAL_SIGN_ROLES = [
-      { key: 'direktur',           label: 'Direktur BUMDesma',               pejabatKey: 'direktur',           stampDefault: true },
-      { key: 'managerKeuangan',    label: 'Manager Keuangan / UPDB',         pejabatKey: 'managerKeuangan',    stampDefault: true },
-      { key: 'managerTU',          label: 'Manager Tata Usaha',              pejabatKey: 'managerTU',          stampDefault: true },
-      { key: 'managerOperasional', label: 'Manager Operasional',             pejabatKey: 'managerOperasional', stampDefault: true },
-      { key: 'stafKasir',          label: 'Staf Kasir / Teller',             pejabatKey: 'stafKasir',          stampDefault: true },
-      { key: 'ketuaTV',            label: 'Ketua Tim Verifikasi',            pejabatKey: 'ketuaTV',            stampDefault: false },
-      { key: 'badanPengawas',      label: 'Ketua Badan Pengawas',            pejabatKey: 'badanPengawas',      stampDefault: false }
+      { key: 'direktur',           label: 'Direktur BUMDesma',               pejabatKey: 'direktur',           stampHint: 'Cap Pengurus (Prioritas Utama)' },
+      { key: 'managerKeuangan',    label: 'Manager Keuangan / UPDB',         pejabatKey: 'managerKeuangan',    stampHint: 'Cap Pengurus (Bila Tanpa Direktur)' },
+      { key: 'managerTU',          label: 'Manager Tata Usaha',              pejabatKey: 'managerTU',          stampHint: 'Cap Pengurus (Bila Tanpa Direktur)' },
+      { key: 'managerOperasional', label: 'Manager Operasional',             pejabatKey: 'managerOperasional', stampHint: 'Cap Pengurus (Bila Tanpa Direktur)' },
+      { key: 'stafKasir',          label: 'Staf Kasir / Teller',             pejabatKey: 'stafKasir',          stampHint: 'TTD Saja (Cap Manual)' },
+      { key: 'ketuaTV',            label: 'Ketua Tim Verifikasi',            pejabatKey: 'ketuaTV',            stampHint: 'Cap Tim Verifikasi' },
+      { key: 'badanPengawas',      label: 'Ketua Badan Pengawas',            pejabatKey: 'badanPengawas',      stampHint: 'Cap Badan Pengawas' },
+      { key: 'badanPenasehat',     label: 'Ketua Badan Penasehat / BKAD',    pejabatKey: 'badanPenasehat',     stampHint: 'Cap Badan Penasehat' }
     ];
 
     function getDigitalSignConfig() {
@@ -24766,57 +24807,141 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
       return APP_STATE.settings.digitalSign;
     }
 
+    function getStampDataUrlByUnit(stampKey) {
+      const ds = getDigitalSignConfig();
+      if (!stampKey) return '';
+      if (ds.stamps && ds.stamps[stampKey]) return ds.stamps[stampKey];
+      if (stampKey === 'pengurus' && ds.stampDataUrl) return ds.stampDataUrl;
+      return '';
+    }
+
+    function hasAnyDigitalStampConfigured() {
+      const ds = getDigitalSignConfig();
+      return DIGITAL_STAMP_UNITS.some(u => !!getStampDataUrlByUnit(u.key));
+    }
+
     function matchDigitalSignKey(roleStr = '', nameStr = '') {
-      const r = String(roleStr || '').toLowerCase();
-      const n = String(nameStr || '').toLowerCase();
+      const r = String(roleStr || '').toLowerCase().trim();
+      const n = String(nameStr || '').toLowerCase().trim();
       const p = APP_STATE?.settings?.pejabat || {};
-      if (r.includes('penyetor') || r.includes('pengurus kelompok') || r.includes('ketua kelompok') || r.includes('penerima') || r.includes('pemohon')) return '';
+      // Abaikan pihak eksternal / pemohon / anggota sub-unsur non-ketua
+      if (
+        r.includes('penyetor') || r.includes('pengurus kelompok') || r.includes('ketua kelompok') ||
+        r.includes('penerima') || r.includes('pemohon') || r.includes('penjamin') ||
+        r.includes('ahli waris') || r.includes('camat') || r.includes('presidium') ||
+        r.includes('pihak kedua') || r.includes('wakil dari peserta') ||
+        r.includes('sekretaris badan pengawas') || r.includes('anggota badan pengawas') ||
+        r.includes('anggota tim verifikasi')
+      ) return '';
       if (r.includes('direktur')) return 'direktur';
+      if (r.includes('penasehat') || r.includes('penasihat') || r.includes('bkad')) return 'badanPenasehat';
       if (r.includes('pengawas')) return 'badanPengawas';
       if (r.includes('kasir') || r.includes('teller')) return 'stafKasir';
-      if (r.includes('keuangan') || r.includes('updb')) return 'managerKeuangan';
-      if (r.includes('tata usaha') || r.includes('manager tu')) return 'managerTU';
-      if (r.includes('operasional')) return 'managerOperasional';
       if (r.includes('verifikasi') || r.includes('verifikator')) return 'ketuaTV';
+      if (r.includes('keuangan') || r.includes('updb') || r.includes('bendahara') || r.includes('pengelola asuransi')) return 'managerKeuangan';
+      if (r.includes('tata usaha') || r.includes('manager tu')) return 'managerTU';
+      if (r.includes('operasional') || r.includes('penagihan')) return 'managerOperasional';
+      if (r.includes('pihak pertama') || r === 'manager') return 'managerKeuangan';
       if (n && p.direktur && n.includes(String(p.direktur).toLowerCase())) return 'direktur';
+      if (n && p.badanPenasehat && n.includes(String(p.badanPenasehat).toLowerCase())) return 'badanPenasehat';
+      if (n && p.badanPengawas && n.includes(String(p.badanPengawas).toLowerCase())) return 'badanPengawas';
+      if (n && p.ketuaTV && n.includes(String(p.ketuaTV).toLowerCase())) return 'ketuaTV';
       if (n && p.managerKeuangan && n.includes(String(p.managerKeuangan).toLowerCase())) return 'managerKeuangan';
+      if (n && p.managerTU && n.includes(String(p.managerTU).toLowerCase())) return 'managerTU';
+      if (n && p.managerOperasional && n.includes(String(p.managerOperasional).toLowerCase())) return 'managerOperasional';
       if (n && p.stafKasir && n.includes(String(p.stafKasir).toLowerCase())) return 'stafKasir';
       return '';
     }
 
-    function shouldPlaceDigitalStamp(roleKey, roleStr = '') {
-      const r = String(roleStr || '').toLowerCase();
-      if (r.includes('penyetor') || r.includes('kelompok') || r.includes('pemohon') || r.includes('pengawas') || r.includes('penasehat')) return false;
-      return ['direktur', 'managerKeuangan', 'managerTU', 'managerOperasional', 'stafKasir'].includes(roleKey);
+    function resolveDigitalStampKey(roleKey, roleStr = '', allSigs = null) {
+      const r = String(roleStr || '').toLowerCase().trim();
+      if (
+        !roleKey ||
+        r.includes('penyetor') || r.includes('kelompok') || r.includes('pemohon') ||
+        r.includes('penjamin') || r.includes('ahli waris') || r.includes('camat') ||
+        r.includes('presidium') || r.includes('pihak kedua') ||
+        r.includes('sekretaris badan pengawas') || r.includes('anggota badan pengawas') ||
+        r.includes('anggota tim verifikasi')
+      ) return '';
+
+      // Staf Kasir / Teller -> Cap Manual Saja (tidak memakai cap digital)
+      if (roleKey === 'stafKasir' || r.includes('kasir') || r.includes('teller')) return '';
+
+      // 1. Cap Pengurus BUMDesma:
+      //    - Jika sudah ada Direktur di blok tanda tangan -> HANYA Direktur yang bercap
+      //    - Jika tidak ada Direktur -> Manajer terkait (Keuangan / TU / Operasional) boleh memakai Cap Pengurus
+      if (roleKey === 'direktur') return 'pengurus';
+      if (['managerKeuangan', 'managerTU', 'managerOperasional'].includes(roleKey)) {
+        const hasDirectorInBlock = Array.isArray(allSigs) && allSigs.some(sg => {
+          const k = sg?.roleKey || matchDigitalSignKey(sg?.role || '', sg?.name || '');
+          return k === 'direktur';
+        });
+        return hasDirectorInBlock ? '' : 'pengurus';
+      }
+
+      // 2. Cap Tim Verifikasi (tersendiri)
+      if (roleKey === 'ketuaTV') return 'verifikasi';
+
+      // 3. Cap Badan Penasehat (tersendiri)
+      if (roleKey === 'badanPenasehat') return 'penasehat';
+
+      // 4. Cap Badan Pengawas (tersendiri)
+      if (roleKey === 'badanPengawas') return 'pengawas';
+
+      return '';
     }
 
-    function renderDigitalSigPrintCell(topText, roleText, nameText) {
-      const ds = getDigitalSignConfig();
-      const roleKey = matchDigitalSignKey(roleText, nameText);
-      const sigImg = (ds.enabled && roleKey) ? (ds.signatures?.[roleKey] || '') : '';
-      const showStamp = ds.enabled && ds.stampDataUrl && shouldPlaceDigitalStamp(roleKey, roleText);
+    function shouldPlaceDigitalStamp(roleKey, roleStr = '', allSigs = null) {
+      return !!resolveDigitalStampKey(roleKey, roleStr, allSigs);
+    }
 
-      if (!sigImg && !showStamp) {
-        return `<div><div>${topText || '&nbsp;'}</div><div style="font-weight:700;margin-bottom:50px;">${roleText}</div><div style="font-weight:700;text-decoration:underline;">${nameText}</div></div>`;
+    function renderDigitalSigPrintCell(topText, roleText, nameText, allSigs = null, opts = {}) {
+      const ds = getDigitalSignConfig();
+      const roleKey = opts.roleKey || matchDigitalSignKey(roleText, nameText);
+      const sigImg = (ds.enabled && roleKey) ? (ds.signatures?.[roleKey] || '') : '';
+      const stampUnitKey = ds.enabled ? resolveDigitalStampKey(roleKey, roleText, allSigs) : '';
+      const stampImg = stampUnitKey ? getStampDataUrlByUnit(stampUnitKey) : '';
+      const bottomRoleHtml = opts.bottomRole ? `<div style="font-size:10.5px;margin-top:1px;">${opts.bottomRole}</div>` : '';
+
+      if (opts.materai) {
+        return `
+          <div>
+            <div>${topText || '&nbsp;'}</div>
+            <div style="font-weight:700;margin-bottom:4px;">${roleText}</div>
+            <div style="position:relative;height:60px;display:flex;align-items:center;justify-content:center;margin:2px auto;width:165px;">
+              ${stampImg ? `<img src="${stampImg}" alt="Cap" width="66" height="66" style="position:absolute;left:2px;top:-4px;width:66px;height:66px;object-fit:contain;opacity:0.84;transform:rotate(-7deg);pointer-events:none;" />` : ''}
+              <span style="border:1px dashed #64748b;padding:3px 7px;font-size:8.5px;color:#475569;position:relative;z-index:1;">Materai Rp.10.000</span>
+              ${sigImg ? `<img src="${sigImg}" alt="TTD" width="132" height="54" style="position:absolute;z-index:2;max-height:54px;max-width:132px;object-fit:contain;" />` : ''}
+            </div>
+            <div style="font-weight:700;text-decoration:underline;">${nameText}</div>
+            ${bottomRoleHtml}
+          </div>
+        `;
+      }
+
+      if (!sigImg && !stampImg) {
+        return `<div><div>${topText || '&nbsp;'}</div><div style="font-weight:700;margin-bottom:50px;">${roleText}</div><div style="font-weight:700;text-decoration:underline;">${nameText}</div>${bottomRoleHtml}</div>`;
       }
       return `
         <div>
           <div>${topText || '&nbsp;'}</div>
           <div style="font-weight:700;margin-bottom:4px;">${roleText}</div>
-          <div style="position:relative;height:62px;display:flex;align-items:center;justify-content:center;margin:2px auto;width:155px;">
-            ${showStamp ? `<img src="${ds.stampDataUrl}" alt="Cap" style="position:absolute;left:2px;top:-4px;width:66px;height:66px;object-fit:contain;opacity:0.84;transform:rotate(-7deg);pointer-events:none;" />` : ''}
-            ${sigImg ? `<img src="${sigImg}" alt="TTD" style="position:relative;z-index:2;max-height:58px;max-width:138px;object-fit:contain;" />` : ''}
+          <div style="position:relative;height:62px;display:flex;align-items:center;justify-content:center;margin:2px auto;width:160px;">
+            ${stampImg ? `<img src="${stampImg}" alt="Cap ${stampUnitKey}" width="66" height="66" style="position:absolute;left:2px;top:-4px;width:66px;height:66px;object-fit:contain;opacity:0.84;transform:rotate(-7deg);pointer-events:none;" />` : ''}
+            ${sigImg ? `<img src="${sigImg}" alt="TTD" width="138" height="58" style="position:relative;z-index:2;max-height:58px;max-width:138px;object-fit:contain;" />` : ''}
           </div>
           <div style="font-weight:700;text-decoration:underline;">${nameText}</div>
+          ${bottomRoleHtml}
         </div>
       `;
     }
 
-    // --- Generator Stempel / Cap Digital Resmi BUMDesma (Lingkaran Ganda Transparan PNG) ---
-    function generateOfficialDigitalStamp(colorHex = null) {
+    // --- Generator 4 Stempel / Cap Digital Resmi Terpisah (Lingkaran Ganda Transparan PNG) ---
+    function buildStampCanvasDataUrl(unitKey = 'pengurus', colorHex = null) {
       const ds = getDigitalSignConfig();
       const s = APP_STATE.settings || {};
-      const color = colorHex || ds.stampColor || '#1e3a8a';
+      const unit = DIGITAL_STAMP_UNITS.find(u => u.key === unitKey) || DIGITAL_STAMP_UNITS[0];
+      const color = colorHex || ds.stampColors?.[unit.key] || unit.defaultColor || '#1e3a8a';
       const canvas = document.createElement('canvas');
       canvas.width = 360;
       canvas.height = 360;
@@ -24842,13 +24967,12 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
       ctx.moveTo(cx - 102, cy + 26); ctx.lineTo(cx + 102, cy + 26);
       ctx.stroke();
 
-      // Helper to draw curved text
       const drawArcText = (text, radius, startAngle, endAngle, flipBottom = false) => {
         const chars = text.split('');
         if (!chars.length) return;
         const step = chars.length > 1 ? (endAngle - startAngle) / (chars.length - 1) : 0;
         ctx.save();
-        ctx.font = 'bold 21px "Plus Jakarta Sans", Arial, sans-serif';
+        ctx.font = 'bold 20px "Plus Jakarta Sans", Arial, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         chars.forEach((ch, idx) => {
@@ -24870,29 +24994,61 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
       drawArcText(topText, 130, -Math.PI * 0.88, -Math.PI * 0.12, false);
       drawArcText(botText, 130, Math.PI * 0.82, Math.PI * 0.18, true);
 
-      // Left & Right Stars
       ctx.font = 'bold 22px Arial';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('★', cx - 130, cy);
       ctx.fillText('★', cx + 130, cy);
 
-      // Center Label
-      ctx.font = '900 22px Arial, sans-serif';
-      ctx.fillText('BUMDESMA LKD', cx, cy - 4);
-      ctx.font = 'bold 13px Arial, sans-serif';
-      ctx.fillText('TERVERIFIKASI DIGITAL', cx, cy + 14);
+      // Center Label khusus per unsur kelembagaan
+      const c1 = unit.centerLine1 || 'BUMDESMA LKD';
+      ctx.font = c1.length > 15 ? '900 17px Arial, sans-serif' : '900 20px Arial, sans-serif';
+      ctx.fillText(c1, cx, cy - 5);
+      ctx.font = 'bold 11.5px Arial, sans-serif';
+      ctx.fillText(unit.centerLine2 || 'TERVERIFIKASI DIGITAL', cx, cy + 14);
 
-      // Subtle inner label top/bottom
-      ctx.font = 'bold 12px Arial, sans-serif';
-      ctx.fillText('UNIT PENGELOLA', cx, cy - 52);
-      ctx.fillText('DANA BERGULIR', cx, cy + 54);
+      ctx.font = 'bold 11.5px Arial, sans-serif';
+      ctx.fillText(unit.innerTop || 'BUMDESMA', cx, cy - 52);
+      ctx.fillText(unit.innerBot || 'LKD', cx, cy + 54);
 
-      ds.stampColor = color;
-      ds.stampDataUrl = canvas.toDataURL('image/png');
-      logAudit('TTD & Cap Digital', 'Generate Stempel Digital', `Membuat stempel digital resmi (${color}) untuk ${rawName}`);
+      return { dataUrl: canvas.toDataURL('image/png'), color, unit };
+    }
+
+    function generateOfficialDigitalStamp(unitKeyOrColor = 'pengurus', colorHex = null) {
+      let unitKey = unitKeyOrColor;
+      let color = colorHex;
+      if (String(unitKeyOrColor || '').startsWith('#')) {
+        unitKey = 'pengurus';
+        color = unitKeyOrColor;
+      }
+      const ds = getDigitalSignConfig();
+      const res = buildStampCanvasDataUrl(unitKey, color);
+      ds.stamps[res.unit.key] = res.dataUrl;
+      ds.stampColors[res.unit.key] = res.color;
+      if (res.unit.key === 'pengurus') {
+        ds.stampDataUrl = res.dataUrl;
+        ds.stampColor = res.color;
+      }
+      logAudit('TTD & Cap Digital', 'Generate Stempel Digital', `Membuat ${res.unit.title} (${res.color})`);
       saveState();
-      showToast('✓ Cap / Stempel Digital Resmi BUMDesma berhasil dibuat!');
+      showToast(`✓ ${res.unit.title} berhasil dibuat!`);
+      renderCurrentPage();
+    }
+
+    function generateAllFourOfficialStamps() {
+      const ds = getDigitalSignConfig();
+      DIGITAL_STAMP_UNITS.forEach(u => {
+        const res = buildStampCanvasDataUrl(u.key, u.defaultColor);
+        ds.stamps[u.key] = res.dataUrl;
+        ds.stampColors[u.key] = res.color;
+        if (u.key === 'pengurus') {
+          ds.stampDataUrl = res.dataUrl;
+          ds.stampColor = res.color;
+        }
+      });
+      logAudit('TTD & Cap Digital', 'Generate 4 Stempel Resmi', 'Membuat 4 Cap Digital tersendiri: Pengurus, Tim Verifikasi, Badan Penasehat & Badan Pengawas');
+      saveState();
+      showToast('✓ Seluruh 4 Cap/Stempel Resmi (Pengurus, Tim Verifikasi, Penasehat & Pengawas) berhasil dibuat!');
       renderCurrentPage();
     }
 
@@ -24935,25 +25091,31 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
       reader.readAsDataURL(file);
     }
 
-    function handleUploadDigitalStamp(e) {
-      const file = e.target.files?.[0];
+    function handleUploadDigitalStamp(unitKeyOrEvent, maybeEvent = null) {
+      const unitKey = (maybeEvent && typeof unitKeyOrEvent === 'string') ? unitKeyOrEvent : 'pengurus';
+      const e = maybeEvent || unitKeyOrEvent;
+      const file = e?.target?.files?.[0];
       if (!file) return;
       const autoTrans = document.getElementById('chk-stamp-transparent')?.checked !== false;
+      const unit = DIGITAL_STAMP_UNITS.find(u => u.key === unitKey) || DIGITAL_STAMP_UNITS[0];
       convertImageFileToTransparentPng(file, 380, autoTrans, (dataUrl) => {
         const ds = getDigitalSignConfig();
-        ds.stampDataUrl = dataUrl;
-        logAudit('TTD & Cap Digital', 'Upload Cap Digital', 'Mengunggah gambar cap/stempel digital resmi BUMDesma');
+        ds.stamps[unit.key] = dataUrl;
+        if (unit.key === 'pengurus') ds.stampDataUrl = dataUrl;
+        logAudit('TTD & Cap Digital', 'Upload Cap Digital', `Mengunggah scan asli ${unit.title}`);
         saveState();
-        showToast('✓ Cap / Stempel Digital berhasil diunggah!');
+        showToast(`✓ ${unit.title} berhasil diunggah!`);
         renderCurrentPage();
       });
     }
 
-    function removeDigitalStamp() {
+    function removeDigitalStamp(unitKey = 'pengurus') {
       const ds = getDigitalSignConfig();
-      ds.stampDataUrl = '';
+      const unit = DIGITAL_STAMP_UNITS.find(u => u.key === unitKey) || DIGITAL_STAMP_UNITS[0];
+      ds.stamps[unit.key] = '';
+      if (unit.key === 'pengurus') ds.stampDataUrl = '';
       saveState();
-      showToast('Cap / Stempel Digital dihapus.', 'info');
+      showToast(`${unit.title} dihapus.`, 'info');
       renderCurrentPage();
     }
 
@@ -25003,78 +25165,80 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
         </div>
       `;
       openModal(
-        `Buat Tanda Tangan Digital — ${roleLabel}`,
+        '<i data-lucide="pen-tool" class="w-4 h-4 text-emerald-400"></i> Papan Tanda Tangan Digital',
         body,
-        `<button type="button" onclick="clearSignaturePad()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold mr-auto">Bersihkan</button>
-         <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Batal</button>
-         <button type="button" onclick="saveSignaturePad()" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Simpan TTD Digital</button>`,
-        'max-w-2xl'
+        `
+          <button type="button" onclick="clearSignaturePadCanvas()" class="px-3.5 py-2 rounded-xl border text-xs font-bold text-slate-700 hover:bg-slate-100">Ulangi / Bersihkan</button>
+          <button type="button" onclick="closeModal()" class="px-3.5 py-2 rounded-xl border text-xs font-semibold">Batal</button>
+          <button type="button" onclick="saveSignaturePadCanvas()" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Simpan Tanda Tangan</button>
+        `,
+        'max-w-xl'
       );
-
-      setTimeout(() => {
-        const canvas = document.getElementById('sig-pad-canvas');
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.lineWidth = 3.2;
-
-        const getPos = (ev) => {
-          const rect = canvas.getBoundingClientRect();
-          const pt = ev.touches ? ev.touches[0] : ev;
-          return {
-            x: (pt.clientX - rect.left) * (canvas.width / rect.width),
-            y: (pt.clientY - rect.top) * (canvas.height / rect.height)
-          };
-        };
-
-        const startDraw = (ev) => {
-          ev.preventDefault();
-          sigPadRuntime.drawing = true;
-          sigPadRuntime.hasInk = true;
-          const p = getPos(ev);
-          ctx.strokeStyle = sigPadRuntime.color;
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-        };
-        const moveDraw = (ev) => {
-          if (!sigPadRuntime.drawing) return;
-          ev.preventDefault();
-          const p = getPos(ev);
-          ctx.strokeStyle = sigPadRuntime.color;
-          ctx.lineTo(p.x, p.y);
-          ctx.stroke();
-        };
-        const endDraw = () => { sigPadRuntime.drawing = false; };
-
-        canvas.addEventListener('mousedown', startDraw);
-        canvas.addEventListener('mousemove', moveDraw);
-        window.addEventListener('mouseup', endDraw);
-        canvas.addEventListener('touchstart', startDraw, { passive: false });
-        canvas.addEventListener('touchmove', moveDraw, { passive: false });
-        canvas.addEventListener('touchend', endDraw);
-      }, 60);
+      setTimeout(initSignaturePadCanvasEvents, 50);
     }
 
-    function clearSignaturePad() {
-      const canvas = document.getElementById('sig-pad-canvas');
-      if (!canvas) return;
-      canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    function initSignaturePadCanvasEvents() {
+      const c = document.getElementById('sig-pad-canvas');
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3.2;
+
+      const getPos = (ev) => {
+        const rect = c.getBoundingClientRect();
+        const pt = ev.touches ? ev.touches[0] : ev;
+        return {
+          x: (pt.clientX - rect.left) * (c.width / rect.width),
+          y: (pt.clientY - rect.top) * (c.height / rect.height)
+        };
+      };
+      const start = (ev) => {
+        ev.preventDefault();
+        sigPadRuntime.drawing = true;
+        sigPadRuntime.hasInk = true;
+        const p = getPos(ev);
+        ctx.strokeStyle = sigPadRuntime.color;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+      };
+      const move = (ev) => {
+        if (!sigPadRuntime.drawing) return;
+        ev.preventDefault();
+        const p = getPos(ev);
+        ctx.strokeStyle = sigPadRuntime.color;
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+      };
+      const stop = () => { sigPadRuntime.drawing = false; };
+
+      c.addEventListener('mousedown', start);
+      c.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', stop);
+      c.addEventListener('touchstart', start, { passive: false });
+      c.addEventListener('touchmove', move, { passive: false });
+      c.addEventListener('touchend', stop);
+    }
+
+    function clearSignaturePadCanvas() {
+      const c = document.getElementById('sig-pad-canvas');
+      if (!c) return;
+      c.getContext('2d').clearRect(0, 0, c.width, c.height);
       sigPadRuntime.hasInk = false;
     }
 
-    function saveSignaturePad() {
-      const canvas = document.getElementById('sig-pad-canvas');
-      if (!canvas || !sigPadRuntime.hasInk) {
-        showToast('Silakan goreskan tanda tangan terlebih dahulu!', 'warning');
+    function saveSignaturePadCanvas() {
+      const c = document.getElementById('sig-pad-canvas');
+      if (!c || !sigPadRuntime.hasInk) {
+        showToast('Silakan coretkan tanda tangan terlebih dahulu di dalam kotak!', 'warning');
         return;
       }
       const ds = getDigitalSignConfig();
-      ds.signatures[sigPadRuntime.roleKey] = canvas.toDataURL('image/png');
-      logAudit('TTD & Cap Digital', 'Simpan TTD Canvas', `Menyimpan tanda tangan digital untuk ${sigPadRuntime.roleKey}`);
+      ds.signatures[sigPadRuntime.roleKey] = c.toDataURL('image/png');
+      logAudit('TTD & Cap Digital', 'Gambar TTD Digital', `Menyimpan tanda tangan digital papan gambar untuk ${sigPadRuntime.roleKey}`);
       saveState();
       closeModal();
-      showToast('✓ Tanda tangan digital berhasil disimpan & aktif di cetakan A4 + Dokumen WA!');
+      showToast('✓ Tanda tangan digital berhasil disimpan!');
       renderCurrentPage();
     }
 
@@ -25083,10 +25247,10 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
       const fd = new FormData(e.target);
       const ds = getDigitalSignConfig();
       ds.enabled = fd.get('ds_enabled') === '1';
-      ds.waOfficeNumber = (fd.get('waOfficeNumber') || '').trim();
-      ds.waGroupName = (fd.get('waGroupName') || '').trim();
-      ds.waGroupLink = (fd.get('waGroupLink') || '').trim();
-      logAudit('TTD & Cap Digital', 'Update Pengaturan TTD & WA', `Status TTD Digital: ${ds.enabled ? 'AKTIF' : 'NONAKTIF'} | WA Grup: ${ds.waGroupName || '-'}`);
+      ds.waOfficeNumber = String(fd.get('waOfficeNumber') || '').trim();
+      ds.waGroupName = String(fd.get('waGroupName') || '').trim();
+      ds.waGroupLink = String(fd.get('waGroupLink') || '').trim();
+      logAudit('TTD & Cap Digital', 'Pengaturan TTD & WA', `Status TTD/Cap Digital: ${ds.enabled ? 'Aktif' : 'Nonaktif'} • WA Grup: ${ds.waGroupName || '-'}`);
       saveState();
       showToast('✓ Pengaturan Tanda Tangan Digital, Cap & WhatsApp berhasil disimpan!');
       renderCurrentPage();
@@ -25096,6 +25260,7 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
       const ds = getDigitalSignConfig();
       const p = APP_STATE.settings.pejabat || {};
       const signedCount = DIGITAL_SIGN_ROLES.filter(r => !!ds.signatures?.[r.key]).length;
+      const stampedCount = DIGITAL_STAMP_UNITS.filter(u => !!getStampDataUrlByUnit(u.key)).length;
 
       el.innerHTML = `
         <div class="space-y-5 text-xs">
@@ -25103,9 +25268,9 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
           <form onsubmit="saveDigitalSignGeneralSettings(event)" class="bg-white rounded-2xl border p-5 shadow-sm space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
               <div>
-                <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold uppercase">Dokumen Digital Resmi &amp; Kirim WA</span>
-                <h3 class="font-extrabold text-slate-900 text-sm mt-1">Pengaturan Tanda Tangan Digital, Cap/Stempel &amp; Integrasi WhatsApp</h3>
-                <p class="text-[11px] text-slate-500">TTD &amp; Cap Digital otomatis muncul di semua cetakan A4 (Kuitansi, SK Penetapan, BAV, SP 1–3, LPP, Neraca) serta pada Kartu Bukti PNG yang dikirim langsung ke WA Grup, Kelompok, dan Anggota.</p>
+                <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold uppercase">Dokumen Digital Resmi • 4 Cap Kelembagaan</span>
+                <h3 class="font-extrabold text-slate-900 text-sm mt-1">Pengaturan Tanda Tangan Digital, 4 Cap/Stempel &amp; Integrasi WhatsApp</h3>
+                <p class="text-[11px] text-slate-500">TTD &amp; 4 Cap Digital otomatis diterapkan pada seluruh cetakan A4 (SPK, BA Pencairan, SK Penetapan, BAV, SP 1–3, LPP, Neraca, Buku Narasi) serta Kartu Bukti PNG WhatsApp.</p>
               </div>
               <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border ${ds.enabled ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-slate-50 border-slate-300 text-slate-600'} font-extrabold cursor-pointer">
                 <input type="checkbox" name="ds_enabled" value="1" ${ds.enabled ? 'checked' : ''} class="w-4 h-4 accent-emerald-700" />
@@ -25127,69 +25292,89 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
               </div>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
-              <span class="text-[11px] text-slate-500">Tersimpan: <b>${signedCount}/${DIGITAL_SIGN_ROLES.length} TTD Pejabat</b> • Cap Digital: <b>${ds.stampDataUrl ? 'Terpasang' : 'Belum dibuat'}</b></span>
+              <span class="text-[11px] text-slate-500">Tersimpan: <b>${signedCount}/${DIGITAL_SIGN_ROLES.length} TTD Pejabat</b> • Cap Digital: <b>${stampedCount}/4 Unsur Terpasang</b></span>
               <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition">Simpan Pengaturan TTD &amp; WA</button>
             </div>
           </form>
 
-          <!-- PANEL CAP / STEMPEL DIGITAL BUMDESMA -->
-          <div class="bg-white rounded-2xl border p-5 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
-            <div class="lg:col-span-4 flex flex-col items-center justify-center p-4 rounded-2xl bg-slate-50 border border-dashed border-slate-300">
-              <div class="w-36 h-36 rounded-2xl bg-white border flex items-center justify-center overflow-hidden shadow-inner">
-                ${ds.stampDataUrl
-                  ? `<img src="${ds.stampDataUrl}" alt="Cap Digital BUMDesma" class="w-32 h-32 object-contain" />`
-                  : `<div class="text-center text-slate-400 p-3"><i data-lucide="stamp" class="w-8 h-8 mx-auto mb-1 opacity-50"></i><div class="text-[10px]">Belum ada Cap Digital</div></div>`}
-              </div>
-              <div class="text-[10px] text-slate-500 mt-2 font-semibold">Pratinjau Cap / Stempel Resmi</div>
-            </div>
-            <div class="lg:col-span-8 space-y-3">
+          <!-- PANEL 4 CAP / STEMPEL DIGITAL TERSENDIRI (PENGURUS · TIM VERIFIKASI · BADAN PENASEHAT · BADAN PENGAWAS) -->
+          <div class="bg-white rounded-2xl border p-5 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
               <div>
-                <h4 class="font-extrabold text-slate-900 text-sm">Cap / Stempel Resmi BUMDesma (PNG Transparan)</h4>
-                <p class="text-[11px] text-slate-500 mt-0.5">Otomatis menempel rapi di sebelah tanda tangan Direktur, Manager Keuangan/UPDB, Tata Usaha, Operasional, dan Kasir pada dokumen A4 maupun bukti gambar WA.</p>
+                <h4 class="font-extrabold text-slate-900 text-sm">4 Cap / Stempel Digital Resmi Tersendiri (PNG Transparan)</h4>
+                <p class="text-[11px] text-slate-500 mt-0.5">Masing-masing unsur memiliki stempel sendiri. <b>Aturan Cap Pengurus:</b> jika sudah ada <b>Direktur</b> di kolom tanda tangan maka <b>hanya Direktur</b> yang bercap; jika tanpa Direktur maka Manajer terkait (Keuangan/TU/Operasional) otomatis memakai Cap Pengurus. <b>Kasir memakai cap manual saja.</b></p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="generateOfficialDigitalStamp('#1e3a8a')" class="px-3.5 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white font-bold flex items-center gap-1.5 transition">
-                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Buat Stempel Biru Resmi (1-Klik)
-                </button>
-                <button type="button" onclick="generateOfficialDigitalStamp('#581c87')" class="px-3.5 py-2 rounded-xl bg-purple-800 hover:bg-purple-700 text-white font-bold flex items-center gap-1.5 transition">
-                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Buat Stempel Ungu Resmi
-                </button>
-                <button type="button" onclick="generateOfficialDigitalStamp('#065f46')" class="px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 transition">
-                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Buat Stempel Hijau
-                </button>
-              </div>
-              <div class="flex flex-wrap items-center gap-3 pt-2 border-t">
-                <label class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer flex items-center gap-1.5 transition">
-                  <i data-lucide="upload" class="w-3.5 h-3.5"></i> Unggah Scan Cap Asli (PNG/JPG)
-                  <input type="file" accept="image/*" onchange="handleUploadDigitalStamp(event)" class="hidden" />
-                </label>
-                <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer px-2.5 py-1.5 rounded-xl bg-slate-50 border">
                   <input type="checkbox" id="chk-stamp-transparent" checked class="accent-emerald-700" />
-                  <span>Hapus latar putih otomatis (transparan)</span>
+                  <span>Hapus latar putih scan</span>
                 </label>
-                ${ds.stampDataUrl ? `<button type="button" onclick="removeDigitalStamp()" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold ml-auto">Hapus Cap</button>` : ''}
+                <button type="button" onclick="generateAllFourOfficialStamps()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 transition">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Buat Semua 4 Cap (1-Klik)
+                </button>
               </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              ${DIGITAL_STAMP_UNITS.map(u => {
+                const imgUrl = getStampDataUrlByUnit(u.key);
+                return `
+                  <div class="p-4 rounded-2xl border ${imgUrl ? 'border-emerald-200 bg-emerald-50/15' : 'border-slate-200 bg-slate-50/50'} flex flex-col sm:flex-row gap-4 items-center sm:items-start">
+                    <div class="w-28 h-28 rounded-2xl bg-white border border-dashed border-slate-300 flex items-center justify-center overflow-hidden shadow-inner shrink-0 p-1.5">
+                      ${imgUrl
+                        ? `<img src="${imgUrl}" alt="${escapeHtmlAttr(u.title)}" class="w-24 h-24 object-contain" />`
+                        : `<div class="text-center text-slate-400 p-2"><i data-lucide="stamp" class="w-7 h-7 mx-auto mb-1 opacity-50"></i><div class="text-[9.5px]">Kosong</div></div>`}
+                    </div>
+                    <div class="flex-1 min-w-0 space-y-2.5 w-full">
+                      <div>
+                        <div class="flex flex-wrap items-center justify-between gap-1">
+                          <span class="font-extrabold text-slate-900 text-xs">${u.title}</span>
+                          <span class="px-2 py-0.5 rounded-full text-[9.5px] font-bold ${imgUrl ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">${imgUrl ? '✓ Terpasang' : u.badge}</span>
+                        </div>
+                        <p class="text-[10.5px] text-slate-500 mt-1 leading-relaxed">${u.desc}</p>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" onclick="generateOfficialDigitalStamp('${u.key}', '#1e3a8a')" class="px-2.5 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-800 text-white font-bold text-[10.5px] transition">Biru</button>
+                        <button type="button" onclick="generateOfficialDigitalStamp('${u.key}', '#581c87')" class="px-2.5 py-1.5 rounded-lg bg-purple-800 hover:bg-purple-700 text-white font-bold text-[10.5px] transition">Ungu</button>
+                        <button type="button" onclick="generateOfficialDigitalStamp('${u.key}', '#065f46')" class="px-2.5 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-white font-bold text-[10.5px] transition">Hijau</button>
+                        <button type="button" onclick="generateOfficialDigitalStamp('${u.key}', '#7c2d12')" class="px-2.5 py-1.5 rounded-lg bg-amber-900 hover:bg-amber-800 text-white font-bold text-[10.5px] transition">Cokelat</button>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-200/70">
+                        <label class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[10.5px] cursor-pointer flex items-center gap-1.5 transition">
+                          <i data-lucide="upload" class="w-3 h-3"></i> Unggah Scan Cap Asli
+                          <input type="file" accept="image/*" onchange="handleUploadDigitalStamp('${u.key}', event)" class="hidden" />
+                        </label>
+                        ${imgUrl ? `<button type="button" onclick="removeDigitalStamp('${u.key}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10.5px] ml-auto">Hapus</button>` : ''}
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
             </div>
           </div>
 
-          <!-- PANEL TANDA TANGAN DIGITAL 7 PEJABAT -->
+          <!-- PANEL TANDA TANGAN DIGITAL 8 PEJABAT -->
           <div class="bg-white rounded-2xl border p-5 shadow-sm space-y-4">
             <div class="border-b pb-2.5">
-              <h4 class="font-extrabold text-slate-900 text-sm">Tanda Tangan Digital Pejabat &amp; Pengurus (7 Penandatangan Utama)</h4>
+              <h4 class="font-extrabold text-slate-900 text-sm">Tanda Tangan Digital Pejabat &amp; Unsur Kelembagaan (${DIGITAL_SIGN_ROLES.length} Penandatangan Utama)</h4>
               <p class="text-[11px] text-slate-500">Pilih <b>Gambar TTD</b> langsung di layar atau <b>Unggah Foto TTD</b> di kertas putih (otomatis dibuat transparan).</p>
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
               ${DIGITAL_SIGN_ROLES.map(r => {
                 const nm = p[r.pejabatKey] || '-';
                 const img = ds.signatures?.[r.key] || '';
+                const isManualStamp = r.key === 'stafKasir';
                 return `
                   <div class="p-3.5 rounded-2xl border ${img ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200 bg-slate-50/50'} flex flex-col justify-between gap-2.5">
                     <div>
                       <div class="flex items-center justify-between gap-1">
                         <span class="font-extrabold text-slate-900">${r.label}</span>
-                        ${img ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9.5px] font-bold">✓ Terpasang</span>' : '<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[9.5px] font-semibold">Kosong</span>'}
+                        ${img ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9.5px] font-bold">✓ Ada</span>' : '<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[9.5px] font-semibold">Kosong</span>'}
                       </div>
                       <div class="text-[11px] text-slate-500 truncate mt-0.5">${nm}</div>
+                      <div class="mt-1">
+                        <span class="inline-block px-1.5 py-0.5 rounded text-[9.5px] font-bold ${isManualStamp ? 'bg-amber-100 text-amber-900 border border-amber-200' : 'bg-indigo-50 text-indigo-800 border border-indigo-200'}">${r.stampHint}</span>
+                      </div>
                     </div>
                     <div class="h-20 rounded-xl bg-white border border-dashed border-slate-300 flex items-center justify-center overflow-hidden p-1.5">
                       ${img ? `<img src="${img}" alt="TTD ${r.label}" class="max-h-16 max-w-full object-contain" />` : '<span class="text-[10px] text-slate-400">Belum ada tanda tangan</span>'}
@@ -25248,7 +25433,8 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
 
       const sigRoleKey = payload.sigRoleKey || 'direktur';
       const sigDataUrl = ds.enabled ? (ds.signatures?.[sigRoleKey] || '') : '';
-      const stampDataUrl = ds.enabled ? (ds.stampDataUrl || '') : '';
+      const resolvedStampUnit = ds.enabled ? resolveDigitalStampKey(sigRoleKey, payload.sigRole || '', [{ roleKey: sigRoleKey, role: payload.sigRole || '' }]) : '';
+      const stampDataUrl = resolvedStampUnit ? getStampDataUrlByUnit(resolvedStampUnit) : '';
 
       Promise.all([
         loadImageSafe(s.logoDataUrl || ''),
@@ -25440,7 +25626,7 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
           <div class="lg:col-span-6 space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="font-extrabold text-slate-900 uppercase text-[11px]">Kartu Bukti Resmi PNG (TTD &amp; Cap Digital)</span>
-              ${(!ds.stampDataUrl && !Object.values(ds.signatures || {}).some(Boolean))
+              ${(!hasAnyDigitalStampConfigured() && !Object.values(ds.signatures || {}).some(Boolean))
                 ? `<button type="button" onclick="closeModal(); pengaturanActiveTab='ttd_cap'; navigate('pengaturan')" class="text-[10px] font-bold text-indigo-700 hover:underline">Atur TTD &amp; Cap →</button>`
                 : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">✓ TTD &amp; Cap Aktif</span>`}
             </div>
