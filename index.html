@@ -253,7 +253,7 @@
       /* Reset ukuran huruf layar agar cetakan A4 selalu mengikuti standar pembukuan presisi */
       html, html[data-font-size="small"], html[data-font-size="medium"], html[data-font-size="large"] { font-size: 16px !important; }
       body { background: #ffffff !important; color: #000000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; margin: 0 !important; padding: 0 !important; }
-      #login-screen, #app-shell, #toast-container, #modal-overlay, #confirm-overlay { display: none !important; }
+      #login-screen, #app-shell, #toast-container, #modal-overlay, #confirm-overlay, #print-sign-overlay { display: none !important; }
       #print-area { display: block !important; width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; overflow: visible !important; }
 
       /* Standar Tipografi & Pembukuan A4 (Portrait & Landscape Anti-Terpotong Saat Dijilid) */
@@ -873,6 +873,78 @@
     </div>
   </div>
 
+  <!-- PRINT SIGN & STAMP MODE PICKER OVERLAY (Tampil di atas Modal Preview saat klik Cetak) -->
+  <div id="print-sign-overlay" onclick="if(event.target===this) resolvePrintSignMode(null)" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-[9600] hidden items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-xl bg-emerald-600/90 flex items-center justify-center shrink-0">
+            <i data-lucide="printer" class="w-4 h-4 text-white"></i>
+          </div>
+          <div class="min-w-0">
+            <h4 class="font-extrabold text-sm tracking-tight">Pilih Mode Pengesahan Cetak</h4>
+            <p id="print-sign-doc-title" class="text-[11px] text-amber-300 font-semibold truncate">Dokumen Resmi BUMDesma</p>
+          </div>
+        </div>
+        <button type="button" onclick="resolvePrintSignMode(null)" class="w-8 h-8 rounded-lg hover:bg-slate-800 flex items-center justify-center text-slate-300 hover:text-white transition shrink-0">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-3 text-xs">
+        <p class="text-slate-600">Pilih format tanda tangan dan stempel yang ingin digunakan pada berkas ini:</p>
+
+        <div id="print-sign-warn-box" class="hidden p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
+          <b>Catatan:</b> Belum ada TTD atau Cap Digital yang tersimpan di Pengaturan. Opsi digital akan tetap menampilkan ruang kosong sampai TTD/Cap diunggah.
+        </div>
+
+        <button type="button" onclick="resolvePrintSignMode('DIGITAL_ALL')" class="w-full text-left p-3.5 rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 hover:bg-emerald-50 hover:border-emerald-500 transition flex items-start gap-3 group">
+          <div class="w-10 h-10 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-sm group-hover:scale-105 transition">
+            <i data-lucide="stamp" class="w-5 h-5"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-extrabold text-slate-900 text-[13px]">1. TTD &amp; Cap Digital (Otomatis)</span>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9.5px] font-bold">Arsip PDF / Laporan Cepat</span>
+            </div>
+            <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">Langsung mencetak lengkap dengan tanda tangan &amp; stempel digital sesuai aturan 4 unsur (Direktur/Manajer, Tim Verifikasi, Penasehat &amp; Pengawas; Kasir tetap manual).</p>
+          </div>
+        </button>
+
+        <button type="button" onclick="resolvePrintSignMode('MANUAL_ALL')" class="w-full text-left p-3.5 rounded-2xl border-2 border-slate-200 bg-slate-50/60 hover:bg-white hover:border-slate-800 transition flex items-start gap-3 group">
+          <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-sm group-hover:scale-105 transition">
+            <i data-lucide="pen-line" class="w-5 h-5"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-extrabold text-slate-900 text-[13px]">2. Tanda Tangan &amp; Cap Basah (Manual)</span>
+              <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[9.5px] font-bold">Berkas Asli / SPK Bermaterai</span>
+            </div>
+            <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">Kolom tanda tangan dicetak kosong bersih tanpa gambar TTD/Cap digital agar siap ditandatangani &amp; dicap basah langsung di atas kertas.</p>
+          </div>
+        </button>
+
+        <button type="button" onclick="resolvePrintSignMode('SIGN_ONLY')" class="w-full text-left p-3.5 rounded-2xl border border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50 hover:border-indigo-500 transition flex items-start gap-3 group">
+          <div class="w-10 h-10 rounded-xl bg-indigo-700 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-sm group-hover:scale-105 transition">
+            <i data-lucide="pen-tool" class="w-5 h-5"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-extrabold text-slate-900 text-[13px]">3. TTD Digital + Cap Basah Manual</span>
+              <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[9.5px] font-bold">Opsional</span>
+            </div>
+            <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">Menampilkan tanda tangan digital pejabat saja, sedangkan stempel dicap basah secara manual di kantor.</p>
+          </div>
+        </button>
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 text-[11px]">
+        <span class="text-slate-500">Notifikasi ini dapat diatur di <b>Pengaturan → TTD &amp; Cap</b>.</span>
+        <button type="button" onclick="resolvePrintSignMode(null)" class="px-4 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs transition">Batal</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===================================================================== -->
   <!-- LOGIN SCREEN — MINIMALIS MODERN PROFESIONAL KHAS ASLAM DIGIARTHA      -->
   <!-- ===================================================================== -->
@@ -1110,6 +1182,13 @@
 
           <!-- Active Role Badge (Ringkas PC) -->
           <div id="header-user-badge" class="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold"></div>
+
+          <!-- Pusat Notifikasi WA Otomatis & Tagihan Jatuh Tempo -->
+          <button type="button" id="btn-wa-notif-center" onclick="openWaNotificationCenterModal('tagihan')" title="Pusat Notifikasi WA Otomatis &amp; Tagihan Jatuh Tempo (Ketua / Anggota / Perorangan)"
+            class="relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-green-200 bg-green-50/70 hover:bg-green-100 hover:border-green-400 text-green-800 flex items-center justify-center transition">
+            <i data-lucide="bell-ring" class="w-4 h-4"></i>
+            <span id="wa-notif-bell-badge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[9.5px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums">0</span>
+          </button>
 
           <!-- Cari Cepat Global (Ctrl+K) -->
           <button type="button" onclick="openGlobalQuickSearchModal()" title="Pencarian Cepat Kelompok, Anggota, SPK &amp; Menu (Ctrl+K)"
@@ -2361,6 +2440,7 @@
 
     function updateBalanceBadge() {
       if (typeof updateCloudStatusUI === 'function') updateCloudStatusUI();
+      if (typeof updateWaNotifBellBadge === 'function') updateWaNotifBellBadge();
       const diag = runSystemSyncAudit(reportFilter.dateTo);
       const el = document.getElementById('sidebar-balance-badge');
       if (!el) return;
@@ -2536,6 +2616,7 @@
       if (!APP_STATE.settings.digitalSign || typeof APP_STATE.settings.digitalSign !== 'object') {
         APP_STATE.settings.digitalSign = {
           enabled: true,
+          askBeforePrint: true,
           stampDataUrl: '',
           stampColor: '#1e3a8a',
           stamps: { pengurus: '', verifikasi: '', penasehat: '', pengawas: '' },
@@ -2556,6 +2637,7 @@
         };
       } else {
         const dsObj = APP_STATE.settings.digitalSign;
+        if (typeof dsObj.askBeforePrint !== 'boolean') dsObj.askBeforePrint = true;
         if (!dsObj.signatures || typeof dsObj.signatures !== 'object') {
           dsObj.signatures = {};
         }
@@ -2572,6 +2654,49 @@
         }
         if (!dsObj.stampColors || typeof dsObj.stampColors !== 'object') {
           dsObj.stampColors = { pengurus: dsObj.stampColor || '#1e3a8a', verifikasi: '#065f46', penasehat: '#7c2d12', pengawas: '#581c87' };
+        }
+      }
+      if (!Array.isArray(APP_STATE.waNotifLogs)) {
+        APP_STATE.waNotifLogs = [];
+      }
+      if (APP_STATE.settings.digitalSign) {
+        const waDef = {
+          enabled: true,
+          mode: 'POPUP_1KLIK', // 'POPUP_1KLIK' | 'GATEWAY_AUTO'
+          gatewayProvider: 'FONNTE', // 'FONNTE' | 'WABLAS' | 'CUSTOM'
+          gatewayUrl: 'https://api.fonnte.com/send',
+          gatewayToken: '',
+          copyToPengurusKelompok: false,
+          reminderDaysBefore: 3,
+          triggers: {
+            pengajuan: true,
+            jadwalVerif: true,
+            hasilVerif: true,
+            skPenetapan: true,
+            jadwalCair: true,
+            pencairan: true,
+            setoran: true,
+            titipan: true,
+            spRestruktur: true
+          }
+        };
+        if (!APP_STATE.settings.digitalSign.waAuto || typeof APP_STATE.settings.digitalSign.waAuto !== 'object') {
+          APP_STATE.settings.digitalSign.waAuto = waDef;
+        } else {
+          const wa = APP_STATE.settings.digitalSign.waAuto;
+          if (typeof wa.enabled !== 'boolean') wa.enabled = true;
+          if (!wa.mode) wa.mode = 'POPUP_1KLIK';
+          if (!wa.gatewayProvider) wa.gatewayProvider = 'FONNTE';
+          if (!wa.gatewayUrl) wa.gatewayUrl = wa.gatewayProvider === 'FONNTE' ? 'https://api.fonnte.com/send' : '';
+          if (typeof wa.gatewayToken !== 'string') wa.gatewayToken = '';
+          if (typeof wa.copyToPengurusKelompok !== 'boolean') wa.copyToPengurusKelompok = false;
+          if (typeof wa.reminderDaysBefore !== 'number') wa.reminderDaysBefore = 3;
+          if (!wa.triggers || typeof wa.triggers !== 'object') wa.triggers = { ...waDef.triggers };
+          else {
+            Object.keys(waDef.triggers).forEach(k => {
+              if (typeof wa.triggers[k] !== 'boolean') wa.triggers[k] = true;
+            });
+          }
         }
       }
       if (!APP_STATE.settings.v35LppSkTitipanMigrated && Array.isArray(APP_STATE.users)) {
@@ -7381,6 +7506,7 @@
       showToast(`Pengajuan Perorangan ${nama} tersimpan & sinkron ke Database + Antrean Verifikasi 5C!`);
       renderSidebar();
       renderCurrentPage();
+      triggerAutoWaEvent('pengajuan', { loanId: newLoan.id });
     }
 
     function openProposalModal() {
@@ -7767,6 +7893,7 @@
       APP_STATE.loans.push(newLoan);
       logAudit('Pengajuan Proposal', 'Input Proposal', `${newLoan.noProposal} — ${formatRp(tot)}${newMembers.length ? ` (+${newMembers.length} anggota baru)` : ''}${syncNonaktif ? ' [Sinkron DB Kelompok]' : ''}`);
       saveState(); closeModal(); showToast('Proposal berhasil diinput & disinkronkan ke Database Kelompok'); renderSidebar(); renderCurrentPage();
+      triggerAutoWaEvent('pengajuan', { loanId: newLoan.id });
     }
 
     // =========================================================================
@@ -8075,6 +8202,7 @@
       saveState(); closeModal();
       showToast(`Jadwal Verifikasi untuk ${obj.namaKelompok} berhasil disimpan!`);
       renderSidebar(); renderCurrentPage();
+      triggerAutoWaEvent('jadwalVerif', { scheduleId: obj.id, loanId: obj.loanId });
     }
 
     function deleteJadwalVerif(scheduleId) {
@@ -8382,6 +8510,7 @@
       saveState(); closeModal();
       showToast(decision === 'DITOLAK' ? `Proposal ditolak (Verifikator: ${verifikatorNama}).` : `BAV ${loan.noBAV} terbit oleh ${verifikatorNama}! Siap dijadwalkan pencairan oleh Manager Operasional.`);
       renderSidebar(); renderCurrentPage();
+      triggerAutoWaEvent('hasilVerif', { loanId: loan.id, decision });
     }
 
     // =========================================================================
@@ -8684,6 +8813,7 @@
       saveState(); closeModal();
       showToast(`Jadwal Pencairan untuk ${obj.namaKelompok} berhasil disimpan & tersinkron ke Berkas SPK!`);
       renderSidebar(); renderCurrentPage();
+      triggerAutoWaEvent('jadwalCair', { scheduleId: obj.id, loanId: obj.loanId });
     }
 
     function deleteJadwalCair(scheduleId) {
@@ -8815,6 +8945,7 @@
       loan.status = 'BERKAS_SIAP_CAIR';
       logAudit('Berkas Pencairan', 'Berkas Siap Cair', `${loan.noSPK} (SPK, Kartu Setoran & BA Pencairan) siap dieksekusi oleh Manager Keuangan`);
       saveState(); closeModal(); showToast('Berkas SPK, Kartu Setoran & BA Pencairan ditandai SIAP CAIR!'); renderSidebar(); renderCurrentPage();
+      triggerAutoWaEvent('berkasSiapCair', { loanId: loan.id });
     }
 
     // =========================================================================
@@ -8988,6 +9119,7 @@
 
       logAudit('Eksekusi Pencairan', 'Cairkan Pinjaman', `${loan.noSPK} (${g?.nama}, ${loan.tenor} bln) ${formatRp(loan.plafonDisetujui)}${premiNominal > 0 ? ` + Premi Asuransi Terpisah ${formatRp(premiNominal)}` : ''}`);
       saveState(); closeModal(); showToast(`Pencairan berhasil! Pinjaman AKTIF (${loan.tenor} bln)${premiNominal > 0 ? ` & Premi Asuransi ${formatRp(premiNominal)} tercatat di Buku Asuransi.` : '.'}`); renderSidebar(); renderCurrentPage();
+      triggerAutoWaEvent('pencairan', { loanId: loan.id, premiNominal });
     }
 
     // =========================================================================
@@ -9855,6 +9987,7 @@
       saveState();
       showToast(`Setoran ${formatRp(total)} berhasil${titipanMasuk > 0 ? ' (+Titipan ' + formatRp(titipanMasuk) + ')' : ''}${titipanDipakai > 0 ? ' (Pakai Titipan ' + formatRp(titipanDipakai) + ')' : ''} & sinkron Neraca!`);
       renderSidebar(); renderCurrentPage(); openThermalModal(payId);
+      triggerAutoWaEvent('setoran', { payId, deferPopup: true });
     }
 
     function toggleKasirMemberRow(chk) {
@@ -10196,7 +10329,7 @@
         desc: `Setoran Kasir #${ke}${iptw > 0 ? ' (Pelunasan + IPTW ' + formatRp(iptw) + ')' : ''}${ttpNote ? ' [' + ttpNote + ']' : ''} (${loan.noBAV}) — ${grp?.nama}`, lines
       });
       logAudit('Kasir Setoran', iptw > 0 ? 'Pelunasan + IPTW' : 'Terima Setoran', `${payObj.noKuitansi} (${grp?.nama}) bersih ${formatRp(total)}${iptw > 0 ? ' (IPTW ' + formatRp(iptw) + ')' : ''}${ttpNote ? ' | ' + ttpNote : ''}`);
-      saveState(); showToast(`Setoran ${formatRp(total)} berhasil${titipanMasuk > 0 ? ' (+Titipan ' + formatRp(titipanMasuk) + ')' : ''}${titipanDipakai > 0 ? ' (Pakai Titipan ' + formatRp(titipanDipakai) + ')' : ''} & sinkron Neraca!`); renderSidebar(); renderCurrentPage(); openThermalModal(payId);
+      saveState(); showToast(`Setoran ${formatRp(total)} berhasil${titipanMasuk > 0 ? ' (+Titipan ' + formatRp(titipanMasuk) + ')' : ''}${titipanDipakai > 0 ? ' (Pakai Titipan ' + formatRp(titipanDipakai) + ')' : ''} & sinkron Neraca!`); renderSidebar(); renderCurrentPage(); openThermalModal(payId); triggerAutoWaEvent('setoran', { payId, deferPopup: true });
     }
 
     function voidKasirPayment(payId) {
@@ -10274,8 +10407,11 @@
                 <h2 class="font-bold text-slate-900 text-sm">Monitoring Tagihan, Surat Peringatan (SP 1–3) &amp; Restrukturisasi</h2>
                 <p class="text-[11px] text-slate-500">Kelola penagihan lapangan, cetak Surat Peringatan resmi A4, serta penjadwalan ulang (restrukturisasi) kredit bermasalah.</p>
               </div>
-              <div class="flex items-center gap-2">
-                ${['direktur','keuangan'].includes(currentUser?.role) ? `<button type="button" onclick="migrasiActiveTab='migrasi_pinjaman'; navigate('migrasi')" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold transition flex items-center gap-1.5"><i data-lucide="file-plus-2" class="w-3.5 h-3.5"></i> + Migrasi Pinjaman Lama / Jatuh Tempo</button>` : ''}
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="openWaNotificationCenterModal('tagihan')" class="px-3 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-[11px] font-extrabold shadow-sm transition flex items-center gap-1.5">
+                  <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i> Pusat WA Tagihan Jatuh Tempo${cntTelat > 0 ? ` (${cntTelat} Telat)` : ''}
+                </button>
+                ${['direktur','keuangan'].includes(currentUser?.role) ? `<button type="button" onclick="migrasiActiveTab='migrasi_pinjaman'; navigate('migrasi')" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold transition flex items-center gap-1.5"><i data-lucide="file-plus-2" class="w-3.5 h-3.5"></i> + Migrasi Pinjaman Lama</button>` : ''}
                 <span class="px-2.5 py-1 rounded-lg bg-white border text-[11px] font-bold text-slate-700">${fundLabel(globalFundFilter)}</span>
               </div>
             </div>
@@ -10454,6 +10590,7 @@
         <p style="margin-top:8px;">Demikian surat peringatan ini disampaikan untuk menjadi perhatian serius dan dilaksanakan sebagaimana mestinya.</p>
         ${rec.tembusan ? `<div style="margin-top:14px;font-size:10px;"><b>Tembusan disampaikan kepada Yth.:</b><br/>${rec.tembusan.split(',').map((t, i) => `${i + 1}. ${t.trim()}`).join('<br/>')}</div>` : ''}
       `;
+      triggerAutoWaEvent('spPeringatan', { loanId: l.id, spRec: rec, deferPopup: true });
       printA4(levelTitle, html, [
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur || '-' },
         { top: getCityNameFromSettings() + ', ' + formatDateLongID(rec.date), role: 'Manager Operasional / Staf Penagihan', name: p.managerOperasional || p.stafPenagihan || rec.petugas }
@@ -10570,6 +10707,7 @@
       closeModal();
       showToast(`Restrukturisasi ${g?.nama || ''} berhasil disimpan (${tenorBaru} bulan baru)!`);
       renderCurrentPage();
+      triggerAutoWaEvent('restruktur', { loanId, noAddendum, tenorBaru, jasaBaru, deferPopup: true });
       printAddendumRestrukturA4(loanId);
     }
 
@@ -16804,7 +16942,7 @@
       }
     }
 
-    function printA4(title, bodyHtml, sigs = [], options = {}) {
+    function executePrintA4Now(title, bodyHtml, sigs = [], options = {}) {
       const s = APP_STATE.settings;
       const orientation = (options.orientation && options.orientation !== 'auto')
         ? options.orientation
@@ -16840,6 +16978,14 @@
         <div style="text-align:center;font-size:${titleFs};font-weight:800;text-transform:uppercase;letter-spacing:0.3px;margin-bottom:10px;">${title}</div>
         ${bodyHtml}${sigHtml}`;
       window.print();
+    }
+
+    function printA4(title, bodyHtml, sigs = [], options = {}) {
+      if (sigs && sigs.length > 0 && !options.skipSignPrompt) {
+        askPrintSignMode(title || 'Dokumen A4', () => executePrintA4Now(title, bodyHtml, sigs, options));
+        return;
+      }
+      executePrintA4Now(title, bodyHtml, sigs, options);
     }
 
     function printSuratTugasVerifikasi(loanId) {
@@ -17521,11 +17667,17 @@
     }
 
     function printSPKResmi(loanId, includeLampiran = false) {
-      setPrintPageRule('a4');
-      document.body.classList.remove('print-thermal', 'paper-58mm', 'paper-80mm', 'font-10', 'font-11', 'font-12');
-      document.body.classList.add('print-a4');
-      document.getElementById('print-area').innerHTML = buildSPKDocumentHtml(loanId, includeLampiran);
-      window.print();
+      const l = APP_STATE.loans.find(x => x.id === loanId);
+      const docLbl = includeLampiran
+        ? `SPK + Tanda Terima + Jadwal (${l?.noSPK || 'Berkas Pencairan'})`
+        : `Surat Perjanjian Kredit — ${l?.noSPK || 'SPK'}`;
+      askPrintSignMode(docLbl, () => {
+        setPrintPageRule('a4');
+        document.body.classList.remove('print-thermal', 'paper-58mm', 'paper-80mm', 'font-10', 'font-11', 'font-12');
+        document.body.classList.add('print-a4');
+        document.getElementById('print-area').innerHTML = buildSPKDocumentHtml(loanId, includeLampiran);
+        window.print();
+      });
     }
 
     // =========================================================================
@@ -18271,21 +18423,28 @@
         showToast('Pilih minimal 1 kelompok yang didanai terlebih dahulu!', 'error');
         return;
       }
-      setPrintPageRule('a4');
-      document.body.classList.remove('print-thermal', 'paper-58mm', 'paper-80mm', 'font-10', 'font-11', 'font-12');
-      document.body.classList.add('print-a4');
-      let html = '';
-      if (mode === 'ba') html = buildBAPencairanHTML(baPencairanDraft);
-      else if (mode === 'hadir') html = buildDaftarHadirPencairanHTML(baPencairanDraft);
-      else {
-        html = buildBAPencairanHTML(baPencairanDraft)
-          + `<div class="print-page-break"></div>`
-          + buildDaftarHadirPencairanHTML(baPencairanDraft);
+      const runPrint = () => {
+        setPrintPageRule('a4');
+        document.body.classList.remove('print-thermal', 'paper-58mm', 'paper-80mm', 'font-10', 'font-11', 'font-12');
+        document.body.classList.add('print-a4');
+        let html = '';
+        if (mode === 'ba') html = buildBAPencairanHTML(baPencairanDraft);
+        else if (mode === 'hadir') html = buildDaftarHadirPencairanHTML(baPencairanDraft);
+        else {
+          html = buildBAPencairanHTML(baPencairanDraft)
+            + `<div class="print-page-break"></div>`
+            + buildDaftarHadirPencairanHTML(baPencairanDraft);
+        }
+        document.getElementById('print-area').innerHTML = html;
+        logAudit('Berita Acara Pencairan', 'Cetak BA Pencairan', `Mencetak BA Pencairan (${mode}) untuk ${baPencairanDraft.loanIds.length} kelompok • SK ${baPencairanDraft.noSK}`);
+        saveState();
+        window.print();
+      };
+      if (mode === 'hadir') {
+        runPrint();
+        return;
       }
-      document.getElementById('print-area').innerHTML = html;
-      logAudit('Berita Acara Pencairan', 'Cetak BA Pencairan', `Mencetak BA Pencairan (${mode}) untuk ${baPencairanDraft.loanIds.length} kelompok • SK ${baPencairanDraft.noSK}`);
-      saveState();
-      window.print();
+      askPrintSignMode(mode === 'ba' ? 'Berita Acara Pencairan Perguliran' : 'Berita Acara Pencairan & Daftar Hadir', runPrint);
     }
 
     // =========================================================================
@@ -18766,7 +18925,32 @@
       const cfg = getThermalConfig();
       openModal(
         `Struk Thermal Kasir (${cfg.paperWidth}) — ${data.p.noKuitansi}`,
-        `<div class="bg-slate-100 p-4 rounded-xl"><div class="bg-white p-4 rounded-lg shadow border">${data.strukHtml}</div></div>`,
+        `
+          <div class="space-y-3">
+            ${(() => {
+              const rcpt = getGroupPrimaryWaContact(data.p.groupId);
+              const waCfg = getDigitalSignConfig().waAuto || {};
+              const isGw = waCfg.enabled && waCfg.mode === 'GATEWAY_AUTO' && !!waCfg.gatewayToken;
+              return `
+                <div class="p-3 rounded-xl border ${rcpt.phone ? 'bg-green-50 border-green-300' : 'bg-amber-50 border-amber-300'} text-xs space-y-2">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <div class="font-extrabold ${rcpt.phone ? 'text-green-950' : 'text-amber-950'}">Notifikasi WA Selesai Setor — ${rcpt.recipientLabel}</div>
+                      <div class="text-[11px] ${rcpt.phone ? 'text-green-800' : 'text-amber-800'} mt-0.5">${rcpt.phone ? `Nomor WA Database: <b class="font-mono">${rcpt.rawHp}</b> (${rcpt.name})${isGw ? ' • <span class="font-extrabold text-emerald-700">✓ Auto-Kirim Gateway Aktif</span>' : ''}` : 'Nomor HP Ketua belum diisi di Database — klik tombol di bawah untuk isi & kirim WA.'}</div>
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${rcpt.phone
+                      ? `<button type="button" onclick="quickSendPaymentWaToKetua('${payId}')" class="flex-1 py-1.5 px-3 rounded-lg bg-green-600 hover:bg-green-700 text-white font-extrabold text-[11px] transition">⚡ Kirim WA Langsung ke ${rcpt.shortRole}</button>`
+                      : ''}
+                    <button type="button" onclick="openWaSharePayment('${payId}')" class="py-1.5 px-3 rounded-lg bg-white hover:bg-green-100 text-green-900 border border-green-300 font-bold text-[11px] transition">Kartu PNG / WA Grup</button>
+                  </div>
+                </div>
+              `;
+            })()}
+            <div class="bg-slate-100 p-4 rounded-xl"><div class="bg-white p-4 rounded-lg shadow border">${data.strukHtml}</div></div>
+          </div>
+        `,
         `
           <button onclick="openThermalSettingsModal()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold mr-auto">Atur Printer</button>
           <button onclick="closeModal()" class="px-3.5 py-2 rounded-xl border text-xs">Tutup</button>
@@ -20306,37 +20490,42 @@
     }
 
     function printNarrativeBookA4(kind, selectedIds = null) {
-      const htmlContent = assembleNarrativeSectionsHTML(kind, selectedIds, 'print');
-      setPrintPageRule('a4');
-      document.body.classList.remove('print-thermal', 'paper-58mm', 'paper-80mm', 'font-10', 'font-11', 'font-12');
-      document.body.classList.add('print-a4', 'print-narrative');
-      document.getElementById('print-area').innerHTML = htmlContent;
       const lbl = kind === 'bulanan' ? 'Buku Laporan Bulanan' : kind === 'tahunan' ? 'Buku Laporan Tahunan LPJ MAD' : 'Laporan Hasil Pemeriksaan (LHP) Badan Pengawas';
-      const scopeTxt = (Array.isArray(selectedIds) && selectedIds.length > 0) ? `Bagian: ${selectedIds.join(', ')}` : 'Lengkap (Tiap Daftar Isi Mulai Halaman Baru)';
-      logAudit('Buku Laporan Narasi', 'Cetak A4 Resmi', `Mencetak ${lbl} — ${scopeTxt}`);
-      saveState();
-      window.print();
-      setTimeout(() => document.body.classList.remove('print-narrative'), 600);
+      askPrintSignMode(lbl, () => {
+        const htmlContent = assembleNarrativeSectionsHTML(kind, selectedIds, 'print');
+        setPrintPageRule('a4');
+        document.body.classList.remove('print-thermal', 'paper-58mm', 'paper-80mm', 'font-10', 'font-11', 'font-12');
+        document.body.classList.add('print-a4', 'print-narrative');
+        document.getElementById('print-area').innerHTML = htmlContent;
+        const scopeTxt = (Array.isArray(selectedIds) && selectedIds.length > 0) ? `Bagian: ${selectedIds.join(', ')}` : 'Lengkap (Tiap Daftar Isi Mulai Halaman Baru)';
+        logAudit('Buku Laporan Narasi', 'Cetak A4 Resmi', `Mencetak ${lbl} — ${scopeTxt}`);
+        saveState();
+        window.print();
+        setTimeout(() => document.body.classList.remove('print-narrative'), 600);
+      });
     }
 
     function exportNarrativeBookWord(kind, selectedIds = null) {
-      const htmlBody = assembleNarrativeSectionsHTML(kind, selectedIds, 'word');
-      const baseTitle = kind === 'bulanan'
-        ? `Laporan_Bulanan_BUMDesma_${(APP_STATE.narrativeReports?.bulanan?.periodeBulan || todayISO().slice(0, 7))}`
-        : kind === 'tahunan'
-          ? `LPJ_Tahunan_BUMDesma_LKD_${getActiveFiscalYear()}`
-          : `LHP_Badan_Pengawas_BUMDesma_${todayISO()}`;
-      const suffix = (Array.isArray(selectedIds) && selectedIds.length === 1) ? `_${selectedIds[0].toUpperCase()}` : (Array.isArray(selectedIds) && selectedIds.length > 1 ? '_PILIHAN' : '');
-      const docTitle = `${baseTitle}${suffix}`;
-      const wordHtml = `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"/><title>${docTitle}</title><style>@page Section1{size:21.0cm 29.7cm;margin:2.0cm 2.0cm 2.5cm 3.5cm;mso-header-margin:1.0cm;mso-footer-margin:1.25cm;mso-paper-source:0;} div.Section1{page:Section1;} body,.narrative-book-doc{font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;color:#000000;} p,li{font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;text-align:justify;margin:0 0 8pt 0;} .nar-chap-title{text-align:center;font-size:12pt;font-weight:700;line-height:150%;text-transform:uppercase;margin:0 0 12pt 0;} .nar-sub-title{font-size:12pt;font-weight:700;line-height:150%;margin:12pt 0 4pt 0;} .nar-cover-page{text-align:center;line-height:150%;} .book-section-page{page-break-before:always;} .book-section-first{page-break-before:auto;} table.nar-table{width:100%;border-collapse:collapse;margin:8pt 0 12pt 0;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;} table.nar-table th,table.nar-table td{border:1px solid #000000;padding:4pt 5pt;text-align:left;vertical-align:top;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;} table.nar-table th{background:#e2e8f0;font-weight:700;} table.nar-table.nar-table-compact th,table.nar-table.nar-table-compact td{font-size:10.5pt;line-height:135%;} table.nar-clean-tbl{width:100%;border-collapse:collapse;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;} table.nar-clean-tbl td{border:none;padding:2pt 4pt;vertical-align:top;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;}</style></head><body><div class="Section1">${htmlBody}</div></body></html>`;
-      const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${docTitle}.doc`;
-      a.click();
-      logAudit('Buku Laporan Narasi', 'Unduh Word (.doc)', `Mengunduh file Word A4 (Tiap Daftar Isi Mulai Halaman Baru): ${docTitle}.doc`);
-      saveState();
-      showToast(`✓ File Word ${docTitle}.doc berhasil diunduh (setiap bagian/BAB dimulai dari halaman awal baru)!`);
+      const lbl = kind === 'bulanan' ? 'Word — Buku Laporan Bulanan' : kind === 'tahunan' ? 'Word — Buku Laporan Tahunan LPJ MAD' : 'Word — LHP Badan Pengawas';
+      askPrintSignMode(lbl, () => {
+        const htmlBody = assembleNarrativeSectionsHTML(kind, selectedIds, 'word');
+        const baseTitle = kind === 'bulanan'
+          ? `Laporan_Bulanan_BUMDesma_${(APP_STATE.narrativeReports?.bulanan?.periodeBulan || todayISO().slice(0, 7))}`
+          : kind === 'tahunan'
+            ? `LPJ_Tahunan_BUMDesma_LKD_${getActiveFiscalYear()}`
+            : `LHP_Badan_Pengawas_BUMDesma_${todayISO()}`;
+        const suffix = (Array.isArray(selectedIds) && selectedIds.length === 1) ? `_${selectedIds[0].toUpperCase()}` : (Array.isArray(selectedIds) && selectedIds.length > 1 ? '_PILIHAN' : '');
+        const docTitle = `${baseTitle}${suffix}`;
+        const wordHtml = `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"/><title>${docTitle}</title><style>@page Section1{size:21.0cm 29.7cm;margin:2.0cm 2.0cm 2.5cm 3.5cm;mso-header-margin:1.0cm;mso-footer-margin:1.25cm;mso-paper-source:0;} div.Section1{page:Section1;} body,.narrative-book-doc{font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;color:#000000;} p,li{font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;text-align:justify;margin:0 0 8pt 0;} .nar-chap-title{text-align:center;font-size:12pt;font-weight:700;line-height:150%;text-transform:uppercase;margin:0 0 12pt 0;} .nar-sub-title{font-size:12pt;font-weight:700;line-height:150%;margin:12pt 0 4pt 0;} .nar-cover-page{text-align:center;line-height:150%;} .book-section-page{page-break-before:always;} .book-section-first{page-break-before:auto;} table.nar-table{width:100%;border-collapse:collapse;margin:8pt 0 12pt 0;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;} table.nar-table th,table.nar-table td{border:1px solid #000000;padding:4pt 5pt;text-align:left;vertical-align:top;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;} table.nar-table th{background:#e2e8f0;font-weight:700;} table.nar-table.nar-table-compact th,table.nar-table.nar-table-compact td{font-size:10.5pt;line-height:135%;} table.nar-clean-tbl{width:100%;border-collapse:collapse;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;} table.nar-clean-tbl td{border:none;padding:2pt 4pt;vertical-align:top;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;}</style></head><body><div class="Section1">${htmlBody}</div></body></html>`;
+        const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${docTitle}.doc`;
+        a.click();
+        logAudit('Buku Laporan Narasi', 'Unduh Word (.doc)', `Mengunduh file Word A4 (Tiap Daftar Isi Mulai Halaman Baru): ${docTitle}.doc`);
+        saveState();
+        showToast(`✓ File Word ${docTitle}.doc berhasil diunduh (setiap bagian/BAB dimulai dari halaman awal baru)!`);
+      });
     }
 
     function openNarrativePrintMenuModal(kind) {
@@ -21748,6 +21937,7 @@
       closeModal();
       showToast(`✓ SK Penetapan ${obj.noSK} diterbitkan (${loanIds.length} penerima)${autoSchCreated ? ` + ${autoSchCreated} Jadwal Pencairan otomatis!` : '!'}`);
       renderCurrentPage();
+      triggerAutoWaEvent('skPenetapan', { skId: obj.id });
     }
 
     function deleteSkPenetapan(skId) {
@@ -21780,6 +21970,12 @@
     }
 
     function printSkPenetapanA4(skId) {
+      const sk = (APP_STATE.skPenetapanList || []).find(x => x.id === skId);
+      if (!sk) return;
+      askPrintSignMode(`SK Penetapan Pendanaan (${sk.noSK})`, () => executePrintSkPenetapanA4Now(skId));
+    }
+
+    function executePrintSkPenetapanA4Now(skId) {
       const sk = (APP_STATE.skPenetapanList || []).find(x => x.id === skId);
       if (!sk) return;
       const s = APP_STATE.settings || {};
@@ -22113,6 +22309,7 @@
       closeModal();
       showToast(`✓ ${isRefund ? 'Pengembalian' : 'Penerimaan'} titipan ${formatRp(nominal)} berhasil diposting & Neraca Balance!`);
       renderCurrentPage();
+      triggerAutoWaEvent('titipan', { groupId, sumberDana, isRefund, nominal, refNo });
     }
 
     function renderBookTitipanAngsuran(box) {
@@ -24895,11 +25092,59 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
       return !!resolveDigitalStampKey(roleKey, roleStr, allSigs);
     }
 
+    // --- Dialog Pemilihan Mode Pengesahan Cetak (Digital / Manual / TTD Saja) ---
+    let activePrintSignMode = null; // null | 'DIGITAL_ALL' | 'MANUAL_ALL' | 'SIGN_ONLY'
+    let pendingPrintSignCallback = null;
+
+    function askPrintSignMode(docTitle, onProceed) {
+      const ds = getDigitalSignConfig();
+      if (ds.askBeforePrint === false) {
+        activePrintSignMode = ds.enabled ? 'DIGITAL_ALL' : 'MANUAL_ALL';
+        try { onProceed(activePrintSignMode); } finally { activePrintSignMode = null; }
+        return;
+      }
+      pendingPrintSignCallback = onProceed;
+      const ov = document.getElementById('print-sign-overlay');
+      const titleEl = document.getElementById('print-sign-doc-title');
+      const warnEl = document.getElementById('print-sign-warn-box');
+      if (titleEl) titleEl.textContent = String(docTitle || 'Dokumen Resmi BUMDesma');
+      const hasAnyDigital = hasAnyDigitalStampConfigured() || Object.values(ds.signatures || {}).some(Boolean);
+      if (warnEl) warnEl.classList.toggle('hidden', hasAnyDigital);
+      if (ov) {
+        ov.classList.remove('hidden');
+        ov.classList.add('flex');
+        refreshIcons();
+      } else {
+        activePrintSignMode = ds.enabled ? 'DIGITAL_ALL' : 'MANUAL_ALL';
+        try { onProceed(activePrintSignMode); } finally { activePrintSignMode = null; }
+      }
+    }
+
+    function resolvePrintSignMode(chosenMode) {
+      const ov = document.getElementById('print-sign-overlay');
+      if (ov) {
+        ov.classList.add('hidden');
+        ov.classList.remove('flex');
+      }
+      const cb = pendingPrintSignCallback;
+      pendingPrintSignCallback = null;
+      if (!chosenMode || typeof cb !== 'function') return;
+      activePrintSignMode = chosenMode;
+      try {
+        cb(chosenMode);
+      } finally {
+        activePrintSignMode = null;
+      }
+    }
+
     function renderDigitalSigPrintCell(topText, roleText, nameText, allSigs = null, opts = {}) {
       const ds = getDigitalSignConfig();
+      const effectiveMode = activePrintSignMode || (ds.enabled ? 'DIGITAL_ALL' : 'MANUAL_ALL');
+      const allowSig = effectiveMode === 'DIGITAL_ALL' || effectiveMode === 'SIGN_ONLY';
+      const allowStamp = effectiveMode === 'DIGITAL_ALL';
       const roleKey = opts.roleKey || matchDigitalSignKey(roleText, nameText);
-      const sigImg = (ds.enabled && roleKey) ? (ds.signatures?.[roleKey] || '') : '';
-      const stampUnitKey = ds.enabled ? resolveDigitalStampKey(roleKey, roleText, allSigs) : '';
+      const sigImg = (allowSig && roleKey) ? (ds.signatures?.[roleKey] || '') : '';
+      const stampUnitKey = allowStamp ? resolveDigitalStampKey(roleKey, roleText, allSigs) : '';
       const stampImg = stampUnitKey ? getStampDataUrlByUnit(stampUnitKey) : '';
       const bottomRoleHtml = opts.bottomRole ? `<div style="font-size:10.5px;margin-top:1px;">${opts.bottomRole}</div>` : '';
 
@@ -25247,12 +25492,33 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
       const fd = new FormData(e.target);
       const ds = getDigitalSignConfig();
       ds.enabled = fd.get('ds_enabled') === '1';
+      ds.askBeforePrint = fd.get('ds_ask_before_print') === '1';
       ds.waOfficeNumber = String(fd.get('waOfficeNumber') || '').trim();
       ds.waGroupName = String(fd.get('waGroupName') || '').trim();
       ds.waGroupLink = String(fd.get('waGroupLink') || '').trim();
-      logAudit('TTD & Cap Digital', 'Pengaturan TTD & WA', `Status TTD/Cap Digital: ${ds.enabled ? 'Aktif' : 'Nonaktif'} • WA Grup: ${ds.waGroupName || '-'}`);
+      const wa = ds.waAuto || {};
+      wa.enabled = fd.get('wa_auto_enabled') === '1';
+      wa.mode = String(fd.get('wa_auto_mode') || 'POPUP_1KLIK');
+      wa.gatewayProvider = String(fd.get('wa_gw_provider') || 'FONNTE');
+      wa.gatewayUrl = String(fd.get('wa_gw_url') || '').trim() || (wa.gatewayProvider === 'FONNTE' ? 'https://api.fonnte.com/send' : '');
+      wa.gatewayToken = String(fd.get('wa_gw_token') || '').trim();
+      wa.copyToPengurusKelompok = fd.get('wa_copy_pengurus') === '1';
+      wa.reminderDaysBefore = Math.max(0, Math.min(14, Number(fd.get('wa_reminder_days')) || 3));
+      wa.triggers = {
+        pengajuan: fd.get('wt_pengajuan') === '1',
+        jadwalVerif: fd.get('wt_jadwalVerif') === '1',
+        hasilVerif: fd.get('wt_hasilVerif') === '1',
+        skPenetapan: fd.get('wt_skPenetapan') === '1',
+        jadwalCair: fd.get('wt_jadwalCair') === '1',
+        pencairan: fd.get('wt_pencairan') === '1',
+        setoran: fd.get('wt_setoran') === '1',
+        titipan: fd.get('wt_titipan') === '1',
+        spRestruktur: fd.get('wt_spRestruktur') === '1'
+      };
+      ds.waAuto = wa;
+      logAudit('TTD & Cap Digital', 'Pengaturan TTD & Auto-WA', `TTD/Cap: ${ds.enabled ? 'Aktif' : 'Nonaktif'} • Auto-WA: ${wa.enabled ? wa.mode : 'Nonaktif'} (${wa.gatewayProvider})`);
       saveState();
-      showToast('✓ Pengaturan Tanda Tangan Digital, Cap & WhatsApp berhasil disimpan!');
+      showToast('✓ Pengaturan TTD Digital, 4 Cap & Notifikasi WA Otomatis berhasil disimpan!');
       renderCurrentPage();
     }
 
@@ -25272,10 +25538,16 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
                 <h3 class="font-extrabold text-slate-900 text-sm mt-1">Pengaturan Tanda Tangan Digital, 4 Cap/Stempel &amp; Integrasi WhatsApp</h3>
                 <p class="text-[11px] text-slate-500">TTD &amp; 4 Cap Digital otomatis diterapkan pada seluruh cetakan A4 (SPK, BA Pencairan, SK Penetapan, BAV, SP 1–3, LPP, Neraca, Buku Narasi) serta Kartu Bukti PNG WhatsApp.</p>
               </div>
-              <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border ${ds.enabled ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-slate-50 border-slate-300 text-slate-600'} font-extrabold cursor-pointer">
-                <input type="checkbox" name="ds_enabled" value="1" ${ds.enabled ? 'checked' : ''} class="w-4 h-4 accent-emerald-700" />
-                <span>${ds.enabled ? '✓ TTD &amp; Cap Digital AKTIF' : 'TTD &amp; Cap Digital Nonaktif'}</span>
-              </label>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border ${ds.enabled ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-slate-50 border-slate-300 text-slate-600'} font-extrabold cursor-pointer">
+                  <input type="checkbox" name="ds_enabled" value="1" ${ds.enabled ? 'checked' : ''} class="w-4 h-4 accent-emerald-700" />
+                  <span>${ds.enabled ? '✓ TTD &amp; Cap Digital AKTIF' : 'TTD &amp; Cap Digital Nonaktif'}</span>
+                </label>
+                <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border ${ds.askBeforePrint !== false ? 'bg-indigo-50 border-indigo-300 text-indigo-900' : 'bg-slate-50 border-slate-300 text-slate-600'} font-bold cursor-pointer" title="Jika aktif, setiap klik Cetak A4 akan menampilkan pilihan: TTD & Cap Digital, Manual (Cap Basah), atau TTD Digital Saja">
+                  <input type="checkbox" name="ds_ask_before_print" value="1" ${ds.askBeforePrint !== false ? 'checked' : ''} class="w-4 h-4 accent-indigo-700" />
+                  <span>Tanyakan Digital / Manual tiap Cetak</span>
+                </label>
+              </div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
@@ -25291,8 +25563,104 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
                 <input name="waGroupLink" value="${escapeHtmlAttr(ds.waGroupLink || '')}" placeholder="https://chat.whatsapp.com/..." class="w-full px-3 py-2 rounded-xl border font-mono text-[11px]" />
               </div>
             </div>
+            <!-- PANEL KONFIGURASI NOTIFIKASI WA OTOMATIS KE KETUA / ANGGOTA / PERORANGAN -->
+            ${(() => {
+              const wa = ds.waAuto || {};
+              const tr = wa.triggers || {};
+              return `
+                <div class="p-4 rounded-2xl bg-green-50/70 border border-green-200 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-green-200/80 pb-2.5">
+                    <div>
+                      <div class="font-extrabold text-green-950 text-xs flex items-center gap-1.5">
+                        <i data-lucide="bell-ring" class="w-4 h-4 text-green-700"></i>
+                        <span>Notifikasi WhatsApp Otomatis ke Ketua Kelompok / Anggota / Perorangan</span>
+                      </div>
+                      <p class="text-[10.5px] text-green-800 mt-0.5">Setiap tindakan pengurus terkait nasabah otomatis menyiapkan/mengirim pemberitahuan WA ke nomor HP yang tersimpan di Database Nasabah.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-green-300 font-extrabold text-green-900 cursor-pointer">
+                        <input type="checkbox" name="wa_auto_enabled" value="1" ${wa.enabled !== false ? 'checked' : ''} class="accent-green-700" />
+                        <span>Auto-WA Aktif</span>
+                      </label>
+                      <button type="button" onclick="openWaNotificationCenterModal('tagihan')" class="px-3 py-1.5 rounded-xl bg-green-700 hover:bg-green-800 text-white font-bold text-[11px] transition">Buka Pusat WA &amp; Tagihan →</button>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                      <label class="font-semibold text-green-950 block mb-1">Mode Pengiriman WA Otomatis</label>
+                      <select name="wa_auto_mode" class="w-full px-3 py-2 rounded-xl border bg-white font-bold text-xs">
+                        <option value="POPUP_1KLIK" ${wa.mode !== 'GATEWAY_AUTO' ? 'selected' : ''}>1. Pop-Up 1-Klik Gratis (WhatsApp Web / HP)</option>
+                        <option value="GATEWAY_AUTO" ${wa.mode === 'GATEWAY_AUTO' ? 'selected' : ''}>2. Auto-Kirim Penuh Tanpa Klik (WA Gateway API)</option>
+                      </select>
+                      <div class="text-[10px] text-green-800 mt-0.5">Mode 1 gratis 100%; Mode 2 langsung kirim di latar belakang bila Token API diisi.</div>
+                    </div>
+                    <div>
+                      <label class="font-semibold text-green-950 block mb-1">Pengingat Sebelum Jatuh Tempo</label>
+                      <div class="flex items-center gap-2">
+                        <span class="font-bold text-slate-600">H −</span>
+                        <input name="wa_reminder_days" type="number" min="0" max="14" value="${wa.reminderDaysBefore ?? 3}" class="w-20 px-3 py-2 rounded-xl border bg-white font-bold text-center" />
+                        <span class="text-[11px] text-slate-600">hari sebelum JT</span>
+                      </div>
+                    </div>
+                    <div class="flex items-end pb-1">
+                      <label class="inline-flex items-center gap-2 text-[11px] font-semibold text-green-950 cursor-pointer">
+                        <input type="checkbox" name="wa_copy_pengurus" value="1" ${wa.copyToPengurusKelompok ? 'checked' : ''} class="accent-green-700" />
+                        <span>Tembusan otomatis ke Sekretaris &amp; Bendahara (jika ada HP &amp; mode Gateway)</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- Centang 9 Jenis Tindakan Pemicu Notifikasi WA -->
+                  <div class="pt-2 border-t border-green-200/80">
+                    <div class="font-bold text-green-950 text-[10.5px] uppercase mb-1.5">Tindakan Pengurus yang Memicu Notifikasi WA Otomatis:</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 text-[11px]">
+                      <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-green-200/80 cursor-pointer"><input type="checkbox" name="wt_pengajuan" value="1" ${tr.pengajuan !== false ? 'checked' : ''} class="accent-green-700" /> <span>1. Pemberitahuan Pengajuan Proposal</span></label>
+                      <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-green-200/80 cursor-pointer"><input type="checkbox" name="wt_jadwalVerif" value="1" ${tr.jadwalVerif !== false ? 'checked' : ''} class="accent-green-700" /> <span>2. Info Jadwal Verifikasi Lapangan</span></label>
+                      <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-green-200/80 cursor-pointer"><input type="checkbox" name="wt_hasilVerif" value="1" ${tr.hasilVerif !== false ? 'checked' : ''} class="accent-green-700" /> <span>3. Hasil Verifikasi 5C (ACC / Tolak)</span></label>
+                      <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-green-200/80 cursor-pointer"><input type="checkbox" name="wt_skPenetapan" value="1" ${tr.skPenetapan !== false ? 'checked' : ''} class="accent-green-700" /> <span>4. Terbit SK Penetapan Pendanaan</span></label>
+                      <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-green-200/80 cursor-pointer"><input type="checkbox" name="wt_jadwalCair" value="1" ${tr.jadwalCair !== false ? 'checked' : ''} class="accent-green-700" /> <span>5. Info Jadwal Pencairan &amp; Berkas SPK</span></label>
+                      <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-green-200/80 cursor-pointer"><input type="checkbox" name="wt_pencairan" value="1" ${tr.pencairan !== false ? 'checked' : ''} class="accent-green-700" /> <span>6. Konfirmasi Dana Pinjaman Cair</span></label>
+                      <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-green-200/80 cursor-pointer"><input type="checkbox" name="wt_setoran" value="1" ${tr.setoran !== false ? 'checked' : ''} class="accent-green-700" /> <span>7. Bukti Selesai Setor Angsuran / Lunas</span></label>
+                      <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-green-200/80 cursor-pointer"><input type="checkbox" name="wt_titipan" value="1" ${tr.titipan !== false ? 'checked' : ''} class="accent-green-700" /> <span>8. Mutasi Titipan Kembalian Kelompok</span></label>
+                      <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-green-200/80 cursor-pointer"><input type="checkbox" name="wt_spRestruktur" value="1" ${tr.spRestruktur !== false ? 'checked' : ''} class="accent-green-700" /> <span>9. Surat Peringatan (SP 1–3) &amp; Restruktur</span></label>
+                    </div>
+                  </div>
+
+                  <!-- Konfigurasi Opsional WA Gateway (Untuk Auto-Kirim Tanpa Klik) -->
+                  <details class="rounded-xl bg-white border border-green-200/90 overflow-hidden" ${wa.mode === 'GATEWAY_AUTO' ? 'open' : ''}>
+                    <summary class="list-none cursor-pointer px-3.5 py-2.5 flex items-center justify-between text-[11px] font-bold text-slate-700 hover:bg-slate-50">
+                      <span>⚙️ Pengaturan Opsional WA Gateway API (Khusus Mode 2: Auto-Kirim Tanpa Klik via Fonnte / Wablas)</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] ${wa.gatewayToken ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}">${wa.gatewayToken ? 'Token Terisi' : 'Opsional'}</span>
+                    </summary>
+                    <div class="p-3.5 pt-2 border-t grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+                      <div class="md:col-span-3">
+                        <label class="font-semibold text-slate-600 block mb-1">Provider Gateway</label>
+                        <select name="wa_gw_provider" onchange="const u=this.form.elements['wa_gw_url']; if(this.value==='FONNTE') u.value='https://api.fonnte.com/send'; else if(this.value==='WABLAS') u.value='https://solo.wablas.com/api/send-message';" class="w-full px-2.5 py-2 rounded-xl border bg-white font-bold text-xs">
+                          <option value="FONNTE" ${wa.gatewayProvider==='FONNTE'?'selected':''}>Fonnte (Rekomendasi)</option>
+                          <option value="WABLAS" ${wa.gatewayProvider==='WABLAS'?'selected':''}>Wablas</option>
+                          <option value="CUSTOM" ${wa.gatewayProvider==='CUSTOM'?'selected':''}>Webhook / API Kustom</option>
+                        </select>
+                      </div>
+                      <div class="md:col-span-4">
+                        <label class="font-semibold text-slate-600 block mb-1">Endpoint URL API</label>
+                        <input name="wa_gw_url" value="${escapeHtmlAttr(wa.gatewayUrl || 'https://api.fonnte.com/send')}" placeholder="https://api.fonnte.com/send" class="w-full px-3 py-2 rounded-xl border font-mono text-[11px]" />
+                      </div>
+                      <div class="md:col-span-3">
+                        <label class="font-semibold text-slate-600 block mb-1">API Token / Secret</label>
+                        <input name="wa_gw_token" type="password" value="${escapeHtmlAttr(wa.gatewayToken || '')}" placeholder="Tempel Token API" class="w-full px-3 py-2 rounded-xl border font-mono text-[11px]" />
+                      </div>
+                      <div class="md:col-span-2">
+                        <button type="button" onclick="testWaGatewayConnection()" class="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-green-700 text-white font-bold text-[11px] transition">Tes Kirim</button>
+                      </div>
+                    </div>
+                  </details>
+                </div>
+              `;
+            })()}
+
             <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
-              <span class="text-[11px] text-slate-500">Tersimpan: <b>${signedCount}/${DIGITAL_SIGN_ROLES.length} TTD Pejabat</b> • Cap Digital: <b>${stampedCount}/4 Unsur Terpasang</b></span>
+              <span class="text-[11px] text-slate-500">Tersimpan: <b>${signedCount}/${DIGITAL_SIGN_ROLES.length} TTD Pejabat</b> • Cap Digital: <b>${stampedCount}/4 Unsur Terpasang</b> • Riwayat WA: <b>${(APP_STATE.waNotifLogs || []).length} log</b></span>
               <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition">Simpan Pengaturan TTD &amp; WA</button>
             </div>
           </form>
@@ -25678,8 +26046,9 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
 
               <div class="pt-1.5 border-t border-green-200/80">
                 <label class="text-[10px] font-bold text-green-900 block mb-1">Nomor WA Tujuan Langsung (Ketua / Anggota / Pengurus)</label>
-                <div class="flex gap-1.5">
-                  <input id="wa-target-phone" type="tel" value="${escapeHtmlAttr(firstPhone)}" placeholder="Contoh: 081234567890" class="flex-1 px-3 py-2 rounded-xl border bg-white font-mono font-bold" />
+                <div class="flex flex-wrap gap-1.5">
+                  <input id="wa-target-phone" type="tel" value="${escapeHtmlAttr(firstPhone)}" placeholder="Contoh: 081234567890" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl border bg-white font-mono font-bold" />
+                  ${g ? `<button type="button" onclick="savePhoneToGroupKetuaFromModal('${g.id}')" title="Simpan nomor ini ke data Ketua / Pemohon di Database Nasabah agar otomatis terisi di notifikasi berikutnya" class="px-2.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-bold text-[10.5px] shrink-0 transition">Simpan ke DB</button>` : ''}
                   <button type="button" onclick="sendWhatsAppNow('DIRECT')" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-green-700 text-white font-bold shrink-0 transition">Kirim Nomor Ini</button>
                 </div>
               </div>
@@ -25725,9 +26094,11 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
           return;
         }
         window.open(`https://wa.me/${phone}?text=${enc}`, '_blank', 'noopener');
+        markCurrentWaShareLogSent(rawHp, 'DIBUKA_WA');
         showToast(`Membuka WhatsApp untuk ${rawHp}...`, 'success');
       } else {
         window.open(`https://wa.me/?text=${enc}`, '_blank', 'noopener');
+        markCurrentWaShareLogSent('WA Grup', 'DIBUKA_WA');
         showToast('Membuka WhatsApp — silakan pilih WA Grup / Kelompok tujuan!', 'success');
       }
     }
@@ -26113,6 +26484,1063 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
         sigName: s.pejabat?.managerTU || '-',
         message: lines.join('\n')
       });
+    }
+
+    // =========================================================================
+    // 23C. ENGINE NOTIFIKASI WA OTOMATIS & PUSAT TAGIHAN JATUH TEMPO
+    //      • Otomatis ke Nomor Ketua Kelompok / Pemohon Perorangan di Database
+    //      • Mendukung Mode 1-Klik Gratis (wa.me + Kartu PNG) & Mode WA Gateway API (Fonnte/Wablas)
+    //      • Pusat Tagihan Lewat Jatuh Tempo (Kelompok & Per Anggota) + Log Riwayat WA
+    // =========================================================================
+    function getGroupPrimaryWaContact(groupId) {
+      const g = (APP_STATE?.groups || []).find(x => x.id === groupId);
+      if (!g) return { group: null, name: '-', rawHp: '', phone: '', shortRole: 'Ketua', recipientLabel: 'Nasabah', extraContacts: [] };
+      const isPrg = isPeroranganGroup(g);
+      const ketua = g.pengurus?.ketua || {};
+      const sek = g.pengurus?.sekretaris || {};
+      const bend = g.pengurus?.bendahara || {};
+      const ketuaPhone = formatPhoneForWA(ketua.hp);
+      let chosenName = ketua.nama || g.nama;
+      let chosenRaw = ketua.hp || '';
+      let chosenPhone = ketuaPhone;
+      let shortRole = isPrg ? 'Pemohon' : 'Ketua';
+
+      if (!chosenPhone && !isPrg) {
+        if (formatPhoneForWA(sek.hp)) { chosenName = sek.nama || 'Sekretaris'; chosenRaw = sek.hp; chosenPhone = formatPhoneForWA(sek.hp); shortRole = 'Sekretaris'; }
+        else if (formatPhoneForWA(bend.hp)) { chosenName = bend.nama || 'Bendahara'; chosenRaw = bend.hp; chosenPhone = formatPhoneForWA(bend.hp); shortRole = 'Bendahara'; }
+      }
+      const extraContacts = [];
+      if (!isPrg) {
+        if (formatPhoneForWA(sek.hp) && formatPhoneForWA(sek.hp) !== chosenPhone) extraContacts.push({ role: 'Sekretaris', name: sek.nama || 'Sekretaris', rawHp: sek.hp, phone: formatPhoneForWA(sek.hp) });
+        if (formatPhoneForWA(bend.hp) && formatPhoneForWA(bend.hp) !== chosenPhone) extraContacts.push({ role: 'Bendahara', name: bend.nama || 'Bendahara', rawHp: bend.hp, phone: formatPhoneForWA(bend.hp) });
+      }
+      return {
+        group: g,
+        isPrg,
+        name: chosenName,
+        rawHp: chosenRaw,
+        phone: chosenPhone,
+        shortRole,
+        recipientLabel: isPrg ? `Pemohon Perorangan (${g.nama})` : `${shortRole} ${g.nama}`,
+        extraContacts
+      };
+    }
+
+    function savePhoneToGroupKetuaFromModal(groupId) {
+      const inp = document.getElementById('wa-target-phone');
+      const raw = String(inp?.value || '').trim();
+      if (!formatPhoneForWA(raw)) {
+        showToast('Masukkan nomor HP/WA yang valid (contoh: 0812xxxxxxxx) terlebih dahulu!', 'warning');
+        inp?.focus();
+        return;
+      }
+      const g = APP_STATE.groups.find(x => x.id === groupId);
+      if (!g) return;
+      if (!g.pengurus) g.pengurus = { ketua: {}, sekretaris: {}, bendahara: {} };
+      if (!g.pengurus.ketua) g.pengurus.ketua = {};
+      g.pengurus.ketua.hp = raw;
+      logAudit('Database Nasabah', 'Update No. WA Ketua', `Menyimpan nomor WA ${raw} untuk ${g.nama}`);
+      saveState();
+      showToast(`✓ Nomor WA ${raw} disimpan ke Database ${g.nama}! Notifikasi berikutnya otomatis terisi.`);
+    }
+
+    function saveQuickPhoneInline(groupId, inputId, refreshTab = 'tagihan') {
+      const raw = String(document.getElementById(inputId)?.value || '').trim();
+      if (!formatPhoneForWA(raw)) { showToast('Nomor HP tidak valid!', 'warning'); return; }
+      const g = APP_STATE.groups.find(x => x.id === groupId);
+      if (!g) return;
+      if (!g.pengurus) g.pengurus = { ketua: {}, sekretaris: {}, bendahara: {} };
+      if (!g.pengurus.ketua) g.pengurus.ketua = {};
+      g.pengurus.ketua.hp = raw;
+      saveState();
+      showToast(`✓ Nomor WA ${raw} disimpan untuk ${g.nama}!`);
+      openWaNotificationCenterModal(refreshTab);
+    }
+
+    function addWaNotifLog(entry) {
+      ensureV24Defaults();
+      const rec = {
+        id: uid('WAN'),
+        timestamp: nowTimestamp(),
+        date: todayISO(),
+        eventType: entry.eventType || 'UMUM',
+        eventLabel: entry.eventLabel || 'Pemberitahuan WA',
+        groupId: entry.groupId || '',
+        groupNama: entry.groupNama || '-',
+        loanId: entry.loanId || '',
+        payId: entry.payId || '',
+        recipientName: entry.recipientName || '-',
+        phone: entry.phone || '',
+        status: entry.status || 'MENUNGGU',
+        refNo: entry.refNo || '',
+        summary: entry.summary || '',
+        message: entry.message || '',
+        cardPayload: entry.cardPayload || null
+      };
+      APP_STATE.waNotifLogs.unshift(rec);
+      if (APP_STATE.waNotifLogs.length > 250) APP_STATE.waNotifLogs.length = 250;
+      saveState();
+      updateWaNotifBellBadge();
+      return rec;
+    }
+
+    function markCurrentWaShareLogSent(targetPhoneOrGroup = '', status = 'DIBUKA_WA') {
+      const logId = waShareRuntime?.payload?.waLogId;
+      if (!logId || !Array.isArray(APP_STATE?.waNotifLogs)) return;
+      const log = APP_STATE.waNotifLogs.find(x => x.id === logId);
+      if (log) {
+        log.status = status;
+        if (targetPhoneOrGroup) log.phone = targetPhoneOrGroup;
+        log.sentAt = nowTimestamp();
+        saveState();
+        updateWaNotifBellBadge();
+      }
+    }
+
+    async function sendViaWaGatewayAPI(phoneIntl, messageText) {
+      const ds = getDigitalSignConfig();
+      const wa = ds.waAuto || {};
+      const token = String(wa.gatewayToken || '').trim();
+      const url = String(wa.gatewayUrl || '').trim();
+      if (!token || !url) return { ok: false, error: 'Token atau URL WA Gateway belum diisi.' };
+      try {
+        let res;
+        if (wa.gatewayProvider === 'FONNTE') {
+          const form = new FormData();
+          form.append('target', phoneIntl);
+          form.append('message', messageText);
+          form.append('countryCode', '62');
+          res = await fetch(url, { method: 'POST', headers: { 'Authorization': token }, body: form });
+        } else if (wa.gatewayProvider === 'WABLAS') {
+          res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Authorization': token, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone: phoneIntl, message: messageText })
+          });
+        } else {
+          res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target: phoneIntl, phone: phoneIntl, message: messageText })
+          });
+        }
+        const txt = await res.text();
+        let json = {};
+        try { json = JSON.parse(txt); } catch (_) {}
+        if (!res.ok || json.status === false) {
+          return { ok: false, error: json.reason || json.message || `HTTP ${res.status}` };
+        }
+        return { ok: true, response: json };
+      } catch (err) {
+        return { ok: false, error: err?.message || 'Gagal menghubungi server WA Gateway (cek koneksi / CORS).' };
+      }
+    }
+
+    async function testWaGatewayConnection() {
+      const ds = getDigitalSignConfig();
+      const wa = ds.waAuto || {};
+      const officePhone = formatPhoneForWA(ds.waOfficeNumber);
+      if (!wa.gatewayToken) {
+        showToast('Isi dan Simpan API Token WA Gateway terlebih dahulu sebelum mengetes!', 'warning');
+        return;
+      }
+      if (!officePhone) {
+        showToast('Isi Nomor WA Resmi Kantor BUMDesma terlebih dahulu sebagai tujuan tes!', 'warning');
+        return;
+      }
+      showToast('Mengirim pesan tes ke WA Gateway...', 'info');
+      const r = await sendViaWaGatewayAPI(officePhone, `*TES KONEKSI WA GATEWAY*\n${APP_STATE.settings.namaLembaga || 'BUMDesma LKD'}\nStatus: Koneksi Auto-WA berhasil terhubung pada ${nowTimestamp()}.`);
+      if (r.ok) showToast(`✓ Pesan tes WA Gateway berhasil dikirim ke ${ds.waOfficeNumber}!`);
+      else showToast(`Gagal kirim tes WA Gateway: ${r.error}`, 'error');
+    }
+
+    function buildAutoWaPayload(eventType, ctx = {}) {
+      const s = APP_STATE.settings || {};
+      const lemb = (s.namaLembaga || 'BUMDESMA LKD').toUpperCase();
+      const kantorInfo = s.digitalSign?.waOfficeNumber ? `\nInfo/Layanan WA Kantor: ${s.digitalSign.waOfficeNumber}` : '';
+      const footer = `────────────────────────\n_${s.namaLembaga || 'BUMDesma LKD'}_${kantorInfo}`;
+
+      if (eventType === 'pengajuan') {
+        const l = APP_STATE.loans.find(x => x.id === ctx.loanId);
+        if (!l) return null;
+        const g = APP_STATE.groups.find(x => x.id === l.groupId);
+        const rcpt = getGroupPrimaryWaContact(l.groupId);
+        const isPrg = isPeroranganLoan(l, g);
+        const msg = [
+          `*${lemb}*`,
+          `*PEMBERITAHUAN PENGAJUAN PINJAMAN DITERIMA*`,
+          `────────────────────────`,
+          `Yth. ${rcpt.shortRole} *${g?.nama || '-'}* (Ds. ${g?.desa || '-'})`,
+          `Proposal pengajuan pinjaman ${isPrg ? 'perorangan' : 'kelompok'} Anda telah resmi kami terima & tercatat di sistem:`,
+          `• No. Proposal : *${l.noProposal}*`,
+          `• Tgl Pengajuan : ${formatDateLongID(l.tglPengajuan)}`,
+          `• Unit Sumber Dana : ${fundLabel(l.sumberDana)}`,
+          `• Jumlah Ajuan : *${formatRp(l.plafonPengajuan)}*`,
+          `• Tenor / Jasa : ${l.tenor} Bulan (${l.jasaPersen}% / bln)`,
+          ...(!isPrg ? [`• Jumlah Pemohon : ${(l.rincianAnggota || []).length} Anggota`] : []),
+          `────────────────────────`,
+          `Tahap selanjutnya adalah *Jadwal Verifikasi Lapangan (5C)* oleh Tim Verifikasi. Kami akan mengabarkan kembali jadwal kunjungan verifikasi melalui WA ini.`,
+          footer
+        ].join('\n');
+        return {
+          eventType, eventLabel: 'Pemberitahuan Pengajuan Proposal', groupId: l.groupId, loanId: l.id, refNo: l.noProposal,
+          summary: `Pengajuan ${g?.nama || '-'} sebesar ${formatRp(l.plafonPengajuan)}`,
+          fileName: `Bukti_Pengajuan_${(g?.nama || 'Nasabah').replace(/[^a-zA-Z0-9]/g, '_')}`,
+          cardTitle: 'TANDA TERIMA PENGAJUAN PROPOSAL',
+          cardSub: `${l.noProposal} • ${formatDateLongID(l.tglPengajuan)} • ${fundLabel(l.sumberDana)}`,
+          rows: [
+            ['Kelompok / Nasabah', `${g?.nama || '-'} (Ds. ${g?.desa || '-'})`],
+            ['Ketua / Pemohon', rcpt.name],
+            ['Skema / Unit Dana', `${isPrg ? 'Perorangan' : 'Kelompok'} • ${fundLabel(l.sumberDana)}`],
+            ['Rencana Tenor & Jasa', `${l.tenor} Bulan (${l.jasaPersen}% / bln)`],
+            ['Status Proses', 'Terdaftar — Menunggu Verifikasi 5C']
+          ],
+          highlightBox: { label: 'PLAFON PENGAJUAN DITERIMA', sub: 'Menunggu jadwal survey & verifikasi lapangan Tim Verifikasi', value: formatRp(l.plafonPengajuan) },
+          sigTop: getCityNameFromSettings() + ', ' + formatDateLongID(l.tglPengajuan),
+          sigRoleKey: 'managerTU', sigRole: 'Manager Tata Usaha', sigName: s.pejabat?.managerTU || '-',
+          message: msg
+        };
+      }
+
+      if (eventType === 'jadwalVerif') {
+        const sc = (APP_STATE.verificationSchedules || []).find(x => x.id === ctx.scheduleId);
+        const l = sc?.loanId ? APP_STATE.loans.find(x => x.id === sc.loanId) : (ctx.loanId ? APP_STATE.loans.find(x => x.id === ctx.loanId) : null);
+        const g = l ? APP_STATE.groups.find(x => x.id === l.groupId) : APP_STATE.groups.find(x => x.nama === sc?.namaKelompok);
+        if (!sc && !l) return null;
+        const rcpt = getGroupPrimaryWaContact(g?.id || l?.groupId);
+        const msg = [
+          `*${lemb}*`,
+          `*PEMBERITAHUAN JADWAL VERIFIKASI LAPANGAN*`,
+          `────────────────────────`,
+          `Yth. ${rcpt.shortRole} *${sc?.namaKelompok || g?.nama || '-'}* (Ds. ${sc?.desa || g?.desa || '-'})`,
+          `Tim Verifikasi akan melaksanakan kunjungan verifikasi kelayakan (5C) pada:`,
+          `• Hari / Tanggal : *${formatHariID(sc?.tglVerifikasi)}, ${formatDateLongID(sc?.tglVerifikasi)}*`,
+          `• Waktu : *${sc?.jamMulai || '09.00 WIB'}${sc?.jamSelesai ? ' s/d ' + sc.jamSelesai : ''}*`,
+          `• Lokasi : ${sc?.lokasi || 'Sekretariat Kelompok'}`,
+          `• Petugas Verifikasi : ${sc?.petugasVerifikasi || s.pejabat?.ketuaTV || '-'}`,
+          `• Plafon Pengajuan : ${formatRp(sc?.plafonPengajuan || l?.plafonPengajuan || 0)}`,
+          ...(sc?.keterangan ? [`• Catatan : ${sc.keterangan}`] : []),
+          `────────────────────────`,
+          `Mohon seluruh pengurus & anggota pemohon hadir tepat waktu dengan membawa *KTP asli & bukti usaha*.`,
+          footer
+        ].join('\n');
+        return {
+          eventType, eventLabel: 'Jadwal Verifikasi Lapangan', groupId: g?.id || l?.groupId || '', loanId: l?.id || '', refNo: l?.noProposal || sc?.id || '',
+          summary: `Jadwal Verif ${sc?.namaKelompok || g?.nama} — ${formatDateID(sc?.tglVerifikasi)} ${sc?.jamMulai || ''}`,
+          fileName: `Jadwal_Verifikasi_${(sc?.namaKelompok || g?.nama || 'Klp').replace(/[^a-zA-Z0-9]/g, '_')}`,
+          cardTitle: 'UNDANGAN & JADWAL VERIFIKASI LAPANGAN',
+          cardSub: `${formatHariID(sc?.tglVerifikasi)}, ${formatDateLongID(sc?.tglVerifikasi)} • ${sc?.jamMulai || ''}`,
+          rows: [
+            ['Kelompok / Nasabah', `${sc?.namaKelompok || g?.nama || '-'} (Ds. ${sc?.desa || g?.desa || '-'})`],
+            ['Tanggal & Waktu', `${formatDateLongID(sc?.tglVerifikasi)} • ${sc?.jamMulai || '-'}`],
+            ['Lokasi Kunjungan', sc?.lokasi || '-'],
+            ['Petugas Verifikasi', sc?.petugasVerifikasi || s.pejabat?.ketuaTV || '-'],
+            ['Plafon Pengajuan', formatRp(sc?.plafonPengajuan || l?.plafonPengajuan || 0)]
+          ],
+          highlightBox: { label: 'JADWAL VERIFIKASI 5C', sub: 'Harap membawa KTP asli & kehadiran anggota pemohon', value: formatDateID(sc?.tglVerifikasi) },
+          sigTop: getCityNameFromSettings() + ', ' + formatDateLongID(todayISO()),
+          sigRoleKey: 'ketuaTV', sigRole: 'Ketua Tim Verifikasi', sigName: s.pejabat?.ketuaTV || '-',
+          message: msg
+        };
+      }
+
+      if (eventType === 'hasilVerif') {
+        const l = APP_STATE.loans.find(x => x.id === ctx.loanId);
+        if (!l) return null;
+        const g = APP_STATE.groups.find(x => x.id === l.groupId);
+        const rcpt = getGroupPrimaryWaContact(l.groupId);
+        const isAcc = l.status !== 'DITOLAK';
+        const accMembers = (l.rincianAnggota || []).filter(r => (Number(r.disetujui) || 0) > 0);
+        const msg = [
+          `*${lemb}*`,
+          isAcc ? `*PEMBERITAHUAN HASIL VERIFIKASI — DISETUJUI (ACC)*` : `*PEMBERITAHUAN HASIL VERIFIKASI — BELUM DISETUJUI*`,
+          `────────────────────────`,
+          `Yth. ${rcpt.shortRole} *${g?.nama || '-'}* (Ds. ${g?.desa || '-'})`,
+          `No. BAV : *${l.noBAV || '-'}*`,
+          `Tgl Verifikasi : ${formatDateLongID(l.verifikasi?.tgl || todayISO())}`,
+          `Skor Penilaian 5C : *${l.verifikasi?.rataSkor || '-'}/100* (${l.verifikasi?.rekomendasi || '-'})`,
+          `• Plafon Pengajuan : ${formatRp(l.plafonPengajuan)}`,
+          isAcc ? `• *Plafon Disetujui (ACC) : ${formatRp(l.plafonDisetujui)}* (${accMembers.length || 1} pemohon ACC)` : `• Status Keputusan : *DITOLAK / DITUNDA*`,
+          ...(isAcc ? [`• Tenor / Jasa : ${l.tenor} Bulan (${l.jasaPersen}% / bln)`] : []),
+          ...(l.verifikasi?.catatan ? [`• Catatan Tim Verifikasi : ${l.verifikasi.catatan}`] : []),
+          `────────────────────────`,
+          isAcc
+            ? `Selamat! Proposal Anda *LAYAK & DISETUJUI*. Tahap selanjutnya menunggu penerbitan SK Penetapan & *Jadwal Pencairan* dari Manager Operasional.`
+            : `Mohon maaf, pengajuan belum dapat disetujui pada periode ini. Silakan berkonsultasi dengan pengurus untuk perbaikan pengajuan berikutnya.`,
+          footer
+        ].join('\n');
+        return {
+          eventType, eventLabel: isAcc ? 'Hasil Verifikasi (DISETUJUI)' : 'Hasil Verifikasi (DITOLAK)', groupId: l.groupId, loanId: l.id, refNo: l.noBAV || l.noProposal,
+          summary: `${g?.nama || '-'} — ${isAcc ? 'ACC ' + formatRp(l.plafonDisetujui) : 'Ditolak'}`,
+          fileName: `Hasil_Verifikasi_${(g?.nama || 'Klp').replace(/[^a-zA-Z0-9]/g, '_')}`,
+          cardTitle: isAcc ? 'HASIL VERIFIKASI 5C — DISETUJUI (ACC)' : 'HASIL VERIFIKASI 5C — BELUM DISETUJUI',
+          cardSub: `BAV: ${l.noBAV || '-'} • Skor 5C: ${l.verifikasi?.rataSkor || '-'}/100`,
+          rows: [
+            ['Kelompok / Nasabah', `${g?.nama || '-'} (Ds. ${g?.desa || '-'})`],
+            ['Unit Dana & Tenor', `${fundLabel(l.sumberDana)} • ${l.tenor} Bulan (${l.jasaPersen}%)`],
+            ['Plafon Pengajuan', formatRp(l.plafonPengajuan)],
+            ['Verifikator / Ketua TV', l.verifikasi?.verifikator || l.verifikasi?.tim || s.pejabat?.ketuaTV || '-'],
+            ['Catatan Verifikasi', (l.verifikasi?.catatan || 'Layak didanai sesuai hasil survey 5C').slice(0, 44)]
+          ],
+          highlightBox: {
+            label: isAcc ? 'PLAFON DISETUJUI (ACC)' : 'KEPUTUSAN VERIFIKASI',
+            sub: isAcc ? 'Menunggu SK Penetapan & Jadwal Pencairan' : (l.verifikasi?.rekomendasi || 'Belum Layak'),
+            value: isAcc ? formatRp(l.plafonDisetujui) : 'DITOLAK'
+          },
+          sigTop: getCityNameFromSettings() + ', ' + formatDateLongID(l.verifikasi?.tgl || todayISO()),
+          sigRoleKey: 'ketuaTV', sigRole: 'Ketua Tim Verifikasi', sigName: l.verifikasi?.tim || s.pejabat?.ketuaTV || '-',
+          message: msg
+        };
+      }
+
+      if (eventType === 'jadwalCair' || eventType === 'berkasSiapCair') {
+        const sc = ctx.scheduleId ? (APP_STATE.disbursementSchedules || []).find(x => x.id === ctx.scheduleId) : null;
+        const l = (sc?.loanId ? APP_STATE.loans.find(x => x.id === sc.loanId) : null) || (ctx.loanId ? APP_STATE.loans.find(x => x.id === ctx.loanId) : null);
+        const g = l ? APP_STATE.groups.find(x => x.id === l.groupId) : APP_STATE.groups.find(x => x.nama === sc?.namaKelompok);
+        if (!sc && !l) return null;
+        const rcpt = getGroupPrimaryWaContact(g?.id || l?.groupId);
+        const tglCair = sc?.tglPencairan || l?.spkDetail?.tglAkad || todayISO();
+        const jamCair = sc?.jamPencairan || l?.spkDetail?.jamAkad || '10.00 WIB';
+        const lokCair = sc?.lokasi || l?.spkDetail?.tempatAkad || 'Kantor BUMDesma';
+        const plafon = sc?.plafonDisetujui || l?.plafonDisetujui || 0;
+        const premiEst = l ? computeLoanInsuranceScope(l).premiWajib : 0;
+        const msg = [
+          `*${lemb}*`,
+          eventType === 'berkasSiapCair' ? `*PEMBERITAHUAN BERKAS SPK SIAP PENCAIRAN*` : `*UNDANGAN & JADWAL PENCAIRAN PINJAMAN*`,
+          `────────────────────────`,
+          `Yth. ${rcpt.shortRole} *${sc?.namaKelompok || g?.nama || '-'}* (Ds. ${sc?.desa || g?.desa || '-'})`,
+          `Dengan hormat, kami informasikan jadwal pencairan pinjaman dana bergulir Anda:`,
+          ...(l?.noSPK ? [`• No. SPK : *${l.noSPK}*`] : []),
+          `• Hari / Tanggal : *${formatHariID(tglCair)}, ${formatDateLongID(tglCair)}*`,
+          `• Jam : *${jamCair}*`,
+          `• Tempat : *${lokCair}*`,
+          `• Plafon Pencairan : *${formatRp(plafon)}* (${l?.tenor || sc?.tenor || 12} bln)`,
+          ...(premiEst > 0 ? [`• Estimasi Premi Asuransi : ${formatRp(premiEst)}`] : []),
+          ...(sc?.keterangan ? [`• Catatan : ${sc.keterangan}`] : []),
+          `────────────────────────`,
+          `Mohon hadir tepat waktu dengan membawa *KTP asli, Materai Rp 10.000 (2 lembar), dan seluruh pengurus/anggota penerima* untuk penandatanganan SPK & Berita Acara Pencairan.`,
+          footer
+        ].join('\n');
+        return {
+          eventType, eventLabel: 'Info Jadwal Pencairan', groupId: g?.id || l?.groupId || '', loanId: l?.id || '', refNo: l?.noSPK || l?.noBAV || sc?.id || '',
+          summary: `Jadwal Cair ${sc?.namaKelompok || g?.nama} — ${formatDateID(tglCair)} (${formatRp(plafon)})`,
+          fileName: `Jadwal_Pencairan_${(sc?.namaKelompok || g?.nama || 'Klp').replace(/[^a-zA-Z0-9]/g, '_')}`,
+          cardTitle: 'UNDANGAN & JADWAL PENCAIRAN DANA',
+          cardSub: `${formatHariID(tglCair)}, ${formatDateLongID(tglCair)} • ${jamCair}`,
+          rows: [
+            ['Kelompok / Nasabah', `${sc?.namaKelompok || g?.nama || '-'} (Ds. ${sc?.desa || g?.desa || '-'})`],
+            ['Hari & Tanggal Cair', `${formatHariID(tglCair)}, ${formatDateLongID(tglCair)}`],
+            ['Waktu & Lokasi', `${jamCair} • ${lokCair}`],
+            ['Unit Dana & Tenor', `${fundLabel(sc?.sumberDana || l?.sumberDana || 'DBM')} • ${l?.tenor || sc?.tenor || 12} Bulan`],
+            ['Persyaratan Hadir', 'KTP Asli + Materai 10.000 (2 lbr) + Anggota']
+          ],
+          highlightBox: { label: 'PLAFON PENCAIRAN DIJADWALKAN', sub: 'Harap hadir tepat waktu di ' + lokCair, value: formatRp(plafon) },
+          sigTop: getCityNameFromSettings() + ', ' + formatDateLongID(todayISO()),
+          sigRoleKey: 'managerOperasional', sigRole: 'Manager Operasional', sigName: s.pejabat?.managerOperasional || '-',
+          message: msg
+        };
+      }
+
+      if (eventType === 'pencairan') {
+        const l = APP_STATE.loans.find(x => x.id === ctx.loanId);
+        if (!l) return null;
+        const g = APP_STATE.groups.find(x => x.id === l.groupId);
+        const rcpt = getGroupPrimaryWaContact(l.groupId);
+        const firstRow = (l.jadwal || [])[0];
+        const msg = [
+          `*${lemb}*`,
+          `*KONFIRMASI PENCAIRAN DANA PINJAMAN BERHASIL*`,
+          `────────────────────────`,
+          `Yth. ${rcpt.shortRole} *${g?.nama || '-'}* (Ds. ${g?.desa || '-'})`,
+          `Alhamdulillah, dana pinjaman Anda telah resmi *CAIR & AKTIF BERGULIR*:`,
+          `• No. SPK : *${l.noSPK || l.noBAV || '-'}*`,
+          `• Tanggal Cair : ${formatDateLongID(l.pencairan?.tglCair || todayISO())}`,
+          `• Metode : ${l.pencairan?.metode || 'TUNAI'} (${fundLabel(l.sumberDana)})`,
+          `• *Plafon Dicairkan : ${formatRp(l.plafonDisetujui)}*`,
+          `• Tenor / Jasa : ${l.tenor} Bulan (${l.jasaPersen}% / bln)`,
+          ...(ctx.premiNominal > 0 ? [`• Premi Asuransi Terbayar : ${formatRp(ctx.premiNominal)}`] : []),
+          ...(firstRow ? [
+            `────────────────────────`,
+            `*Jadwal Angsuran Pertama (#1):*`,
+            `• Jatuh Tempo : *${formatDateLongID(firstRow.tglJatuhTempo)}*`,
+            `• Nominal Angsuran : *${formatRp(firstRow.total)}* (Pokok ${formatRp(firstRow.pokok)} + Jasa ${formatRp(firstRow.jasa)})`
+          ] : []),
+          `────────────────────────`,
+          `Semoga dana pinjaman bermanfaat & usaha makin berkembang. Mohon menyetor tepat waktu sebelum tanggal jatuh tempo setiap bulan (berhak insentif IPTW bila lunas lebih cepat & tepat waktu).`,
+          footer
+        ].join('\n');
+        return {
+          eventType, eventLabel: 'Konfirmasi Dana Pinjaman Cair', groupId: l.groupId, loanId: l.id, refNo: l.noSPK || l.noBAV,
+          summary: `Dana Cair ${g?.nama || '-'} sebesar ${formatRp(l.plafonDisetujui)}`,
+          fileName: `Bukti_Pencairan_${(g?.nama || 'Klp').replace(/[^a-zA-Z0-9]/g, '_')}`,
+          cardTitle: 'BUKTI REALISASI PENCAIRAN PINJAMAN',
+          cardSub: `SPK: ${l.noSPK || '-'} • Cair: ${formatDateLongID(l.pencairan?.tglCair || todayISO())}`,
+          rows: [
+            ['Kelompok / Nasabah', `${g?.nama || '-'} (Ds. ${g?.desa || '-'})`],
+            ['Unit Dana & Metode', `${fundLabel(l.sumberDana)} • ${l.pencairan?.metode || 'TUNAI'}`],
+            ['Tenor & Jasa', `${l.tenor} Bulan (${l.jasaPersen}% / bln)`],
+            ...(firstRow ? [['Angsuran #1 & Jatuh Tempo', `${formatRp(firstRow.total)} • ${formatDateLongID(firstRow.tglJatuhTempo)}`]] : []),
+            ...(ctx.premiNominal > 0 ? [['Premi Asuransi Kredit', formatRp(ctx.premiNominal)]] : [])
+          ],
+          highlightBox: { label: 'DANA PINJAMAN DICAIRKAN', sub: 'Terbilang: ' + terbilangRupiah(l.plafonDisetujui), value: formatRp(l.plafonDisetujui) },
+          sigTop: getCityNameFromSettings() + ', ' + formatDateLongID(l.pencairan?.tglCair || todayISO()),
+          sigRoleKey: 'direktur', sigRole: 'Direktur BUMDesma', sigName: s.pejabat?.direktur || '-',
+          message: msg
+        };
+      }
+
+      if (eventType === 'setoran') {
+        const p = APP_STATE.payments.find(x => x.id === ctx.payId);
+        if (!p) return null;
+        const g = APP_STATE.groups.find(x => x.id === p.groupId);
+        const l = APP_STATE.loans.find(x => x.id === p.loanId);
+        const an = l ? analyzeLoan(l) : null;
+        const saldoTitip = getGroupTitipanBalance(p.groupId, p.sumberDana);
+        const isLunas = l && l.status === 'LUNAS';
+        const msg = [
+          `*${lemb}*`,
+          isLunas ? `*BUKTI PELUNASAN PINJAMAN RESMI (LUNAS)*` : `*NOTIFIKASI SETORAN ANGSURAN DITERIMA*`,
+          `────────────────────────`,
+          `No. Kuitansi : *${p.noKuitansi}*`,
+          `Tanggal : ${formatDateLongID(p.tglSetor)}`,
+          `Kelompok : *${g?.nama || '-'}* (Ds. ${g?.desa || '-'})`,
+          `Unit Dana : ${fundLabel(p.sumberDana)}`,
+          `Angsuran : ${p.angsuranKe > 0 ? 'Ke-' + p.angsuranKe + (l ? '/' + l.tenor : '') : 'Portofolio Eksisting'}`,
+          `────────────────────────`,
+          `• Pokok : ${formatRp(p.pokok)}`,
+          `• Jasa : ${formatRp(p.jasa)}`,
+          ...(p.denda > 0 ? [`• Denda : ${formatRp(p.denda)}`] : []),
+          ...((p.iptw || 0) > 0 ? [`• Potongan IPTW : -${formatRp(p.iptw)}`] : []),
+          ...((p.titipanDipakai || 0) > 0 ? [`• Pakai Saldo Titipan : -${formatRp(p.titipanDipakai)}`] : []),
+          ...((p.titipanMasuk || 0) > 0 ? [`• Kembalian Dititipkan : +${formatRp(p.titipanMasuk)}`] : []),
+          `*TOTAL SETORAN : ${formatRp(p.total)}* (${p.metode})`,
+          ...(isLunas ? [`Status Pinjaman : *✓ LUNAS 100% — Terima kasih atas kedisiplinannya!*`] : (an ? [`Sisa Pokok Pinjaman : *${formatRp(an.sisaPokok)}*${an.nextDue ? `\nJatuh Tempo Berikutnya : ${formatDateLongID(an.nextDue.tglJatuhTempo)} (${formatRp(an.nextDue.total)})` : ''}`] : [])),
+          ...(saldoTitip > 0 ? [`Saldo Titipan Kelompok : *${formatRp(saldoTitip)}*`] : []),
+          `────────────────────────`,
+          `Penyetor : ${p.penyetor || '-'} | Kasir : ${p.kasir || '-'}`,
+          footer
+        ].join('\n');
+        return {
+          eventType, eventLabel: isLunas ? 'Bukti Pelunasan (LUNAS)' : 'Notifikasi Selesai Setor Kasir', groupId: p.groupId, loanId: p.loanId, payId: p.id, refNo: p.noKuitansi,
+          summary: `Setoran ${g?.nama || '-'} sebesar ${formatRp(p.total)}${isLunas ? ' [LUNAS]' : ''}`,
+          fileName: `Bukti_Setoran_${(g?.nama || 'Klp').replace(/[^a-zA-Z0-9]/g, '_')}`,
+          cardTitle: isLunas ? 'BUKTI PELUNASAN PINJAMAN (LUNAS)' : 'BUKTI SETORAN ANGSURAN PINJAMAN',
+          cardSub: `No. ${p.noKuitansi} • ${formatDateLongID(p.tglSetor)} • ${fundLabel(p.sumberDana)}`,
+          rows: [
+            ['Kelompok / Nasabah', `${g?.nama || '-'} (Ds. ${g?.desa || '-'})`],
+            ['Pokok / Jasa', `${formatRp(p.pokok)} / ${formatRp(p.jasa)}`],
+            ...(an ? [['Sisa Pokok Setelah Setor', isLunas ? 'Rp 0 (LUNAS)' : formatRp(an.sisaPokok)]] : []),
+            ...(saldoTitip > 0 ? [['Saldo Titipan Kelompok', formatRp(saldoTitip)]] : [])
+          ],
+          highlightBox: { label: 'TOTAL SETORAN DITERIMA', sub: 'Terbilang: ' + terbilangRupiah(p.total), value: formatRp(p.total) },
+          sigTop: getCityNameFromSettings() + ', ' + formatDateLongID(p.tglSetor),
+          sigRoleKey: 'stafKasir', sigRole: 'Staf Kasir / Teller', sigName: p.kasir || s.pejabat?.stafKasir || '-',
+          message: msg
+        };
+      }
+
+      if (eventType === 'titipan') {
+        const g = APP_STATE.groups.find(x => x.id === ctx.groupId);
+        if (!g) return null;
+        const saldo = getGroupTitipanBalance(ctx.groupId, ctx.sumberDana || 'DBM');
+        const msg = [
+          `*${lemb}*`,
+          ctx.isRefund ? `*PEMBERITAHUAN PENGEMBALIAN SALDO TITIPAN*` : `*PEMBERITAHUAN PENERIMAAN TITIPAN KELOMPOK*`,
+          `────────────────────────`,
+          `No. Ref : ${ctx.refNo || '-'}`,
+          `Kelompok : *${g.nama}* (Ds. ${g.desa || '-'})`,
+          `Unit Dana : ${fundLabel(ctx.sumberDana || 'DBM')}`,
+          `Nominal ${ctx.isRefund ? 'Dikembalikan' : 'Disimpan'} : *${formatRp(ctx.nominal || 0)}*`,
+          `*Sisa Saldo Titipan Kini : ${formatRp(saldo)}*`,
+          footer
+        ].join('\n');
+        return {
+          eventType, eventLabel: ctx.isRefund ? 'Pengembalian Titipan' : 'Penerimaan Titipan', groupId: g.id, refNo: ctx.refNo || '',
+          summary: `${ctx.isRefund ? 'Refund' : 'Setor'} Titipan ${g.nama} ${formatRp(ctx.nominal || 0)}`,
+          fileName: `Titipan_${g.nama.replace(/[^a-zA-Z0-9]/g, '_')}`,
+          cardTitle: ctx.isRefund ? 'BUKTI PENGEMBALIAN TITIPAN' : 'BUKTI PENERIMAAN TITIPAN',
+          cardSub: `Ref: ${ctx.refNo || '-'} • ${formatDateLongID(todayISO())}`,
+          rows: [
+            ['Kelompok / Nasabah', `${g.nama} (Ds. ${g.desa || '-'})`],
+            ['Nominal Transaksi', formatRp(ctx.nominal || 0)],
+            ['Sisa Saldo Titipan', formatRp(saldo)]
+          ],
+          highlightBox: { label: 'SALDO TITIPAN AKTIF', sub: fundLabel(ctx.sumberDana || 'DBM'), value: formatRp(saldo) },
+          sigTop: getCityNameFromSettings() + ', ' + formatDateLongID(todayISO()),
+          sigRoleKey: 'stafKasir', sigRole: 'Staf Kasir / Teller', sigName: s.pejabat?.stafKasir || currentUser?.displayName || '-',
+          message: msg
+        };
+      }
+
+      if (eventType === 'spPeringatan') {
+        const l = APP_STATE.loans.find(x => x.id === ctx.loanId);
+        const rec = ctx.spRec;
+        if (!l || !rec) return null;
+        const g = APP_STATE.groups.find(x => x.id === l.groupId);
+        const rcpt = getGroupPrimaryWaContact(l.groupId);
+        const msg = [
+          `*${lemb}*`,
+          `*PEMBERITAHUAN RESMI — ${rec.level.toUpperCase()} (${rec.noSurat})*`,
+          `────────────────────────`,
+          `Yth. ${rcpt.shortRole} *${g?.nama || '-'}* (Ds. ${g?.desa || '-'})`,
+          `Berdasarkan pembukuan pinjaman SPK *${l.noSPK || l.noBAV || '-'}*, kami menerbitkan *${rec.level}* atas kewajiban angsuran yang telah jatuh tempo:`,
+          `• Tunggakan Pokok : ${formatRp(rec.tungPokok)}`,
+          `• Tunggakan Jasa : ${formatRp(rec.tungJasa)}`,
+          ...(rec.denda > 0 ? [`• Denda : ${formatRp(rec.denda)}`] : []),
+          `*• TOTAL KEWAJIBAN : ${formatRp(rec.totalTagih)}*`,
+          `• Batas Penyelesaian : *${formatHariID(rec.batasTgl)}, ${formatDateLongID(rec.batasTgl)}*`,
+          `────────────────────────`,
+          `Mohon segera melakukan penyetoran atau musyawarah penyelesaian ke Kantor ${s.namaLembaga || 'BUMDesma'} sebelum batas waktu tersebut.`,
+          footer
+        ].join('\n');
+        return {
+          eventType, eventLabel: `Surat Peringatan (${rec.level})`, groupId: l.groupId, loanId: l.id, refNo: rec.noSurat,
+          summary: `${rec.level} untuk ${g?.nama || '-'} — Tagihan ${formatRp(rec.totalTagih)}`,
+          fileName: `${rec.level.replace(/\s+/g, '_')}_${(g?.nama || 'Klp').replace(/[^a-zA-Z0-9]/g, '_')}`,
+          cardTitle: `SURAT PERINGATAN RESMI (${rec.level})`,
+          cardSub: `No. ${rec.noSurat} • Batas: ${formatDateLongID(rec.batasTgl)}`,
+          rows: [
+            ['Kelompok / Nasabah', `${g?.nama || '-'} (Ds. ${g?.desa || '-'})`],
+            ['Tunggakan Pokok / Jasa', `${formatRp(rec.tungPokok)} / ${formatRp(rec.tungJasa)}`],
+            ['Batas Penyelesaian', `${formatHariID(rec.batasTgl)}, ${formatDateLongID(rec.batasTgl)}`]
+          ],
+          highlightBox: { label: 'TOTAL KEWAJIBAN JATUH TEMPO', sub: 'Harap diselesaikan sebelum ' + formatDateLongID(rec.batasTgl), value: formatRp(rec.totalTagih) },
+          sigTop: getCityNameFromSettings() + ', ' + formatDateLongID(rec.date),
+          sigRoleKey: 'direktur', sigRole: 'Direktur BUMDesma', sigName: s.pejabat?.direktur || '-',
+          message: msg
+        };
+      }
+
+      if (eventType === 'restruktur') {
+        const l = APP_STATE.loans.find(x => x.id === ctx.loanId);
+        if (!l) return null;
+        const g = APP_STATE.groups.find(x => x.id === l.groupId);
+        const an = analyzeLoan(l);
+        const rcpt = getGroupPrimaryWaContact(l.groupId);
+        const msg = [
+          `*${lemb}*`,
+          `*PEMBERITAHUAN ADDENDUM RESTRUKTURISASI PINJAMAN*`,
+          `────────────────────────`,
+          `Yth. ${rcpt.shortRole} *${g?.nama || '-'}* (Ds. ${g?.desa || '-'})`,
+          `Penjadwalan ulang (restrukturisasi) SPK *${l.noSPK || l.noBAV || '-'}* telah resmi disetujui:`,
+          `• No. Addendum : *${ctx.noAddendum || '-'}*`,
+          `• Sisa Pokok Dijadwalkan : *${formatRp(an.sisaPokok)}*`,
+          `• Tenor Baru Tambahan : *${ctx.tenorBaru || l.tenor} Bulan* (Jasa ${ctx.jasaBaru ?? l.jasaPersen}% / bln)`,
+          ...(an.nextDue ? [`• Jatuh Tempo Baru Terdekat : *${formatDateLongID(an.nextDue.tglJatuhTempo)}* (${formatRp(an.nextDue.total)})`] : []),
+          `────────────────────────`,
+          `Mohon mematuhi jadwal angsuran baru yang telah disepakati bersama.`,
+          footer
+        ].join('\n');
+        return {
+          eventType, eventLabel: 'Addendum Restrukturisasi', groupId: l.groupId, loanId: l.id, refNo: ctx.noAddendum || l.noSPK,
+          summary: `Restrukturisasi ${g?.nama || '-'} (${ctx.tenorBaru} bln baru)`,
+          fileName: `Addendum_Restruktur_${(g?.nama || 'Klp').replace(/[^a-zA-Z0-9]/g, '_')}`,
+          cardTitle: 'PERSETUJUAN RESTRUKTURISASI PINJAMAN',
+          cardSub: `Addendum: ${ctx.noAddendum || '-'} • SPK: ${l.noSPK || '-'}`,
+          rows: [
+            ['Kelompok / Nasabah', `${g?.nama || '-'} (Ds. ${g?.desa || '-'})`],
+            ['Sisa Pokok Dijadwalkan', formatRp(an.sisaPokok)],
+            ['Skema Baru', `${ctx.tenorBaru} Bulan • Jasa ${ctx.jasaBaru}% / bln`]
+          ],
+          highlightBox: { label: 'ANGSURAN BARU TERDEKAT', sub: an.nextDue ? 'Jatuh Tempo: ' + formatDateLongID(an.nextDue.tglJatuhTempo) : '-', value: formatRp(an.nextDue?.total || 0) },
+          sigTop: getCityNameFromSettings() + ', ' + formatDateLongID(todayISO()),
+          sigRoleKey: 'direktur', sigRole: 'Direktur BUMDesma', sigName: s.pejabat?.direktur || '-',
+          message: msg
+        };
+      }
+
+      if (eventType === 'skPenetapan') {
+        const sk = (APP_STATE.skPenetapanList || []).find(x => x.id === ctx.skId);
+        if (!sk) return null;
+        const loans = (sk.loanIds || []).map(id => APP_STATE.loans.find(x => x.id === id)).filter(Boolean);
+        return { isMultiSk: true, sk, loans };
+      }
+
+      return null;
+    }
+
+    async function triggerAutoWaEvent(eventType, ctx = {}) {
+      const ds = getDigitalSignConfig();
+      const wa = ds.waAuto || {};
+      if (!wa.enabled) return;
+
+      const trigKeyMap = {
+        pengajuan: 'pengajuan',
+        jadwalVerif: 'jadwalVerif',
+        hasilVerif: 'hasilVerif',
+        skPenetapan: 'skPenetapan',
+        jadwalCair: 'jadwalCair',
+        berkasSiapCair: 'jadwalCair',
+        pencairan: 'pencairan',
+        setoran: 'setoran',
+        titipan: 'titipan',
+        spPeringatan: 'spRestruktur',
+        restruktur: 'spRestruktur'
+      };
+      const trigKey = trigKeyMap[eventType] || eventType;
+      if (wa.triggers && wa.triggers[trigKey] === false) return;
+
+      const built = buildAutoWaPayload(eventType, ctx);
+      if (!built) return;
+
+      // Khusus SK Penetapan (bisa terdiri dari banyak kelompok)
+      if (built.isMultiSk) {
+        const { sk, loans } = built;
+        const isGw = wa.mode === 'GATEWAY_AUTO' && !!wa.gatewayToken;
+        if (isGw) {
+          let sentCnt = 0;
+          for (const ln of loans) {
+            const g = APP_STATE.groups.find(x => x.id === ln.groupId);
+            const rcpt = getGroupPrimaryWaContact(ln.groupId);
+            const msg = [
+              `*${(APP_STATE.settings.namaLembaga || 'BUMDESMA LKD').toUpperCase()}*`,
+              `*PEMBERITAHUAN SK PENETAPAN PENDANAAN*`,
+              `────────────────────────`,
+              `Yth. ${rcpt.shortRole} *${g?.nama || '-'}* (Ds. ${g?.desa || '-'})`,
+              `Kelompok Anda resmi ditetapkan sebagai penerima pendanaan pada SK Nomor *${sk.noSK}* (${formatDateLongID(sk.tglSK)}):`,
+              `• Plafon Ditetapkan : *${formatRp(ln.plafonDisetujui)}* (${ln.tenor} bln)`,
+              ...(sk.tglRencanaCair ? [`• Rencana Pencairan : *${formatDateLongID(sk.tglRencanaCair)}* (${sk.jamRencanaCair || '09.00 WIB'}) di ${sk.lokasiRencanaCair || 'Kantor BUMDesma'}`] : []),
+              `────────────────────────`,
+              `Mohon mempersiapkan KTP asli & berkas kelengkapan pencairan.`
+            ].join('\n');
+            if (rcpt.phone) {
+              const res = await sendViaWaGatewayAPI(rcpt.phone, msg);
+              addWaNotifLog({ eventType: 'skPenetapan', eventLabel: 'SK Penetapan Pendanaan', groupId: ln.groupId, loanId: ln.id, groupNama: g?.nama, recipientName: rcpt.name, phone: rcpt.rawHp, status: res.ok ? 'TERKIRIM_GATEWAY' : 'GAGAL_GATEWAY', refNo: sk.noSK, summary: `SK ${sk.noSK} (${formatRp(ln.plafonDisetujui)})`, message: msg });
+              if (res.ok) sentCnt++;
+            } else {
+              addWaNotifLog({ eventType: 'skPenetapan', eventLabel: 'SK Penetapan Pendanaan', groupId: ln.groupId, loanId: ln.id, groupNama: g?.nama, recipientName: rcpt.name, phone: '', status: 'NO_HP_KOSONG', refNo: sk.noSK, summary: `SK ${sk.noSK} (${formatRp(ln.plafonDisetujui)})`, message: msg });
+            }
+          }
+          if (sentCnt > 0) showToast(`✓ Auto-WA SK Penetapan otomatis terkirim ke ${sentCnt}/${loans.length} Ketua Kelompok!`);
+        } else {
+          loans.forEach(ln => {
+            const g = APP_STATE.groups.find(x => x.id === ln.groupId);
+            const rcpt = getGroupPrimaryWaContact(ln.groupId);
+            addWaNotifLog({ eventType: 'skPenetapan', eventLabel: 'SK Penetapan Pendanaan', groupId: ln.groupId, loanId: ln.id, groupNama: g?.nama, recipientName: rcpt.name, phone: rcpt.rawHp, status: rcpt.phone ? 'MENUNGGU' : 'NO_HP_KOSONG', refNo: sk.noSK, summary: `SK ${sk.noSK} (${formatRp(ln.plafonDisetujui)})`, message: `SK Penetapan ${sk.noSK} — ${g?.nama} (${formatRp(ln.plafonDisetujui)})` });
+          });
+          setTimeout(() => openWaShareSkPenetapan(sk.id), 220);
+        }
+        return;
+      }
+
+      const rcpt = getGroupPrimaryWaContact(built.groupId);
+      const isGw = wa.mode === 'GATEWAY_AUTO' && !!wa.gatewayToken;
+
+      if (isGw && rcpt.phone) {
+        const res = await sendViaWaGatewayAPI(rcpt.phone, built.message);
+        const log = addWaNotifLog({
+          eventType: built.eventType, eventLabel: built.eventLabel, groupId: built.groupId, loanId: built.loanId, payId: built.payId,
+          groupNama: rcpt.group?.nama || '-', recipientName: rcpt.name, phone: rcpt.rawHp,
+          status: res.ok ? 'TERKIRIM_GATEWAY' : 'GAGAL_GATEWAY', refNo: built.refNo, summary: built.summary, message: built.message
+        });
+        if (res.ok) {
+          // Opsional kirim tembusan ke Sekretaris & Bendahara
+          if (wa.copyToPengurusKelompok && rcpt.extraContacts.length > 0) {
+            for (const ex of rcpt.extraContacts) {
+              await sendViaWaGatewayAPI(ex.phone, built.message);
+            }
+          }
+          showToast(`✓ Notifikasi WA otomatis terkirim ke ${rcpt.shortRole} ${rcpt.group?.nama || ''} (${rcpt.rawHp})!`);
+          return;
+        }
+        showToast(`WA Gateway gagal (${res.error}) — dialihkan ke mode 1-Klik manual.`, 'warning');
+        built.waLogId = log.id;
+        if (!ctx.deferPopup) setTimeout(() => openWhatsAppShareModal(built), 260);
+        return;
+      }
+
+      // Mode 1-Klik Gratis (atau nomor HP kosong di database)
+      const log = addWaNotifLog({
+        eventType: built.eventType, eventLabel: built.eventLabel, groupId: built.groupId, loanId: built.loanId, payId: built.payId,
+        groupNama: rcpt.group?.nama || '-', recipientName: rcpt.name, phone: rcpt.rawHp,
+        status: rcpt.phone ? 'MENUNGGU' : 'NO_HP_KOSONG', refNo: built.refNo, summary: built.summary, message: built.message
+      });
+      built.waLogId = log.id;
+
+      if (!ctx.deferPopup) {
+        setTimeout(() => openWhatsAppShareModal(built), 220);
+      }
+    }
+
+    function quickSendPaymentWaToKetua(payId) {
+      const built = buildAutoWaPayload('setoran', { payId });
+      if (!built) return;
+      const rcpt = getGroupPrimaryWaContact(built.groupId);
+      if (!rcpt.phone) {
+        openWaSharePayment(payId);
+        return;
+      }
+      window.open(`https://wa.me/${rcpt.phone}?text=${encodeURIComponent(built.message)}`, '_blank', 'noopener');
+      const existingLog = (APP_STATE.waNotifLogs || []).find(x => x.payId === payId);
+      if (existingLog) { existingLog.status = 'DIBUKA_WA'; existingLog.sentAt = nowTimestamp(); saveState(); updateWaNotifBellBadge(); }
+      else addWaNotifLog({ eventType: 'setoran', eventLabel: built.eventLabel, groupId: built.groupId, payId, groupNama: rcpt.group?.nama, recipientName: rcpt.name, phone: rcpt.rawHp, status: 'DIBUKA_WA', refNo: built.refNo, summary: built.summary, message: built.message });
+      showToast(`Membuka WhatsApp ${rcpt.shortRole} ${rcpt.group?.nama || ''} (${rcpt.rawHp})...`);
+    }
+
+    // --- Scanner Otomatis Tagihan Jatuh Tempo & Belum Setor (Kelompok & Perorangan) ---
+    function getDueAndOverdueNotifications(fundFilter = 'ALL') {
+      ensureV24Defaults();
+      const wa = getDigitalSignConfig().waAuto || {};
+      const daysAhead = Number(wa.reminderDaysBefore ?? 3);
+      const today = todayISO();
+      const sentTodaySet = new Set(
+        (APP_STATE.waNotifLogs || [])
+          .filter(x => x.date === today && ['tagihan_telat', 'tagihan_hmin'].includes(x.eventType) && ['TERKIRIM_GATEWAY', 'DIBUKA_WA'].includes(x.status))
+          .map(x => x.loanId)
+      );
+
+      const overdue = [];
+      const upcoming = [];
+
+      (APP_STATE.loans || []).forEach(l => {
+        if (l.status !== 'AKTIF') return;
+        if (fundFilter !== 'ALL' && l.sumberDana !== fundFilter) return;
+        const an = analyzeLoan(l);
+        if (!an.nextDue) return;
+        const g = APP_STATE.groups.find(x => x.id === l.groupId);
+        const rcpt = getGroupPrimaryWaContact(l.groupId);
+        const diffToDue = daysDiff(today, an.nextDue.tglJatuhTempo); // <0 = lewat JT, 0 = hari ini, >0 = H-sekian
+        const item = {
+          loan: l,
+          group: g,
+          an,
+          rcpt,
+          diffToDue,
+          isOverdue: an.hariTerlambat > 0 || diffToDue < 0,
+          daysLate: Math.max(an.hariTerlambat, diffToDue < 0 ? Math.abs(diffToDue) : 0),
+          sentToday: sentTodaySet.has(l.id)
+        };
+        if (item.isOverdue) overdue.push(item);
+        else if (diffToDue >= 0 && diffToDue <= daysAhead) upcoming.push(item);
+      });
+
+      overdue.sort((a, b) => b.daysLate - a.daysLate);
+      upcoming.sort((a, b) => a.diffToDue - b.diffToDue);
+      return { overdue, upcoming, daysAhead };
+    }
+
+    function updateWaNotifBellBadge() {
+      const badge = document.getElementById('wa-notif-bell-badge');
+      if (!badge || !APP_STATE) return;
+      const { overdue, upcoming } = getDueAndOverdueNotifications('ALL');
+      const unsentDue = overdue.filter(x => !x.sentToday).length + upcoming.filter(x => !x.sentToday).length;
+      const pendingLogs = (APP_STATE.waNotifLogs || []).filter(x => x.status === 'MENUNGGU' && x.date === todayISO()).length;
+      const total = unsentDue + pendingLogs;
+      if (total > 0) {
+        badge.textContent = total > 99 ? '99+' : String(total);
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function buildDueReminderMessage(item) {
+      const { loan: l, group: g, an, rcpt, isOverdue, daysLate, diffToDue } = item;
+      const s = APP_STATE.settings || {};
+      const saldoTitip = getGroupTitipanBalance(l.groupId, l.sumberDana);
+      const header = isOverdue
+        ? `*PEMBERITAHUAN TAGIHAN LEWAT JATUH TEMPO (${daysLate} HARI)*`
+        : (diffToDue === 0 ? `*PENGINGAT JATUH TEMPO ANGSURAN HARI INI*` : `*PENGINGAT JATUH TEMPO ANGSURAN (H-${diffToDue})*`);
+      return [
+        `*${(s.namaLembaga || 'BUMDESMA LKD').toUpperCase()}*`,
+        header,
+        `────────────────────────`,
+        `Yth. ${rcpt.shortRole} & Anggota *${g?.nama || '-'}* (Ds. ${g?.desa || '-'})`,
+        `No. SPK : ${l.noSPK || l.noBAV || '-'}`,
+        `Unit Dana : ${fundLabel(l.sumberDana)}`,
+        `Angsuran Ke : *#${an.nextDue?.ke || '-'} / ${l.tenor}*`,
+        `Jatuh Tempo : *${formatDateLongID(an.nextDue?.tglJatuhTempo)}*${isOverdue ? ` *(Terlambat ${daysLate} hari)*` : ''}`,
+        `────────────────────────`,
+        `• Pokok : ${formatRp(an.nextDue?.pokok || 0)}`,
+        `• Jasa : ${formatRp(an.nextDue?.jasa || 0)}`,
+        `*• TOTAL TAGIHAN : ${formatRp(an.nextDue?.total || 0)}*`,
+        `• Sisa Pokok Berjalan : ${formatRp(an.sisaPokok)}`,
+        ...(saldoTitip > 0 ? [`• Saldo Titipan Tersedia : ${formatRp(saldoTitip)} (bisa langsung dipakai)`] : []),
+        `────────────────────────`,
+        isOverdue
+          ? `Kami mencatat angsuran tersebut *belum disetor* setelah tanggal jatuh tempo. Mohon segera menyetor ke Loket Kasir ${s.namaLembaga || 'BUMDesma'} agar tidak terkena denda berlanjut & menjaga kelayakan pinjaman berikutnya.`
+          : `Mohon mempersiapkan setoran angsuran tepat waktu ke Loket Kasir ${s.namaLembaga || 'BUMDesma'}. Terima kasih atas kerja samanya.`
+      ].join('\n');
+    }
+
+    async function sendDueReminderSingle(loanId, useGatewayIfAvailable = true) {
+      const { overdue, upcoming } = getDueAndOverdueNotifications('ALL');
+      const item = [...overdue, ...upcoming].find(x => x.loan.id === loanId);
+      if (!item) { openWaShareTagihan(loanId); return; }
+      const msg = buildDueReminderMessage(item);
+      const ds = getDigitalSignConfig();
+      const wa = ds.waAuto || {};
+      const evType = item.isOverdue ? 'tagihan_telat' : 'tagihan_hmin';
+      const evLbl = item.isOverdue ? `Tagihan Lewat JT (${item.daysLate} hr)` : `Pengingat JT (H-${item.diffToDue})`;
+
+      if (useGatewayIfAvailable && wa.mode === 'GATEWAY_AUTO' && wa.gatewayToken && item.rcpt.phone) {
+        const res = await sendViaWaGatewayAPI(item.rcpt.phone, msg);
+        addWaNotifLog({ eventType: evType, eventLabel: evLbl, groupId: item.loan.groupId, loanId: item.loan.id, groupNama: item.group?.nama, recipientName: item.rcpt.name, phone: item.rcpt.rawHp, status: res.ok ? 'TERKIRIM_GATEWAY' : 'GAGAL_GATEWAY', refNo: item.loan.noSPK || item.loan.noBAV, summary: `Tagihan ${formatRp(item.an.nextDue?.total || 0)}`, message: msg });
+        if (res.ok) {
+          showToast(`✓ Tagihan WA terkirim otomatis ke ${item.group?.nama} (${item.rcpt.rawHp})!`);
+          openWaNotificationCenterModal('tagihan');
+          return;
+        }
+        showToast(`Gateway gagal (${res.error}), membuka WA manual...`, 'warning');
+      }
+
+      if (item.rcpt.phone) {
+        window.open(`https://wa.me/${item.rcpt.phone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+        addWaNotifLog({ eventType: evType, eventLabel: evLbl, groupId: item.loan.groupId, loanId: item.loan.id, groupNama: item.group?.nama, recipientName: item.rcpt.name, phone: item.rcpt.rawHp, status: 'DIBUKA_WA', refNo: item.loan.noSPK || item.loan.noBAV, summary: `Tagihan ${formatRp(item.an.nextDue?.total || 0)}`, message: msg });
+        showToast(`Membuka WA Tagihan untuk ${item.rcpt.shortRole} ${item.group?.nama} (${item.rcpt.rawHp})...`);
+        openWaNotificationCenterModal('tagihan');
+      } else {
+        openWaShareTagihan(loanId);
+      }
+    }
+
+    async function sendAllDueRemindersBatch() {
+      const ds = getDigitalSignConfig();
+      const wa = ds.waAuto || {};
+      const { overdue, upcoming } = getDueAndOverdueNotifications(globalFundFilter);
+      const targets = [...overdue, ...upcoming].filter(x => !x.sentToday && !!x.rcpt.phone);
+      if (targets.length === 0) {
+        showToast('Tidak ada tagihan jatuh tempo yang belum dikirim (atau nomor HP belum terisi di Database).', 'info');
+        return;
+      }
+      if (!(wa.mode === 'GATEWAY_AUTO' && wa.gatewayToken)) {
+        showToast('Pengiriman massal otomatis 1-klik membutuhkan Mode WA Gateway API (Fonnte/Wablas). Untuk mode Gratis, klik tombol "Kirim WA" pada masing-masing baris.', 'warning');
+        return;
+      }
+      showToast(`Mengirim ${targets.length} notifikasi tagihan WA otomatis...`, 'info');
+      let okCnt = 0;
+      for (const item of targets) {
+        const msg = buildDueReminderMessage(item);
+        const evType = item.isOverdue ? 'tagihan_telat' : 'tagihan_hmin';
+        const evLbl = item.isOverdue ? `Tagihan Lewat JT (${item.daysLate} hr)` : `Pengingat JT (H-${item.diffToDue})`;
+        const res = await sendViaWaGatewayAPI(item.rcpt.phone, msg);
+        addWaNotifLog({ eventType: evType, eventLabel: evLbl, groupId: item.loan.groupId, loanId: item.loan.id, groupNama: item.group?.nama, recipientName: item.rcpt.name, phone: item.rcpt.rawHp, status: res.ok ? 'TERKIRIM_GATEWAY' : 'GAGAL_GATEWAY', refNo: item.loan.noSPK || item.loan.noBAV, summary: `Tagihan ${formatRp(item.an.nextDue?.total || 0)}`, message: msg });
+        if (res.ok) okCnt++;
+      }
+      showToast(`✓ Selesai! ${okCnt}/${targets.length} notifikasi tagihan WA berhasil terkirim otomatis!`);
+      openWaNotificationCenterModal('tagihan');
+    }
+
+    function resendWaLogEntry(logId) {
+      const log = (APP_STATE.waNotifLogs || []).find(x => x.id === logId);
+      if (!log) return;
+      const rcpt = getGroupPrimaryWaContact(log.groupId);
+      const phone = formatPhoneForWA(log.phone || rcpt.rawHp);
+      if (phone) {
+        window.open(`https://wa.me/${phone}?text=${encodeURIComponent(log.message)}`, '_blank', 'noopener');
+        log.status = 'DIBUKA_WA';
+        log.phone = log.phone || rcpt.rawHp;
+        log.sentAt = nowTimestamp();
+        saveState();
+        updateWaNotifBellBadge();
+        showToast(`Membuka WA untuk ${log.groupNama} (${log.phone})...`);
+        openWaNotificationCenterModal('riwayat');
+      } else {
+        openWhatsAppShareModal({
+          waLogId: log.id,
+          groupId: log.groupId,
+          cardTitle: log.eventLabel.toUpperCase(),
+          cardSub: `${log.groupNama} • ${log.refNo || log.date}`,
+          rows: [['Kelompok / Nasabah', log.groupNama], ['Jenis Notifikasi', log.eventLabel], ['Ringkasan', log.summary || '-']],
+          sigRoleKey: 'direktur', sigRole: 'Direktur BUMDesma', sigName: APP_STATE.settings.pejabat?.direktur || '-',
+          message: log.message
+        });
+      }
+    }
+
+    let waCenterActiveTab = 'tagihan';
+    function openWaNotificationCenterModal(tab = 'tagihan') {
+      waCenterActiveTab = tab || 'tagihan';
+      ensureV24Defaults();
+      const ds = getDigitalSignConfig();
+      const wa = ds.waAuto || {};
+      const isGw = wa.enabled && wa.mode === 'GATEWAY_AUTO' && !!wa.gatewayToken;
+      const { overdue, upcoming, daysAhead } = getDueAndOverdueNotifications(globalFundFilter);
+      const dueAll = [...overdue, ...upcoming];
+      const logs = APP_STATE.waNotifLogs || [];
+      const pendingLogsCount = logs.filter(x => x.status === 'MENUNGGU').length;
+
+      // Juga ambil anggota menunggak per individu (dari LPP Detail Anggota)
+      const memberMacetRows = typeof buildLppDetailAnggotaRows === 'function'
+        ? buildLppDetailAnggotaRows(globalFundFilter, todayISO()).rows.filter(r => r.statusAnggota === 'NUNGGAK' || r.statusAnggota === 'KURANG')
+        : [];
+
+      const statusPill = (st) => {
+        if (st === 'TERKIRIM_GATEWAY') return '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9.5px] font-bold">✓ Terkirim Auto</span>';
+        if (st === 'DIBUKA_WA') return '<span class="px-2 py-0.5 rounded-full bg-green-100 text-green-800 text-[9.5px] font-bold">✓ Dikirim WA</span>';
+        if (st === 'NO_HP_KOSONG') return '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[9.5px] font-bold">No. HP Kosong</span>';
+        if (st === 'GAGAL_GATEWAY') return '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[9.5px] font-bold">Gagal API</span>';
+        return '<span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[9.5px] font-bold">Menunggu Kirim</span>';
+      };
+
+      const body = `
+        <div class="space-y-4 text-xs">
+          <!-- BAR STATUS MODE WA OTOMATIS -->
+          <div class="p-3.5 rounded-2xl ${isGw ? 'bg-emerald-50 border-emerald-200 text-emerald-950' : 'bg-green-50/80 border-green-200 text-green-950'} border flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="font-extrabold text-sm flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full ${wa.enabled ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+                <span>Mode Notifikasi WA: ${!wa.enabled ? 'Nonaktif' : isGw ? `Auto-Kirim Penuh (${wa.gatewayProvider} API)` : 'Pop-Up 1-Klik Gratis (WhatsApp Web / HP)'}</span>
+              </div>
+              <div class="text-[11px] opacity-85 mt-0.5">Otomatis mengambil nomor HP <b>Ketua Kelompok / Pemohon Perorangan</b> dari Database Nasabah pada setiap Pengajuan, Verifikasi, Jadwal Cair, Pencairan, Setoran, SP &amp; Tagihan.</div>
+            </div>
+            <button type="button" onclick="closeModal(); pengaturanActiveTab='ttd_cap'; navigate('pengaturan')" class="px-3 py-1.5 rounded-xl bg-white hover:bg-green-100 border border-green-300 text-green-900 font-bold text-[11px] shrink-0">Atur Mode &amp; Gateway ⚙️</button>
+          </div>
+
+          <!-- NAVIGASI TAB PUSAT WA -->
+          <div class="inline-flex flex-wrap p-1 rounded-xl bg-slate-100 border gap-1 font-bold">
+            <button type="button" onclick="openWaNotificationCenterModal('tagihan')" class="px-3 py-1.5 rounded-lg transition ${waCenterActiveTab==='tagihan' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}">
+              1. Tagihan Lewat JT &amp; H-${daysAhead} (${dueAll.length})
+            </button>
+            <button type="button" onclick="openWaNotificationCenterModal('anggota')" class="px-3 py-1.5 rounded-lg transition ${waCenterActiveTab==='anggota' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}">
+              2. Tagihan Per Anggota Macet (${memberMacetRows.length})
+            </button>
+            <button type="button" onclick="openWaNotificationCenterModal('riwayat')" class="px-3 py-1.5 rounded-lg transition ${waCenterActiveTab==='riwayat' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}">
+              3. Antrean &amp; Riwayat Auto-WA (${logs.length}${pendingLogsCount > 0 ? ` • ${pendingLogsCount} baru` : ''})
+            </button>
+          </div>
+
+          ${waCenterActiveTab === 'tagihan' ? `
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap gap-2">
+                  <span class="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 font-bold">Lewat Jatuh Tempo: ${overdue.length}</span>
+                  <span class="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 font-bold">Hari Ini / H-${daysAhead}: ${upcoming.length}</span>
+                </div>
+                ${dueAll.length > 0 ? `
+                  <button type="button" onclick="sendAllDueRemindersBatch()" class="px-3.5 py-1.5 rounded-xl ${isGw ? 'bg-emerald-700 hover:bg-emerald-800 text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'} font-bold text-[11px] transition">
+                    ${isGw ? '⚡ Kirim Semua Otomatis (Batch Gateway)' : 'Kirim Batch (Butuh WA Gateway)'}
+                  </button>
+                ` : ''}
+              </div>
+
+              <div class="border rounded-xl overflow-hidden bg-white">
+                <table class="w-full text-[11px] text-left">
+                  <thead class="bg-slate-100 uppercase">
+                    <tr>
+                      <th class="p-2.5">Kelompok / Perorangan</th>
+                      <th class="p-2.5">Ketua &amp; No. WA Database</th>
+                      <th class="p-2.5 text-center">Jatuh Tempo</th>
+                      <th class="p-2.5 text-right">Tagihan</th>
+                      <th class="p-2.5 text-right">Aksi Kirim WA</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y">
+                    ${dueAll.length === 0 ? `
+                      <tr><td colspan="5" class="p-6 text-center text-emerald-700 font-bold">✓ Luar biasa! Tidak ada kelompok/perorangan yang menunggak atau jatuh tempo dalam ${daysAhead} hari ke depan.</td></tr>
+                    ` : dueAll.map((it, idx) => `
+                      <tr class="${it.isOverdue ? 'bg-rose-50/35' : 'bg-amber-50/25'}">
+                        <td class="p-2.5">
+                          <div class="font-bold text-slate-900">${it.group?.nama || '-'}</div>
+                          <div class="text-[10px] text-slate-500">Ds. ${it.group?.desa || '-'} • ${it.loan.noSPK || it.loan.noBAV || '-'}</div>
+                        </td>
+                        <td class="p-2.5">
+                          <div class="font-semibold text-slate-800">${it.rcpt.name}</div>
+                          ${it.rcpt.phone
+                            ? `<div class="font-mono text-[10px] text-emerald-700 font-bold">${it.rcpt.rawHp}</div>`
+                            : `<div class="flex items-center gap-1 mt-1">
+                                 <input id="quick-hp-${idx}" type="tel" placeholder="Isi No. HP 08xxx" class="w-28 px-2 py-0.5 rounded border text-[10px] font-mono bg-white" />
+                                 <button type="button" onclick="saveQuickPhoneInline('${it.loan.groupId}', 'quick-hp-${idx}', 'tagihan')" class="px-1.5 py-0.5 rounded bg-amber-600 text-white text-[9.5px] font-bold">Simpan</button>
+                               </div>`}
+                        </td>
+                        <td class="p-2.5 text-center">
+                          <div class="font-bold ${it.isOverdue ? 'text-rose-700' : 'text-amber-800'}">${it.isOverdue ? `Telat ${it.daysLate} hari` : (it.diffToDue === 0 ? 'Hari Ini!' : `H-${it.diffToDue}`)}</div>
+                          <div class="text-[10px] text-slate-500">Angs #${it.an.nextDue?.ke} • ${formatDateID(it.an.nextDue?.tglJatuhTempo)}</div>
+                        </td>
+                        <td class="p-2.5 text-right font-extrabold tabular-nums text-slate-900">${formatRp(it.an.nextDue?.total || 0)}</td>
+                        <td class="p-2.5 text-right whitespace-nowrap space-x-1">
+                          ${it.sentToday ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9.5px] font-bold">✓ Terkirim</span>' : ''}
+                          <button type="button" onclick="sendDueReminderSingle('${it.loan.id}', true)" class="px-2.5 py-1 rounded-lg bg-green-600 hover:bg-green-700 text-white font-bold text-[10.5px] transition">${it.sentToday ? 'Kirim Lagi' : 'Kirim WA'}</button>
+                          <button type="button" onclick="openWaShareTagihan('${it.loan.id}')" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border text-slate-700 font-semibold text-[10.5px]" title="Buka Kartu PNG & Pilihan Anggota/Grup">PNG</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : waCenterActiveTab === 'anggota' ? `
+            <div class="space-y-2.5">
+              <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-[11px]">
+                Menampilkan <b>${memberMacetRows.length} anggota individu</b> yang tercatat belum setor / kurang setor dari jadwal angsuran berjalan. Klik <b>Tagih WA</b> untuk mengirim pesan langsung ke HP anggota atau Ketua Kelompok.
+              </div>
+              <div class="border rounded-xl overflow-hidden bg-white max-h-[52vh] overflow-y-auto">
+                <table class="w-full text-[11px] text-left">
+                  <thead class="bg-slate-100 uppercase sticky top-0">
+                    <tr>
+                      <th class="p-2.5">Nama Anggota &amp; Kelompok</th>
+                      <th class="p-2.5">No. HP</th>
+                      <th class="p-2.5 text-center">Status</th>
+                      <th class="p-2.5 text-right">Tunggakan Est.</th>
+                      <th class="p-2.5 text-right">Aksi WA</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y">
+                    ${memberMacetRows.length === 0 ? `
+                      <tr><td colspan="5" class="p-6 text-center text-emerald-700 font-bold">✓ Tidak ada tunggakan per individu anggota yang terdeteksi.</td></tr>
+                    ` : memberMacetRows.slice(0, 60).map(r => `
+                      <tr>
+                        <td class="p-2.5">
+                          <div class="font-bold text-slate-900">${r.nama}</div>
+                          <div class="text-[10px] text-slate-500">${r.groupNama} (Ds. ${r.desa})</div>
+                        </td>
+                        <td class="p-2.5 font-mono text-[10.5px] ${r.hp ? 'text-emerald-700 font-bold' : 'text-slate-400'}">${r.hp || 'Belum diisi'}</td>
+                        <td class="p-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[9.5px] font-bold ${r.statusAnggota==='NUNGGAK' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-900'}">${r.statusAnggota}</span></td>
+                        <td class="p-2.5 text-right font-extrabold text-rose-700 tabular-nums">${formatRp(r.tunggakanTotal || 0)}</td>
+                        <td class="p-2.5 text-right">
+                          <button type="button" onclick="openWaShareMemberTunggakan('${r.loanId}', ${r.memberIdx})" class="px-2.5 py-1 rounded-lg bg-green-600 hover:bg-green-700 text-white font-bold text-[10.5px]">Tagih WA</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : `
+            <div class="border rounded-xl overflow-hidden bg-white max-h-[54vh] overflow-y-auto">
+              <table class="w-full text-[11px] text-left">
+                <thead class="bg-slate-100 uppercase sticky top-0">
+                  <tr>
+                    <th class="p-2.5">Waktu &amp; Jenis Notifikasi</th>
+                    <th class="p-2.5">Kelompok / Penerima</th>
+                    <th class="p-2.5">Ringkasan</th>
+                    <th class="p-2.5 text-center">Status</th>
+                    <th class="p-2.5 text-right">Kirim / Ulang</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y">
+                  ${logs.length === 0 ? `
+                    <tr><td colspan="5" class="p-6 text-center text-slate-400">Belum ada riwayat notifikasi WA. Setiap Pengajuan, Verifikasi, Jadwal Cair, Pencairan, Setoran &amp; SP akan tercatat otomatis di sini.</td></tr>
+                  ` : logs.slice(0, 80).map(lg => `
+                    <tr>
+                      <td class="p-2.5">
+                        <div class="font-bold text-slate-900">${lg.eventLabel}</div>
+                        <div class="text-[10px] text-slate-500">${lg.timestamp}</div>
+                      </td>
+                      <td class="p-2.5">
+                        <div class="font-semibold text-slate-800">${lg.groupNama}</div>
+                        <div class="font-mono text-[10px] text-slate-500">${lg.recipientName}${lg.phone ? ' • ' + lg.phone : ''}</div>
+                      </td>
+                      <td class="p-2.5 text-slate-600 max-w-[200px] truncate" title="${escapeHtmlAttr(lg.summary)}">${lg.summary || '-'}</td>
+                      <td class="p-2.5 text-center">${statusPill(lg.status)}</td>
+                      <td class="p-2.5 text-right">
+                        <button type="button" onclick="resendWaLogEntry('${lg.id}')" class="px-2.5 py-1 rounded-lg bg-green-600 hover:bg-green-700 text-white font-bold text-[10.5px]">Kirim WA</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          `}
+        </div>
+      `;
+
+      openModal(
+        '<i data-lucide="bell-ring" class="w-4 h-4 text-green-400"></i> Pusat Notifikasi WA Otomatis &amp; Tagihan Jatuh Tempo',
+        body,
+        `<button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Tutup</button>`,
+        'max-w-5xl'
+      );
     }
 
 
