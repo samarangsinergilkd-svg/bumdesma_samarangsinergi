@@ -267,7 +267,26 @@
       body.print-a4 tfoot { display: table-row-group; }
       body.print-a4 tr { page-break-inside: avoid; break-inside: avoid; }
       body.print-a4 .tabular-nums { font-variant-numeric: tabular-nums; }
-      body.print-a4 .kartu-setoran-onepage { page-break-inside: avoid; break-inside: avoid; }
+      body.print-a4 .kartu-setoran-onepage {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+        font-size: 8.2pt !important;
+        line-height: 1.18 !important;
+      }
+      body.print-a4 .kartu-setoran-onepage table.print-table {
+        margin-top: 0 !important;
+        margin-bottom: 5px !important;
+        font-size: 7.6pt !important;
+        line-height: 1.15 !important;
+      }
+      body.print-a4 .kartu-setoran-onepage table.print-table th,
+      body.print-a4 .kartu-setoran-onepage table.print-table td {
+        padding: 1.8px 3.5px !important;
+        border: 1px solid #0f172a !important;
+      }
+      body.print-a4 .kartu-setoran-onepage .ks-blank-row {
+        height: 13px !important;
+      }
 
       body.print-a4 .a4-report-print-wrap table,
       body.print-a4 .upk-book-table {
@@ -902,6 +921,18 @@
       </div>
 
       <div class="p-5 space-y-3 text-xs">
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <label for="print-paper-size-select" class="font-extrabold text-slate-800 block text-[11px]">Ukuran Kertas Cetak</label>
+            <div id="print-paper-margin-info" class="text-[10px] text-slate-500">A4 (210 × 297 mm) • Margin otomatis 1,5 cm (Narasi 2/2/2,5/3,5 cm)</div>
+          </div>
+          <select id="print-paper-size-select" onchange="setActivePrintPaperSize(this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-900 text-xs">
+            <option value="A4">A4 (210 × 297 mm)</option>
+            <option value="F4">F4 / Folio (215 × 330 mm)</option>
+            <option value="LETTER">Letter / Kuarto (216 × 279 mm)</option>
+            <option value="LEGAL">Legal (216 × 356 mm)</option>
+          </select>
+        </div>
         <p class="text-slate-600">Pilih format tanda tangan dan stempel yang ingin digunakan pada berkas ini:</p>
 
         <div id="print-sign-warn-box" class="hidden p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
@@ -983,17 +1014,20 @@
               </div>
             </div>
             <div class="pt-1 hidden sm:block">
-              <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight leading-snug">Platform Akuntansi &amp; Perguliran BUMDesma Eks-PNPM</h2>
-              <p class="text-xs text-slate-300 mt-2.5 leading-relaxed">Dirancang khusus untuk BUMDesma LKD hasil transformasi UPK PNPM-MPd: migrasi 1-klik dari Excel UPK, <i>Cut-Off</i> Tutup Buku tahunan, pemisahan <b>DBM &amp; Dana LKD</b>, serta audit sinkronisasi 6-titik otomatis.</p>
+              <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight leading-snug">Sistem Pembukuan &amp; Pinjaman BUMDesma LKD</h2>
+              <p class="text-xs text-slate-300 mt-2 leading-relaxed">Kelola pencairan, loket kasir, 6 buku harian kas/bank, LPP, dan laporan keuangan DBM &amp; LKD dalam satu aplikasi.</p>
             </div>
           </div>
 
           <div class="hidden lg:block mt-8 pt-5 border-t border-white/10 space-y-2 text-[11px] text-slate-300">
             <div class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Wizard Setup Awal, Smart Impor Excel UPK &amp; Tutup Buku 2026→2027</span></div>
             <div class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span><span>Multi-User RBAC, SPK, Kartu Setoran &amp; Neraca Form 84.E Balance</span></div>
-            <div class="pt-3 flex items-center justify-between text-[10px] text-slate-400">
-              <span>Arsitektur &amp; Desain Khas</span>
-              <b class="text-amber-300 tracking-wide">ASLAM DIGIARTHA</b>
+            <div class="pt-3 flex flex-col gap-0.5 text-[10px] text-slate-400">
+              <div class="flex items-center justify-between">
+                <span>Arsitektur &amp; Desain Khas</span>
+                <b class="text-amber-300 tracking-wide">ASLAM DIGIARTHA</b>
+              </div>
+              <div class="text-[9.5px] text-slate-400/90">© 2026 ASLAM DigiArtha — Hak Cipta Dilindungi Undang-Undang</div>
             </div>
           </div>
         </div>
@@ -1130,8 +1164,9 @@
           </button>
         </div>
 
-        <div class="text-center text-[10px] font-medium text-slate-400 tracking-wide sb-hide">
-          Powered by <span class="font-bold text-slate-600">ASLAM DigiArtha</span>
+        <div class="text-center text-[9.5px] font-medium text-slate-400 leading-tight sb-hide">
+          <div>© <span class="font-bold text-slate-600">ASLAM DigiArtha</span></div>
+          <div class="text-[9px] text-slate-400/90">Hak Cipta Dilindungi</div>
         </div>
       </div>
     </aside>
@@ -1238,7 +1273,7 @@
       <!-- Subtle Professional Footer -->
       <footer class="px-4 sm:px-6 py-3.5 border-t border-slate-200/70 bg-white/60 text-[11px] text-slate-400 flex flex-wrap items-center justify-between gap-2">
         <span id="footer-lembaga-info">© 2026 <b class="text-slate-600">BUMDesma Samarang Sinergi LKD</b> • Kecamatan Samarang, Kab. Garut</span>
-        <span>Desain Sistem Minimalis Profesional — <b class="text-emerald-700">ASLAM DigiArtha</b></span>
+        <span>© 2026 <b class="text-emerald-700">ASLAM DigiArtha</b> • <b>Hak Cipta Dilindungi Undang-Undang</b></span>
       </footer>
     </div>
 
@@ -1331,44 +1366,45 @@
     };
 
     const ALL_PERGULIRAN_TABS = [
-      { id: 'pengajuan',    no: '01', label: 'Proposal Usulan' },
-      { id: 'verifikasi',   no: '02', label: 'Verifikasi & Jadwal Verif' },
-      { id: 'sk_penetapan', no: '03', label: 'SK Penetapan & Jadwal Cair' },
-      { id: 'berkas_cair',  no: '04', label: 'Berkas SPK & BA Pencairan' },
-      { id: 'perguliran',   no: '05', label: 'Eksekusi Pencairan Dana' }
+      { id: 'pengajuan',    no: '1', label: 'Pengajuan Proposal' },
+      { id: 'verifikasi',   no: '2', label: 'Verifikasi' },
+      { id: 'sk_penetapan', no: '3', label: 'SK & Jadwal Cair' },
+      { id: 'berkas_cair',  no: '4', label: 'Berkas SPK & BA' },
+      { id: 'perguliran',   no: '5', label: 'Eksekusi Pencairan' }
     ];
 
     const ALL_LPP_TABS = [
-      { id: 'desa',     label: '1. LPP Resmi Per Desa' },
-      { id: 'kelompok', label: '2. Detail Perguliran Per Kelompok' },
-      { id: 'anggota',  label: '3. LPP Detail Anggota (Deteksi Macet)' },
+      { id: 'desa',     label: '1. LPP Per Desa' },
+      { id: 'kelompok', label: '2. LPP Per Kelompok' },
+      { id: 'anggota',  label: '3. Detail Anggota (Deteksi Macet)' },
       { id: 'periodik', label: '4. Rekap Perguliran Periodik' },
       { id: 'kolek',    label: '5. Kolektibilitas, CKPN & Form 84.a' }
     ];
 
     const ALL_PENGATURAN_TABS = [
-      { id: 'profil',      label: 'Identitas, Desa, Ukuran Huruf & Tahun Buku' },
-      { id: 'kelembagaan', label: 'Struktur 9 Unsur & Identitas SPK' },
-      { id: 'ttd_cap',     label: 'Tanda Tangan Digital, Cap & WA Grup' },
-      { id: 'kebijakan',   label: 'Kebijakan Pinjaman, Jasa, IPTW & Asuransi' },
-      { id: 'printer',     label: 'Pengaturan Printer Thermal' },
-      { id: 'backup',      label: 'Backup JSON, Restore & Reset' },
-      { id: 'akun',        label: 'Manajemen Akun & Hak Akses Pengguna' },
-      { id: 'audit',       label: 'Log Aktivitas / Audit Trail' }
+      { id: 'profil',      label: 'Profil, Desa, Kertas & Tahun Buku' },
+      { id: 'kelembagaan', label: 'Struktur Pengurus & Pejabat' },
+      { id: 'ttd_cap',     label: 'TTD, Cap Digital & WA' },
+      { id: 'kebijakan',   label: 'Kebijakan Pinjaman & IPTW' },
+      { id: 'printer',     label: 'Printer Thermal' },
+      { id: 'backup',      label: 'Backup & Reset' },
+      { id: 'akun',        label: 'Manajemen Akun' },
+      { id: 'audit',       label: 'Audit Trail' }
     ];
 
+    // Disusun rapi sesuai Alur Pembukuan: Master -> Transaksi Harian -> Buku & Laporan -> Tutup Buku & Pengaturan
     const ALL_MENUS = [
-      { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard', group: '1 · BERANDA & MASTER', step: '', sub: 'Ringkasan Eksekutif Satu Data (Gabungan · DBM · LKD), Peta Alur Kerja & Audit 6-Titik', roles: ['direktur', 'operasional', 'tu', 'verifikasi', 'kasir', 'keuangan', 'penagihan', 'pengawas', 'penasehat'] },
-      { id: 'kelompok', label: 'Database Nasabah', icon: 'users', group: '1 · BERANDA & MASTER', step: '1', sub: 'Master Kelompok & Perorangan, Data KTP, Pinjaman Lama (Berjalan/Nunggak) & Impor Excel', roles: ['direktur', 'operasional', 'tu', 'verifikasi', 'keuangan', 'penagihan', 'pengawas', 'penasehat'] },
-      { id: 'perguliran_hub', label: 'Proses Perguliran', icon: 'git-branch', group: '2 · OPERASIONAL HARIAN', step: '2', sub: 'Alur 6 Tahap Terpadu: Proposal → Verifikasi → SK Penetapan → Jadwal Cair → Berkas SPK → Pencairan', roles: ['direktur', 'operasional', 'tu', 'verifikasi', 'keuangan', 'pengawas'] },
-      { id: 'kasir', label: 'Kasir & Setoran POS', icon: 'banknote', group: '2 · OPERASIONAL HARIAN', step: '3', sub: 'Loket Setoran Angsuran POS, Titipan Kembalian Kelompok, IPTW & Daftar Tagihan Aktif', roles: ['direktur', 'kasir', 'penagihan', 'operasional'], highlight: true },
-      { id: 'operasional', label: 'Kas, Biaya & Hutang', icon: 'wallet', group: '2 · OPERASIONAL HARIAN', step: '4', sub: 'Biaya Operasional, Bayar Hutang RTM/Klp, Mutasi Kas-Bank & Penyertaan Modal', roles: ['direktur', 'keuangan'] },
-      { id: 'lpp_kelompok', label: 'Laporan Perguliran (LPP)', icon: 'trending-up', group: '3 · PELAPORAN & ASURANSI', step: '5A', sub: 'Laporan Perkembangan Perguliran (LPP) Per Desa, Detail SPK/Kelompok, Rekap Periodik & Kolektibilitas', roles: ['direktur', 'keuangan', 'operasional', 'tu', 'verifikasi', 'penagihan', 'pengawas', 'penasehat'] },
-      { id: 'laporan', label: 'Laporan Keuangan', icon: 'bar-chart-3', group: '3 · PELAPORAN & ASURANSI', step: '5B', sub: 'Satu Data 3 Lingkup (Gabungan · DBM · LKD): 5 Laporan Wajib, BKU, Bank, Titipan & Export Excel', roles: ['direktur', 'keuangan', 'operasional', 'pengawas', 'penasehat'] },
-      { id: 'laporan_narasi', label: 'Buku Laporan Narasi', icon: 'book-open', group: '3 · PELAPORAN & ASURANSI', step: '5C', sub: 'Buku Laporan Resmi A4 (Atas 2cm · Bawah 2,5cm · Kiri 3,5cm · Kanan 2cm | Times New Roman 12pt · Spasi 1,5)', roles: ['direktur', 'keuangan', 'operasional', 'tu', 'pengawas', 'penasehat'] },
-      { id: 'asuransi', label: 'Asuransi Kredit', icon: 'shield-check', group: '3 · PELAPORAN & ASURANSI', step: '', sub: 'Kewenangan Khusus Pengurus Inti (Terpisah dari Laporan BUMDesma): Premi, BKU & Klaim Meninggal', roles: ['direktur', 'operasional', 'tu', 'keuangan'], pengurusIntiOnly: true },
-      { id: 'migrasi', label: 'Setup Awal & Tutup Buku', icon: 'database-zap', group: '4 · TATA KELOLA & SISTEM', step: '', sub: 'Smart Impor Excel UPK, Cut-Off Saldo Awal, Migrasi Pinjaman, Tutup Buku & Cloud', roles: ['direktur', 'keuangan'] },
-      { id: 'pengaturan', label: 'Pengaturan, TTD & Akun', icon: 'settings', group: '4 · TATA KELOLA & SISTEM', step: '', sub: 'Identitas & Desa, 9 Unsur, TTD & Cap Digital, WA Grup, Manajemen Akun, Kebijakan & Audit', roles: ['direktur', 'pengawas'] }
+      { id: 'dashboard',      label: 'Dashboard',               icon: 'layout-dashboard', group: '1 · BERANDA & DATA MASTER', step: '',  sub: 'Ringkasan likuiditas, piutang bergulir (OSP) & SHU', roles: ['direktur', 'operasional', 'tu', 'verifikasi', 'kasir', 'keuangan', 'penagihan', 'pengawas', 'penasehat'] },
+      { id: 'kelompok',       label: 'Database Nasabah',        icon: 'users',            group: '1 · BERANDA & DATA MASTER', step: '1', sub: 'Kelompok, perorangan (termasuk a.n. Pemdes) & data KTP', roles: ['direktur', 'operasional', 'tu', 'verifikasi', 'keuangan', 'penagihan', 'pengawas', 'penasehat'] },
+      { id: 'perguliran_hub', label: 'Proses Perguliran',       icon: 'git-branch',       group: '2 · TRANSAKSI HARIAN',      step: '2', sub: 'Proposal, verifikasi, SK, berkas SPK & pencairan dana', roles: ['direktur', 'operasional', 'tu', 'verifikasi', 'keuangan', 'pengawas'] },
+      { id: 'kasir',          label: 'Loket Kasir (POS)',       icon: 'banknote',         group: '2 · TRANSAKSI HARIAN',      step: '3', sub: 'Setoran angsuran, titipan, IPTW, cetak struk & tutup kas', roles: ['direktur', 'kasir', 'penagihan', 'operasional'], highlight: true },
+      { id: 'operasional',    label: 'Kas, Biaya & Kewajiban',  icon: 'wallet',           group: '2 · TRANSAKSI HARIAN',      step: '4', sub: 'Biaya operasional, mutasi kas-bank, pembayaran kewajiban & modal', roles: ['direktur', 'keuangan'] },
+      { id: 'asuransi',       label: 'Asuransi Kredit',         icon: 'shield-check',     group: '2 · TRANSAKSI HARIAN',      step: '',  sub: 'Khusus Pengurus Inti (terpisah dari Neraca BUMDesma)', roles: ['direktur', 'operasional', 'tu', 'keuangan'], pengurusIntiOnly: true },
+      { id: 'laporan',        label: 'Laporan Keuangan',        icon: 'bar-chart-3',      group: '3 · BUKU & LAPORAN',        step: '5', sub: '6 Buku Harian Kas/Bank, Laba Rugi, Neraca, Ekuitas, Arus Kas & CaLK', roles: ['direktur', 'keuangan', 'operasional', 'pengawas', 'penasehat'] },
+      { id: 'lpp_kelompok',   label: 'Laporan Perguliran (LPP)',icon: 'trending-up',      group: '3 · BUKU & LAPORAN',        step: '6', sub: 'LPP per desa, kelompok, anggota & kolektibilitas', roles: ['direktur', 'keuangan', 'operasional', 'tu', 'verifikasi', 'penagihan', 'pengawas', 'penasehat'] },
+      { id: 'laporan_narasi', label: 'Buku Laporan Narasi',     icon: 'book-open',        group: '3 · BUKU & LAPORAN',        step: '7', sub: 'Cetak buku bulanan, tahunan LPJ (MAD) & LHP Pengawas', roles: ['direktur', 'keuangan', 'operasional', 'tu', 'pengawas', 'penasehat'] },
+      { id: 'migrasi',        label: 'Migrasi & Tutup Buku',    icon: 'database-zap',     group: '4 · TUTUP BUKU & SETELAN',  step: '',  sub: 'Impor Excel UPK, saldo awal, kunci bulan, tutup buku & cloud', roles: ['direktur', 'keuangan'] },
+      { id: 'pengaturan',     label: 'Pengaturan, TTD & Akun',  icon: 'settings',         group: '4 · TUTUP BUKU & SETELAN',  step: '',  sub: 'Profil, pejabat, TTD/Cap, kebijakan, printer, backup & akun', roles: ['direktur', 'pengawas'] }
     ];
 
     function getRoleMeta(role) {
@@ -1455,7 +1491,7 @@
     let currentUser = null;
     let currentRoute = 'dashboard';
     let globalFundFilter = 'ALL'; // ALL | DBM | MODAL_DESA
-    let currentReportTab = 'neraca';
+    let currentReportTab = 'buku_upk';
     let reportFilter = { dateFrom: '2026-01-01', dateTo: new Date().toISOString().slice(0, 10) };
     let bkuViewMode = 'KAS'; // 'KAS' | 'GABUNGAN'
     let assetFilterMode = 'ACTIVE'; // 'ALL' | 'ACTIVE'
@@ -1592,7 +1628,12 @@
       return (terbilangAngka(val).replace(/\s+/g, ' ').trim()) + ' Rupiah';
     };
 
-    const getLogoBumdesmaSVG = (size = 64) => `
+    const getLogoBumdesmaSVG = (size = 64) => {
+      const customLogo = (typeof APP_STATE !== 'undefined' && APP_STATE?.settings?.logoDataUrl) ? APP_STATE.settings.logoDataUrl : '';
+      if (customLogo) {
+        return `<img src="${customLogo}" alt="Logo Lembaga" width="${size}" height="${size}" style="width:${size}px;height:${size}px;object-fit:contain;display:block;flex-shrink:0;" />`;
+      }
+      return `
       <svg width="${size}" height="${size}" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" style="display:block;flex-shrink:0;">
         <g>
           <circle cx="60" cy="14" r="9" fill="#64748b"/>
@@ -1609,6 +1650,7 @@
           <path d="M40 70 Q60 84 80 70 Q60 76 40 70 Z" fill="#ca8a04"/>
         </g>
       </svg>`;
+    };
 
     const fundLabel = (f) => f === 'DBM' ? 'Unit DBM' : f === 'MODAL_DESA' ? 'Unit LKD' : 'Gabungan (DBM + LKD)';
     const fundBadge = (f) => f === 'DBM'
@@ -3188,26 +3230,26 @@
     // =========================================================================
     // 8. DATABASE KELOMPOK (DATA KTP + PASANGAN + CEK RIWAYAT PINJAMAN ANGGOTA)
     // =========================================================================
-    function isPeroranganGroup(g) {
-      return !!g && (g.jenisPinjaman === 'PERORANGAN' || (g.kode && String(g.kode).startsWith('PRG-')) || (g.nama && String(g.nama).startsWith('Perorangan —')));
-    }
-
-    function isPeroranganLoan(loan, group = null) {
-      if (!loan) return isPeroranganGroup(group);
-      if (loan.jenisPinjaman === 'PERORANGAN') return true;
-      const g = group || (APP_STATE?.groups || []).find(x => x.id === loan.groupId);
-      return isPeroranganGroup(g);
-    }
-
     function isInstitusiDesaGroup(g) {
-      return !!g && (g.jenisPinjaman === 'INSTITUSI_DESA' || (g.kode && String(g.kode).startsWith('INS-')) || /^pemerintah\s+desa\b/i.test(String(g.nama || '').trim()));
+      return !!g && (!!g.atasNamaPemdes || g.jenisPinjaman === 'INSTITUSI_DESA' || (g.kode && String(g.kode).startsWith('INS-')) || /^pemerintah\s+desa\b/i.test(String(g.nama || '').trim()));
     }
 
     function isInstitusiDesaLoan(loan, group = null) {
       if (!loan) return isInstitusiDesaGroup(group);
-      if (loan.jenisPinjaman === 'INSTITUSI_DESA') return true;
+      if (loan.atasNamaPemdes || loan.jenisPinjaman === 'INSTITUSI_DESA') return true;
       const g = group || (APP_STATE?.groups || []).find(x => x.id === loan.groupId);
       return isInstitusiDesaGroup(g);
+    }
+
+    function isPeroranganGroup(g) {
+      return !!g && (g.jenisPinjaman === 'PERORANGAN' || isInstitusiDesaGroup(g) || (g.kode && String(g.kode).startsWith('PRG-')) || (g.nama && String(g.nama).startsWith('Perorangan —')));
+    }
+
+    function isPeroranganLoan(loan, group = null) {
+      if (!loan) return isPeroranganGroup(group);
+      if (loan.jenisPinjaman === 'PERORANGAN' || loan.atasNamaPemdes || loan.jenisPinjaman === 'INSTITUSI_DESA') return true;
+      const g = group || (APP_STATE?.groups || []).find(x => x.id === loan.groupId);
+      return isPeroranganGroup(g);
     }
 
     function getAgunanStatusBadge(status) {
@@ -3386,20 +3428,17 @@
       const totalAktifPinjam = allMembers.filter(m => m.hist.ongoingRecords.length > 0).length;
 
       // Menggunakan helper global isPeroranganGroup(g)
-      const totalNasabahIns = APP_STATE.groups.filter(g => isInstitusiDesaGroup(g)).length;
       const totalNasabahPrg = APP_STATE.groups.filter(g => isPeroranganGroup(g)).length;
-      const totalNasabahKlp = APP_STATE.groups.filter(g => !isPeroranganGroup(g) && !isInstitusiDesaGroup(g)).length;
+      const totalNasabahKlp = APP_STATE.groups.filter(g => !isPeroranganGroup(g)).length;
       const totalPinjLamaNominal = APP_STATE.groups.reduce((s, g) => s + (Number(g.pinjamanLama) || 0), 0);
       const countPinjLamaBerjalan = APP_STATE.groups.filter(g => (Number(g.pinjamanLama) || 0) > 0 && g.statusPinjamanLama === 'BERJALAN').length;
       const countPinjLamaNunggak = APP_STATE.groups.filter(g => (Number(g.pinjamanLama) || 0) > 0 && g.statusPinjamanLama === 'NUNGGAK').length;
 
       const filteredGroups = APP_STATE.groups.filter(g => {
         const isPrg = isPeroranganGroup(g);
-        const isIns = isInstitusiDesaGroup(g);
         const matchJenis = kelompokUIState.jenisNasabah === 'ALL'
-          || (kelompokUIState.jenisNasabah === 'KELOMPOK' && !isPrg && !isIns)
-          || (kelompokUIState.jenisNasabah === 'PERORANGAN' && isPrg)
-          || (kelompokUIState.jenisNasabah === 'INSTITUSI_DESA' && isIns);
+          || (kelompokUIState.jenisNasabah === 'KELOMPOK' && !isPrg)
+          || (kelompokUIState.jenisNasabah === 'PERORANGAN' && isPrg);
         const stLama = g.statusPinjamanLama || ((Number(g.pinjamanLama) || 0) > 0 ? 'BERJALAN' : 'TIDAK_ADA');
         const matchPinjLama = kelompokUIState.filterPinjLama === 'ALL'
           || (kelompokUIState.filterPinjLama === 'ADA' && (Number(g.pinjamanLama) || 0) > 0)
@@ -3494,7 +3533,6 @@
               <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-600"></i> Export
             </button>
             ${canEdit ? `
-              <button onclick="openInstitusiDesaModal()" class="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition"><i data-lucide="building-2" class="w-3.5 h-3.5"></i> + Institusi Desa</button>
               <button onclick="openPeroranganModal()" class="px-3 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition"><i data-lucide="user-plus" class="w-3.5 h-3.5"></i> + Perorangan</button>
               <button onclick="openGroupModal()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition"><i data-lucide="plus" class="w-3.5 h-3.5"></i> + Kelompok</button>
             ` : ''}
@@ -3509,7 +3547,6 @@
                   <button type="button" onclick="kelompokUIState.jenisNasabah='ALL'; renderCurrentPage()" class="px-2.5 py-1.5 rounded-lg transition ${kelompokUIState.jenisNasabah==='ALL'?'bg-slate-900 text-white':'text-slate-600 hover:bg-slate-50'}">Semua (${APP_STATE.groups.length})</button>
                   <button type="button" onclick="kelompokUIState.jenisNasabah='KELOMPOK'; renderCurrentPage()" class="px-2.5 py-1.5 rounded-lg transition ${kelompokUIState.jenisNasabah==='KELOMPOK'?'bg-emerald-700 text-white':'text-slate-600 hover:bg-slate-50'}">Kelompok (${totalNasabahKlp})</button>
                   <button type="button" onclick="kelompokUIState.jenisNasabah='PERORANGAN'; renderCurrentPage()" class="px-2.5 py-1.5 rounded-lg transition ${kelompokUIState.jenisNasabah==='PERORANGAN'?'bg-blue-700 text-white':'text-slate-600 hover:bg-slate-50'}">Perorangan (${totalNasabahPrg})</button>
-                  <button type="button" onclick="kelompokUIState.jenisNasabah='INSTITUSI_DESA'; renderCurrentPage()" class="px-2.5 py-1.5 rounded-lg transition ${kelompokUIState.jenisNasabah==='INSTITUSI_DESA'?'bg-amber-600 text-white':'text-slate-600 hover:bg-slate-50'}">Institusi Desa (${totalNasabahIns})</button>
                 </div>
                 <input value="${kelompokUIState.searchGroup}" oninput="kelompokUIState.searchGroup=this.value; renderCurrentPage()" placeholder="Cari Kelompok, Nama Anggota, NIK, atau Suami/Istri..." class="flex-1 min-w-[210px] px-3 py-1.5 rounded-xl border bg-white text-xs" />
                 <select onchange="kelompokUIState.filterDesa=this.value; renderCurrentPage()" class="px-3 py-1.5 rounded-xl border bg-white text-xs font-semibold">
@@ -3556,7 +3593,7 @@
                       <td class="p-3">
                         <div class="flex items-center gap-1.5 flex-wrap">
                           <b class="text-slate-900 text-[13px]">${g.nama}</b>
-                          ${isInstitusiDesaGroup(g) ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">Institusi Desa</span>' : isPeroranganGroup(g) ? '<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold">Perorangan</span>' : '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">Kelompok</span>'}
+                          ${isInstitusiDesaGroup(g) ? '<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-900 border border-blue-300 text-[10px] font-bold">Perorangan (a.n. Pemdes)</span>' : isPeroranganGroup(g) ? '<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold">Perorangan</span>' : '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">Kelompok</span>'}
                         </div>
                         <div class="font-mono text-emerald-700 font-semibold">${g.kode}</div>
                       </td>
@@ -4023,104 +4060,6 @@
           openGroupDetailModal(groupId);
         }
       );
-    }
-
-    // --- DATABASE & PENGAJUAN PINJAMAN INSTITUSI / PEMERINTAH DESA ---
-    function openInstitusiDesaModal(groupId = null) {
-      const g = groupId ? APP_STATE.groups.find(x => x.id === groupId) : null;
-      const p = g?.pengurus?.ketua || {};
-      const insCount = APP_STATE.groups.filter(x => isInstitusiDesaGroup(x)).length;
-      const nextKode = 'INS-DESA-' + String(insCount + 1).padStart(3, '0');
-      const defW = getDefaultWilayahParts();
-      const body = `
-        <form id="form-institusi-desa" class="space-y-3.5 text-xs">
-          <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950">
-            <b>Database Debitur Institusi Pemerintah Desa</b> — Khusus Desa Anggota penyerta modal BUMDesma. Mendukung sistem pengembalian <b>Sekaligus Jatuh Tempo (Bullet Payment)</b> maupun angsuran bulanan serta SPK Institusi ber-TTD <b>Kepala Desa</b>, <b>Manager Keuangan</b> &amp; <b>Direktur</b>.
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><label class="font-semibold text-slate-600 block mb-1">Kode Institusi</label><input name="kode" value="${g ? g.kode : nextKode}" readonly class="w-full px-3 py-2 rounded-xl border bg-slate-100 font-mono font-bold" /></div>
-            <div><label class="font-semibold text-slate-600 block mb-1">Desa Anggota *</label>
-              <select name="desa" required class="w-full px-3 py-2 rounded-xl border bg-white font-bold">
-                ${DESA_SAMARANG.map(d => `<option value="${escapeHtmlAttr(d)}" ${normDesaKey(g?.desa) === normDesaKey(d) ? 'selected' : ''}>Desa ${d}</option>`).join('')}
-              </select>
-            </div>
-            <div class="sm:col-span-2"><label class="font-semibold text-slate-600 block mb-1">Nama Institusi Peminjam *</label><input name="namaInstitusi" value="${escapeHtmlAttr(g?.nama || '')}" required placeholder="Contoh: Pemerintah Desa Cintarasa" class="w-full px-3 py-2 rounded-xl border font-bold" /></div>
-            <div><label class="font-semibold text-slate-600 block mb-1">Nama Kepala Desa (Pihak Kedua) *</label><input name="namaKades" value="${escapeHtmlAttr(p.nama || '')}" required placeholder="Nama lengkap Kepala Desa" class="w-full px-3 py-2 rounded-xl border font-bold" /></div>
-            <div><label class="font-semibold text-slate-600 block mb-1">NIK / NIP Kepala Desa</label><input name="nikKades" value="${escapeHtmlAttr(p.nik || '')}" placeholder="16 Digit NIK / NIP" class="w-full px-3 py-2 rounded-xl border font-mono" /></div>
-            <div><label class="font-semibold text-slate-600 block mb-1">No. HP / WhatsApp Desa</label><input name="hp" value="${escapeHtmlAttr(p.hp || '')}" placeholder="08..." class="w-full px-3 py-2 rounded-xl border" /></div>
-            <div><label class="font-semibold text-slate-600 block mb-1">Nilai Penyertaan Modal Desa (Jaminan / Rp)</label><input type="text" inputmode="numeric" name="modalPenyertaan" value="${formatRibuan(g?.agunan?.nilaiTaksiran || 100000000)}" class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border font-extrabold text-emerald-800 text-right" /></div>
-            <div class="sm:col-span-2"><label class="font-semibold text-slate-600 block mb-1">Alamat Kantor Pemerintah Desa *</label><input name="alamatKantor" value="${escapeHtmlAttr(g?.alamat || `Kantor Pemerintah Desa, Kec. ${defW.kecamatan}, Kab. ${defW.kabupaten}`)}" required class="w-full px-3 py-2 rounded-xl border" /></div>
-          </div>
-        </form>
-      `;
-      openModal(
-        `${g ? 'Edit' : 'Tambah'} Debitur Institusi Pemerintah Desa`,
-        body,
-        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Batal</button>
-         <button onclick="saveInstitusiDesa('${groupId || ''}')" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">Simpan Institusi Desa</button>`,
-        'max-w-2xl'
-      );
-    }
-
-    function saveInstitusiDesa(groupId = '') {
-      const f = document.getElementById('form-institusi-desa');
-      if (!f || !f.reportValidity()) return;
-      const fd = new FormData(f);
-      const desa = fd.get('desa') || (DESA_SAMARANG[0] || 'Samarang');
-      const namaInstitusi = (fd.get('namaInstitusi') || `Pemerintah Desa ${desa}`).trim();
-      const namaKades = (fd.get('namaKades') || '').trim();
-      const nikKades = (fd.get('nikKades') || '').trim();
-      const hp = (fd.get('hp') || '').trim();
-      const alamatKantor = (fd.get('alamatKantor') || `Kantor Pemerintah Desa ${desa}`).trim();
-      const nilaiModal = parseRpInput(fd.get('modalPenyertaan'));
-      const defW = getDefaultWilayahParts();
-
-      const kadesRec = {
-        noRegister: `${fd.get('kode')}-KDS`,
-        nama: namaKades,
-        nik: nikKades,
-        jenisKelamin: 'L',
-        tempatLahir: defW.kabupaten,
-        tglLahir: '',
-        statusPerkawinan: 'Kawin',
-        namaPasangan: '-',
-        alamatKtp: alamatKantor,
-        usaha: `Pemerintah Desa ${desa}`,
-        hp
-      };
-      const emptyStub = { noRegister: '-', nama: '-', nik: '', namaPasangan: '-', alamatKtp: alamatKantor, usaha: '-', hp: '' };
-      const obj = {
-        id: groupId || uid('GRP-INS'),
-        kode: fd.get('kode'),
-        jenisPinjaman: 'INSTITUSI_DESA',
-        nama: namaInstitusi,
-        desa,
-        kampungJalan: alamatKantor,
-        rt: '', rw: '',
-        kecamatan: defW.kecamatan,
-        kabupaten: defW.kabupaten,
-        provinsi: defW.provinsi,
-        alamat: alamatKantor,
-        sumberDanaUtama: 'MODAL_DESA',
-        pengurus: { ketua: kadesRec, sekretaris: { ...emptyStub }, bendahara: { ...emptyStub } },
-        anggota: [],
-        agunan: {
-          jenis: 'Uang Penyertaan Modal Pemerintah Desa',
-          noBukti: `Perdes Penyertaan Modal Desa ${desa}`,
-          atasNama: namaInstitusi,
-          nilaiTaksiran: nilaiModal,
-          keterangan: `Jaminan mutlak penyertaan modal Desa ${desa} di BUMDesma`,
-          status: 'TERDAFTAR'
-        }
-      };
-      if (groupId) {
-        const idx = APP_STATE.groups.findIndex(x => x.id === groupId);
-        if (idx !== -1) APP_STATE.groups[idx] = { ...APP_STATE.groups[idx], ...obj };
-      } else {
-        APP_STATE.groups.push(obj);
-      }
-      logAudit('Database Nasabah', groupId ? 'Edit Institusi Desa' : 'Tambah Institusi Desa', `${obj.kode} — ${obj.nama} (Kepala Desa: ${namaKades})`);
-      saveState(); closeModal(); showToast(`✓ ${obj.nama} (Kepala Desa: ${namaKades}) berhasil disimpan!`); renderCurrentPage();
     }
 
     function openPeroranganModal(groupId = null) {
@@ -6306,7 +6245,7 @@
       const cTotalAntrean = cVerif + cBerkas + cCair;
       const cPremiBelum = getAccLoansForInsurance('ALL').filter(x => !x.isPaid && !x.isNonAsuransi).length;
       const cPinjLama = (APP_STATE.groups || []).filter(g => (Number(g.pinjamanLama) || 0) > 0 && (g.statusPinjamanLama === 'BERJALAN' || g.statusPinjamanLama === 'NUNGGAK')).length;
-      const groupOrder = ['1 · BERANDA & MASTER', '2 · OPERASIONAL HARIAN', '3 · PELAPORAN & ASURANSI', '4 · TATA KELOLA & SISTEM'];
+      const groupOrder = ['1 · BERANDA & DATA MASTER', '2 · TRANSAKSI HARIAN', '3 · BUKU & LAPORAN', '4 · TUTUP BUKU & SETELAN'];
       nav.innerHTML = groupOrder.map(grp => {
         const items = allowed.filter(m => m.group === grp);
         if (!items.length) return '';
@@ -6318,7 +6257,7 @@
               let badge = '';
               if (item.id === 'kelompok' && cPinjLama > 0) badge = `<span class="sb-hide ml-auto px-1.5 py-0.5 text-[10px] font-bold rounded-md ${active ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-800 border border-amber-200/80'}" title="${cPinjLama} kelompok memiliki Pinjaman Lama aktif/nunggak">${cPinjLama}</span>`;
               if (item.id === 'perguliran_hub' && cTotalAntrean > 0) badge = `<span class="sb-hide ml-auto px-1.5 py-0.5 text-[10px] font-bold rounded-md ${active ? 'bg-emerald-600 text-white' : 'bg-amber-50 text-amber-800 border border-amber-200/70'}">${cTotalAntrean}</span>`;
-              if (item.id === 'kasir') badge = `<span class="sb-hide ml-auto px-1.5 py-0.5 text-[10px] font-extrabold rounded-md ${active ? 'bg-emerald-600 text-white' : 'bg-emerald-600 text-white shadow-sm'}">POS</span>`;
+              if (item.id === 'kasir' && cAktif > 0) badge = `<span class="sb-hide ml-auto px-1.5 py-0.5 text-[10px] font-bold rounded-md ${active ? 'bg-emerald-600 text-white' : 'bg-emerald-100 text-emerald-800'}">${cAktif}</span>`;
               if (item.id === 'asuransi' && cPremiBelum > 0) badge = `<span class="sb-hide ml-auto px-1.5 py-0.5 text-[10px] font-bold rounded-md ${active ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-800 border border-indigo-200/80'}" title="${cPremiBelum} kelompok ACC belum bayar premi">${cPremiBelum}</span>`;
 
               const isKasirBtn = item.id === 'kasir' && !active;
@@ -6361,7 +6300,7 @@
       });
 
       const shortLabels = {
-        dashboard: 'Beranda',
+        dashboard: 'Dashboard',
         kelompok: 'Nasabah',
         perguliran_hub: 'Perguliran',
         kasir: 'Kasir',
@@ -6371,7 +6310,7 @@
         laporan: 'Laporan',
         laporan_narasi: 'Narasi',
         manajemen_akun: 'Akun',
-        migrasi: 'Setup',
+        migrasi: 'Migrasi',
         pengaturan: 'Setelan'
       };
 
@@ -6488,11 +6427,11 @@
       const cSk = (APP_STATE.skPenetapanList || []).filter(sk => globalFundFilter === 'ALL' || sk.sumberDana === globalFundFilter).length;
       const canSkOrJadwal = allowedTabs.includes('sk_penetapan') || allowedTabs.includes('jadwal_cair');
       const tabs = [
-        { id: 'pengajuan',    no: '01', label: 'Proposal Usulan',           count: c1, allow: allowedTabs.includes('pengajuan') },
-        { id: 'verifikasi',   no: '02', label: 'Verifikasi & Jadwal',       count: c1 + (APP_STATE.verificationSchedules || []).filter(s => s.status === 'TERJADWAL').length, allow: allowedTabs.includes('verifikasi') },
-        { id: 'sk_penetapan', no: '03', label: 'SK & Jadwal Cair',          count: (cSk + cSch) || c2, allow: canSkOrJadwal },
-        { id: 'berkas_cair',  no: '04', label: 'Berkas SPK & BA',           count: c2 + c3, allow: allowedTabs.includes('berkas_cair') },
-        { id: 'perguliran',   no: '05', label: 'Eksekusi Pencairan',        count: c3 || c4, allow: allowedTabs.includes('perguliran') }
+        { id: 'pengajuan',    no: '1', label: 'Pengajuan',       count: c1, allow: allowedTabs.includes('pengajuan') },
+        { id: 'verifikasi',   no: '2', label: 'Verifikasi',      count: c1 + (APP_STATE.verificationSchedules || []).filter(s => s.status === 'TERJADWAL').length, allow: allowedTabs.includes('verifikasi') },
+        { id: 'sk_penetapan', no: '3', label: 'SK & Jadwal Cair',count: (cSk + cSch) || c2, allow: canSkOrJadwal },
+        { id: 'berkas_cair',  no: '4', label: 'Berkas SPK & BA', count: c2 + c3, allow: allowedTabs.includes('berkas_cair') },
+        { id: 'perguliran',   no: '5', label: 'Pencairan Dana',  count: c3 || c4, allow: allowedTabs.includes('perguliran') }
       ].filter(t => t.allow);
 
       if (tabs.length === 0) {
@@ -6519,7 +6458,7 @@
               <button type="button" onclick="skPenetapanUI.subTab='sk'; renderCurrentPage()" class="px-3.5 py-1.5 rounded-lg transition ${(skPenetapanUI.subTab||'sk')==='sk'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">A. SK Penetapan Pendanaan (${cSk})</button>
               <button type="button" onclick="skPenetapanUI.subTab='jadwal'; renderCurrentPage()" class="px-3.5 py-1.5 rounded-lg transition ${skPenetapanUI.subTab==='jadwal'?'bg-slate-900 text-white shadow-sm':'text-slate-600 hover:bg-white'}">B. Jadwal Pencairan (${cSch})</button>
             </div>
-            <span class="text-[11px] text-emerald-800 font-semibold">✓ Terpadu 1-Input: Terbitkan SK dapat langsung membentuk Jadwal Pencairan otomatis</span>
+
           </div>
         ` : ''}
         <div id="perguliran-hub-body"></div>
@@ -6683,31 +6622,35 @@
         updateKasirPosClockText();
       } else {
         el.innerHTML = `
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div class="inline-flex flex-wrap p-1 rounded-xl bg-white border shadow-sm text-xs font-bold gap-1">
-              ${allowedKasirTabs.includes('loket') ? `<button type="button" onclick="kasirViewTab='loket'; renderCurrentPage()" class="px-4 py-2 rounded-lg transition ${kasirViewTab==='loket'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-slate-50'}">Loket Setoran &amp; IPTW</button>` : ''}
-              ${allowedKasirTabs.includes('titipan') ? `<button type="button" onclick="kasirViewTab='titipan'; renderCurrentPage()" class="px-4 py-2 rounded-lg transition flex items-center gap-1.5 ${kasirViewTab==='titipan'?'bg-sky-700 text-white shadow-sm':'text-slate-600 hover:bg-slate-50'}">Titipan Kembalian${titipanAgg.totalSaldo > 0 ? ` <span class="px-1.5 py-0.5 rounded-full text-[10px] ${kasirViewTab==='titipan'?'bg-white/20 text-white':'bg-sky-100 text-sky-800'}">${formatRp(titipanAgg.totalSaldo)}</span>` : ''}</button>` : ''}
-              ${allowedKasirTabs.includes('tagihan') ? `<button type="button" onclick="kasirViewTab='tagihan'; renderCurrentPage()" class="px-4 py-2 rounded-lg transition ${kasirViewTab==='tagihan'?'bg-slate-900 text-white shadow-sm':'text-slate-600 hover:bg-slate-50'}">Daftar Tagihan Aktif</button>` : ''}
+              ${allowedKasirTabs.includes('loket') ? `<button type="button" onclick="kasirViewTab='loket'; renderCurrentPage()" class="px-3.5 py-1.5 rounded-lg transition ${kasirViewTab==='loket'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-slate-50'}">Loket Setoran</button>` : ''}
+              ${allowedKasirTabs.includes('tagihan') ? `<button type="button" onclick="kasirViewTab='tagihan'; renderCurrentPage()" class="px-3.5 py-1.5 rounded-lg transition ${kasirViewTab==='tagihan'?'bg-slate-900 text-white shadow-sm':'text-slate-600 hover:bg-slate-50'}">Tagihan Aktif</button>` : ''}
+              ${allowedKasirTabs.includes('titipan') ? `<button type="button" onclick="kasirViewTab='titipan'; renderCurrentPage()" class="px-3.5 py-1.5 rounded-lg transition flex items-center gap-1.5 ${kasirViewTab==='titipan'?'bg-sky-700 text-white shadow-sm':'text-slate-600 hover:bg-slate-50'}">Titipan${titipanAgg.totalSaldo > 0 ? ` <span class="px-1.5 py-0.5 rounded-full text-[10px] ${kasirViewTab==='titipan'?'bg-white/20 text-white':'bg-sky-100 text-sky-800'}">${formatRp(titipanAgg.totalSaldo)}</span>` : ''}</button>` : ''}
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-              ${canAsuransi ? `<button type="button" onclick="openKasirPremiAsuransiModal()" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center gap-1.5 shadow-sm transition">
-                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Terima Premi Asuransi [F6]
-              </button>` : ''}
-              <button type="button" onclick="openThermalSettingsModal()" class="px-3 py-1.5 rounded-xl ${isThermalDirectConnected() ? 'bg-emerald-600 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300'} text-[11px] font-bold flex items-center gap-1.5 transition">
-                <i data-lucide="printer" class="w-3.5 h-3.5"></i> ${getThermalShortStatusLabel()}
-              </button>
-              <button type="button" onclick="openGantiShiftKasirModal()" title="Ganti Shift (Sip) &amp; Nama Kasir Bertugas (Sinkron Penerima Setoran)" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-800 text-white text-[11px] font-bold flex items-center gap-1.5 shadow-sm transition">
-                <i data-lucide="user-round-check" class="w-3.5 h-3.5 text-amber-300"></i>
-                <span>${escapeHtmlAttr(getActiveKasirShift().shiftName)}: <b class="text-emerald-300">${escapeHtmlAttr(getActiveKasirShift().kasirName)}</b></span>
-                <span class="px-1.5 py-0.2 rounded bg-white/15 text-[9.5px] text-amber-200">Ganti</span>
-              </button>
+            <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" onclick="openTutupKasFisikModal()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-extrabold flex items-center gap-1.5 shadow-sm transition">
-                <i data-lucide="calculator" class="w-3.5 h-3.5"></i> Hitung Laci &amp; Tutup Kas [F8]
+                <i data-lucide="calculator" class="w-3.5 h-3.5"></i> Tutup Kas [F8]
               </button>
-              <button type="button" onclick="toggleKasirPosMode(true)" class="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold flex items-center gap-1.5 shadow-sm transition">
-                <i data-lucide="maximize" class="w-3.5 h-3.5"></i> Layar Penuh (POS)
+              <button type="button" onclick="openThermalSettingsModal()" class="px-2.5 py-1.5 rounded-xl ${isThermalDirectConnected() ? 'bg-emerald-600 text-white' : 'bg-white hover:bg-slate-100 text-slate-700 border'} text-[11px] font-bold flex items-center gap-1 transition">
+                <i data-lucide="printer" class="w-3.5 h-3.5"></i> Printer
               </button>
-              <span class="text-[11px] font-semibold text-slate-500">Dana: <b class="text-slate-800">${fundLabel(globalFundFilter)}</b></span>
+              <button type="button" onclick="toggleKasirPosMode(true)" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold flex items-center gap-1 transition">
+                <i data-lucide="maximize" class="w-3.5 h-3.5"></i> Layar Penuh
+              </button>
+              <details class="relative">
+                <summary class="list-none cursor-pointer px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border text-slate-700 text-[11px] font-bold flex items-center gap-1">
+                  <i data-lucide="more-vertical" class="w-3.5 h-3.5"></i> Lainnya
+                </summary>
+                <div class="absolute right-0 mt-1.5 w-52 bg-white rounded-xl border shadow-xl p-1.5 z-30 space-y-1 text-xs">
+                  <button type="button" onclick="this.closest('details').open=false; openGantiShiftKasirModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-semibold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="user-round-check" class="w-3.5 h-3.5 text-amber-600"></i> Ganti Shift (${escapeHtmlAttr(getActiveKasirShift().shiftName)})
+                  </button>
+                  ${canAsuransi ? `<button type="button" onclick="this.closest('details').open=false; openKasirPremiAsuransiModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-indigo-50 font-semibold text-indigo-800 flex items-center gap-2">
+                    <i data-lucide="shield-check" class="w-3.5 h-3.5 text-indigo-600"></i> Terima Premi Asuransi [F6]
+                  </button>` : ''}
+                </div>
+              </details>
             </div>
           </div>
           <div id="kasir-hub-body"></div>
@@ -6728,13 +6671,13 @@
         : (currentUser.role === 'direktur' ? ALL_PENGATURAN_TABS.map(x => x.id) : ['audit']);
 
       const allTabDefs = [
-        { id: 'profil',      icon: 'calendar-range', label: 'Identitas, Desa & Tahun Buku' },
-        { id: 'kelembagaan', icon: 'users',          label: '9 Unsur & SPK' },
-        { id: 'ttd_cap',     icon: 'pen-tool',       label: 'TTD, Cap Digital & WA' },
+        { id: 'profil',      icon: 'calendar-range', label: 'Profil & Desa' },
+        { id: 'kelembagaan', icon: 'users',          label: 'Pengurus & Pejabat' },
+        { id: 'ttd_cap',     icon: 'pen-tool',       label: 'TTD, Cap & WA' },
         { id: 'kebijakan',   icon: 'sliders',        label: 'Kebijakan Pinjaman' },
         { id: 'printer',     icon: 'printer',        label: 'Printer Thermal' },
         { id: 'backup',      icon: 'hard-drive',     label: 'Backup & Reset' },
-        { id: 'akun',        icon: 'user-cog',       label: `Manajemen Akun (${APP_STATE.users.length})` },
+        { id: 'akun',        icon: 'user-cog',       label: `Akun (${APP_STATE.users.length})` },
         { id: 'audit',       icon: 'history',        label: `Audit Trail (${APP_STATE.auditLogs.length})` }
       ];
       const tabDefs = allTabDefs.filter(t => allowedPengTabs.includes(t.id) || (t.id === 'akun' && currentUser?.role === 'direktur'));
@@ -6993,7 +6936,7 @@
                 <span class="text-emerald-300 hidden sm:inline">${fundLabel(globalFundFilter)}</span>
               </div>
               <h2 class="text-lg sm:text-2xl font-extrabold tracking-tight">Selamat bertugas, ${currentUser.displayName}</h2>
-              <p class="text-xs text-slate-300 max-w-2xl"><b>${APP_STATE.settings.namaLembaga}</b> • Tahun Buku Aktif <b>${APP_STATE.settings.tahunBukuAktif || '2026'}</b> — Akuntansi <i>double-entry</i> DBM &amp; Dana LKD standar ASLAM DigiArtha.</p>
+              <p class="text-xs text-slate-300"><b>${APP_STATE.settings.namaLembaga}</b> • Tahun Buku <b>${APP_STATE.settings.tahunBukuAktif || '2026'}</b></p>
             </div>
             <div class="flex flex-wrap items-center gap-2 shrink-0 relative z-10">
               ${roleCTAs}
@@ -7009,8 +6952,7 @@
           <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div>
-                <h3 class="text-sm font-bold text-slate-900">${isPengurusInti(currentUser) ? 'Alur Perguliran &amp; Premi Internal (Satu Data)' : 'Alur Perguliran Pinjaman Kelompok (Satu Data)'}</h3>
-                <p class="text-[11px] text-slate-500">Klik tahapan di bawah untuk langsung membuka antrean kerja sesuai kewenangan akun</p>
+                <h3 class="text-sm font-bold text-slate-900">Alur Pencairan Pinjaman</h3>
               </div>
               <div class="flex items-center gap-2">
                 <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-[11px] font-bold">Tahun Buku ${getActiveFiscalYear()}</span>
@@ -7050,8 +6992,7 @@
                 <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                   <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
                     <div>
-                      <h3 class="text-sm font-bold text-slate-900">Komparasi Portofolio Sumber Dana</h3>
-                      <p class="text-[11px] text-slate-500">Perbandingan Modal Awal, Likuiditas Kas-Bank, dan Piutang Aktif (DBM vs Dana LKD)</p>
+                      <h3 class="text-sm font-bold text-slate-900">Perbandingan Dana DBM &amp; Dana LKD</h3>
                     </div>
                     <div class="flex items-center gap-3 text-[11px] font-semibold">
                       <span class="inline-flex items-center gap-1.5 text-slate-600"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-600"></span>DBM (${pctDBM}%)</span>
@@ -7070,8 +7011,7 @@
                 <div class="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                   <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
                     <div>
-                      <h3 class="text-sm font-bold text-slate-900">Monitoring Pinjaman Aktif</h3>
-                      <p class="text-[11px] text-slate-500">Status piutang bergulir dan jatuh tempo angsuran terdekat</p>
+                      <h3 class="text-sm font-bold text-slate-900">Pinjaman Aktif</h3>
                     </div>
                     <button onclick="navigate('kasir')" class="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1">Ke Kasir <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>
                   </div>
@@ -7493,7 +7433,6 @@
           <div class="p-4 border-b flex flex-wrap justify-between items-center gap-3">
             <div><h2 class="font-bold text-slate-900 text-sm">Tahap 1: Pengajuan Proposal & Persiapan Berkas Verifikasi (TU)</h2><p class="text-xs text-slate-500">Input proposal, checklist kelengkapan berkas, & cetak Surat Tugas + Form Survey Lapangan A4</p></div>
             <div class="flex flex-wrap gap-2">
-              <button onclick="openProposalInstitusiModal()" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">+ Pengajuan Institusi Desa</button>
               <button onclick="openProposalPeroranganModal()" class="px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold">+ Pengajuan Perorangan</button>
               <button onclick="openProposalModal()" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold">+ Proposal Kelompok</button>
             </div>
@@ -7582,201 +7521,31 @@
       `;
     }
 
-    function calcInstitusiPreviewLive() {
-      const f = document.getElementById('form-prop-institusi');
-      const box = document.getElementById('ins-calc-preview');
-      if (!f || !box) return;
-      const p = parseRpInput(f.plafon.value);
-      const t = Math.max(1, Number(f.tenor.value) || 3);
-      const jp = Number(f.jasaPersen.value) || 0;
-      const sys = f.paymentSystem.value || 'SEKALIGUS_JATUH_TEMPO';
-      const tgl = f.tglPengajuan.value || todayISO();
-      const jt = addMonthsISO(tgl, t);
-      const totJasa = Math.round(p * (jp / 100) * t);
-      const totBayar = p + totJasa;
-      if (sys === 'SEKALIGUS_JATUH_TEMPO') {
-        box.innerHTML = `
-          <div class="font-bold text-amber-950">Simulasi Bayar Sekaligus Jatuh Tempo (Bulan ke-${t} • Est. JT ${formatDateLongID(jt)}):</div>
-          <div class="grid grid-cols-3 gap-2 mt-1 tabular-nums">
-            <div>Pokok: <b>${formatRp(p)}</b></div>
-            <div>Total Jasa (${jp}% × ${t} bln): <b class="text-amber-800">${formatRp(totJasa)}</b></div>
-            <div>Total Setoran Akhir: <b class="text-emerald-800">${formatRp(totBayar)}</b></div>
-          </div>`;
-      } else {
-        const pBln = Math.round(p / t), jBln = Math.round(p * (jp / 100));
-        box.innerHTML = `
-          <div class="font-bold text-slate-800">Simulasi Angsuran Bulanan (${t} Bulan):</div>
-          <div class="grid grid-cols-3 gap-2 mt-1 tabular-nums">
-            <div>Pokok/bln: <b>${formatRp(pBln)}</b></div>
-            <div>Jasa/bln (${jp}%): <b class="text-amber-800">${formatRp(jBln)}</b></div>
-            <div>Total/bln: <b class="text-emerald-800">${formatRp(pBln + jBln)}</b></div>
-          </div>`;
-      }
-    }
-
-    function openProposalInstitusiModal(preGroupId = '') {
-      const yr = getActiveFiscalYear();
-      const nextNo = `PROP-DESA/BUMDESMA-SS/${yr}/${String(APP_STATE.loans.length + 1).padStart(3, '0')}`;
-      const insGroups = APP_STATE.groups.filter(g => isInstitusiDesaGroup(g));
-      const body = `
-        <form id="form-prop-institusi" class="space-y-3 text-xs">
-          <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 space-y-2">
-            <div><b>Pengajuan Pinjaman Institusi Pemerintah Desa</b> — Mendukung sistem <b>Bayar Sekaligus Lunas di Bulan Terakhir</b> (seperti SPK Kepala Desa) dengan jaminan Penyertaan Modal Desa.</div>
-            <div>
-              <label class="block text-[10px] font-bold uppercase text-amber-800 mb-1">Pilih Institusi Desa Terdaftar (${insGroups.length})</label>
-              <select name="existingGroupId" onchange="const g=APP_STATE.groups.find(x=>x.id===this.value); if(g){ this.form.desa.value=g.desa; this.form.namaKades.value=g.pengurus?.ketua?.nama||''; this.form.alamatKantor.value=g.alamat||''; this.form.modalPenyertaan.value=formatRibuan(g.agunan?.nilaiTaksiran||100000000); }" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white font-bold">
-                <option value="">-- + Daftarkan Pemerintah Desa Baru Sekaligus --</option>
-                ${insGroups.map(g => `<option value="${g.id}" ${preGroupId === g.id ? 'selected' : ''}>${g.kode} — ${g.nama} (Kades: ${g.pengurus?.ketua?.nama || '-'})</option>`).join('')}
-              </select>
-            </div>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><label class="font-semibold text-slate-600 block mb-1">No. Proposal</label><input name="noProposal" value="${nextNo}" readonly class="w-full px-3 py-2 rounded-xl border bg-slate-100 font-mono" /></div>
-            <div><label class="font-semibold text-slate-600 block mb-1">Tanggal Pengajuan *</label><input type="date" name="tglPengajuan" value="${todayISO()}" onchange="calcInstitusiPreviewLive()" required class="w-full px-3 py-2 rounded-xl border" /></div>
-            <div><label class="font-semibold text-slate-600 block mb-1">Pemerintah Desa *</label>
-              <select name="desa" required class="w-full px-3 py-2 rounded-xl border bg-white font-bold">
-                ${DESA_SAMARANG.map(d => `<option value="${escapeHtmlAttr(d)}">Desa ${d}</option>`).join('')}
-              </select>
-            </div>
-            <div><label class="font-semibold text-slate-600 block mb-1">Nama Kepala Desa (Pihak Kedua) *</label><input name="namaKades" required placeholder="Nama Kepala Desa" class="w-full px-3 py-2 rounded-xl border font-bold" /></div>
-            <div class="sm:col-span-2"><label class="font-semibold text-slate-600 block mb-1">Alamat Kantor Pemerintah Desa *</label><input name="alamatKantor" value="Kantor Pemerintah Desa, Kec. ${escapeHtmlAttr(getDefaultWilayahParts().kecamatan)}, Kab. ${escapeHtmlAttr(getDefaultWilayahParts().kabupaten)}" required class="w-full px-3 py-2 rounded-xl border" /></div>
-            <div><label class="font-semibold text-slate-600 block mb-1">Unit Sumber Dana *</label>
-              <select name="sumberDana" class="w-full px-3 py-2 rounded-xl border bg-white font-bold">
-                <option value="MODAL_DESA">Unit Dana LKD (Modal Desa)</option>
-                <option value="DBM">Unit DBM</option>
-              </select>
-            </div>
-            <div><label class="font-semibold text-slate-600 block mb-1">Sistem Pengembalian *</label>
-              <select name="paymentSystem" onchange="calcInstitusiPreviewLive()" class="w-full px-3 py-2 rounded-xl border bg-white font-bold text-amber-900">
-                <option value="SEKALIGUS_JATUH_TEMPO" selected>Sekaligus Lunas di Bulan Terakhir (Bullet)</option>
-                <option value="ANGSURAN_BULANAN">Angsuran Bulanan Reguler</option>
-              </select>
-            </div>
-            <div><label class="font-semibold text-slate-600 block mb-1">Plafon Pinjaman (Rp) *</label><input type="text" inputmode="numeric" name="plafon" value="25.000.000" oninput="calcInstitusiPreviewLive()" required class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border font-extrabold text-emerald-800 text-right" /></div>
-            <div class="grid grid-cols-2 gap-2">
-              <div><label class="font-semibold text-slate-600 block mb-1">Tenor (Bln) *</label><input type="number" name="tenor" min="1" max="36" value="3" oninput="calcInstitusiPreviewLive()" required class="w-full px-3 py-2 rounded-xl border font-bold text-center" /></div>
-              <div><label class="font-semibold text-slate-600 block mb-1">Jasa (%/Bln) *</label><input type="number" step="0.1" min="0" name="jasaPersen" value="2.0" oninput="calcInstitusiPreviewLive()" required class="w-full px-3 py-2 rounded-xl border font-bold text-right" /></div>
-            </div>
-            <div><label class="font-semibold text-slate-600 block mb-1">Nilai Penyertaan Modal Desa (Jaminan / Rp)</label><input type="text" inputmode="numeric" name="modalPenyertaan" value="100.000.000" class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border text-right font-bold" /></div>
-            <div><label class="font-semibold text-slate-600 block mb-1">Tujuan Penggunaan Dana *</label><input name="tujuan" value="Pemenuhan kebutuhan operasional dan tata kelola administrasi guna mendukung kelancaran program kerja Pemerintah Desa" required class="w-full px-3 py-2 rounded-xl border" /></div>
-          </div>
-          <div id="ins-calc-preview" class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px]"></div>
-        </form>
-      `;
-      openModal(
-        'Pengajuan Pinjaman Institusi Pemerintah Desa (Kepala Desa)',
-        body,
-        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Batal</button>
-         <button onclick="submitProposalInstitusi()" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold">Simpan Proposal Institusi Desa</button>`,
-        'max-w-2xl'
-      );
-      calcInstitusiPreviewLive();
-    }
-
-    function submitProposalInstitusi() {
-      const f = document.getElementById('form-prop-institusi');
-      if (!f || !f.reportValidity()) return;
-      const fd = new FormData(f);
-      const desa = fd.get('desa') || 'Samarang';
-      const namaKades = (fd.get('namaKades') || '').trim();
-      const alamatKantor = (fd.get('alamatKantor') || `Kantor Pemerintah Desa ${desa}`).trim();
-      const plafon = parseRpInput(fd.get('plafon'));
-      const tenor = Math.max(1, Number(fd.get('tenor')) || 3);
-      const jasaPersen = Number(fd.get('jasaPersen'));
-      const paymentSystem = fd.get('paymentSystem') || 'SEKALIGUS_JATUH_TEMPO';
-      const sumberDana = fd.get('sumberDana') || 'MODAL_DESA';
-      const nilaiModal = parseRpInput(fd.get('modalPenyertaan'));
-      const tujuan = (fd.get('tujuan') || '').trim();
-      if (plafon <= 0) { showToast('Plafon pinjaman harus > Rp 0!', 'error'); return; }
-
-      let grp = fd.get('existingGroupId') ? APP_STATE.groups.find(g => g.id === fd.get('existingGroupId')) : null;
-      const defW = getDefaultWilayahParts();
-      if (!grp) {
-        const insCnt = APP_STATE.groups.filter(x => isInstitusiDesaGroup(x)).length;
-        const kode = 'INS-DESA-' + String(insCnt + 1).padStart(3, '0');
-        const emptyStub = { noRegister: '-', nama: '-', nik: '', namaPasangan: '-', alamatKtp: alamatKantor, usaha: '-', hp: '' };
-        grp = {
-          id: uid('GRP-INS'),
-          kode,
-          jenisPinjaman: 'INSTITUSI_DESA',
-          nama: `Pemerintah Desa ${desa}`,
-          desa,
-          kampungJalan: alamatKantor,
-          rt: '', rw: '',
-          kecamatan: defW.kecamatan,
-          kabupaten: defW.kabupaten,
-          provinsi: defW.provinsi,
-          alamat: alamatKantor,
-          sumberDanaUtama: sumberDana,
-          pengurus: {
-            ketua: { noRegister: `${kode}-KDS`, nama: namaKades, nik: '', jenisKelamin: 'L', tempatLahir: defW.kabupaten, tglLahir: '', statusPerkawinan: 'Kawin', namaPasangan: '-', alamatKtp: alamatKantor, usaha: `Pemerintah Desa ${desa}`, hp: '' },
-            sekretaris: { ...emptyStub },
-            bendahara: { ...emptyStub }
-          },
-          anggota: [],
-          agunan: { jenis: 'Uang Penyertaan Modal Pemerintah Desa', noBukti: `Perdes Modal Desa ${desa}`, atasNama: `Pemerintah Desa ${desa}`, nilaiTaksiran: nilaiModal, status: 'TERDAFTAR' }
-        };
-        APP_STATE.groups.push(grp);
-      } else {
-        if (grp.pengurus?.ketua && namaKades) grp.pengurus.ketua.nama = namaKades;
-        grp.alamat = alamatKantor;
-        if (!grp.agunan) grp.agunan = {};
-        grp.agunan.nilaiTaksiran = nilaiModal;
-      }
-
-      const loan = {
-        id: uid('LN'),
-        noProposal: fd.get('noProposal'),
-        noBAV: '',
-        noSPK: '',
-        groupId: grp.id,
-        jenisPinjaman: 'INSTITUSI_DESA',
-        paymentSystem,
-        tujuanPinjaman: tujuan,
-        tglPengajuan: fd.get('tglPengajuan') || todayISO(),
-        sumberDana,
-        tenor,
-        jasaPersen: isNaN(jasaPersen) ? 2.0 : jasaPersen,
-        checklistTU: { ktp: true, kk: true, sku: true, ruk: true, rekomDesa: true },
-        checklistCair: { spk: false, kartuSetoran: false, baPencairan: false, kwitansi: false, baSerahTerima: false, jadwal: false },
-        rincianAnggota: [{
-          nik: grp.pengurus?.ketua?.nik || '',
-          nama: namaKades,
-          namaPasangan: '-',
-          jabatan: `Kepala Desa ${desa}`,
-          usaha: `Pemerintah Desa ${desa}`,
-          pengajuan: plafon,
-          disetujui: plafon,
-          ikutAsuransi: false,
-          alasanNonAsuransi: 'Pinjaman Institusi Pemerintah Desa (Jaminan Penyertaan Modal)'
-        }],
-        plafonPengajuan: plafon,
-        plafonDisetujui: 0,
-        status: 'DIAJUKAN',
-        agunan: { ...(grp.agunan || {}), nilaiTaksiran: nilaiModal, status: 'DIAJUKAN' },
-        jadwal: []
-      };
-      APP_STATE.loans.push(loan);
-      logAudit('Pengajuan Proposal', 'Proposal Institusi Desa', `${loan.noProposal} — ${grp.nama} (Kades: ${namaKades}) ${formatRp(plafon)} • ${tenor} bln (${loan.jasaPersen}%/bln, ${paymentSystem})`);
-      saveState(); closeModal();
-      showToast(`✓ Proposal Institusi ${grp.nama} (${formatRp(plafon)}) berhasil disimpan! Lanjutkan ke Verifikasi.`);
-      renderSidebar(); renderCurrentPage();
-    }
-
     function openProposalPeroranganModal(preselectGroupId = '') {
       const yr = getActiveFiscalYear();
       const nextNo = `PROP-PRG/BUMDESMA-SS/${yr}/${String(APP_STATE.loans.length + 1).padStart(3, '0')}`;
       const existingPrgs = APP_STATE.groups.filter(g => isPeroranganGroup(g));
       const body = `
         <form id="form-prop-perorangan" class="space-y-3 text-xs">
-          <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 space-y-2">
-            <div><b>Formulir Pengajuan Pinjaman Perorangan</b> — Pilih nasabah yang sudah ada di Database Perorangan (agar riwayat siklus menyambung &amp; tidak duplikat) atau daftarkan nasabah baru sekaligus.</div>
-            <div>
-              <label class="block text-[10px] font-bold uppercase text-blue-800 mb-1">Pilih Nasabah Perorangan Terdaftar (${existingPrgs.length} Nasabah)</label>
-              <select name="existingGroupId" onchange="onSelectExistingPerorangan(this.value)" class="w-full px-3 py-2 rounded-xl border border-blue-300 bg-white font-bold text-slate-900">
-                <option value="">-- + Daftar Nasabah Perorangan Baru --</option>
-                ${existingPrgs.map(g => `<option value="${g.id}" ${preselectGroupId === g.id ? 'selected' : ''}>${g.kode} — ${g.pengurus?.ketua?.nama || g.nama} (NIK: ${g.pengurus?.ketua?.nik || '-'} • Ds. ${g.desa})</option>`).join('')}
-              </select>
+          <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 space-y-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-blue-800 mb-1">Pilih Nasabah Perorangan Terdaftar (${existingPrgs.length})</label>
+                <select name="existingGroupId" onchange="onSelectExistingPerorangan(this.value)" class="w-full px-3 py-2 rounded-xl border border-blue-300 bg-white font-bold text-slate-900">
+                  <option value="">-- + Daftar Nasabah Perorangan Baru --</option>
+                  ${existingPrgs.map(g => `<option value="${g.id}" ${preselectGroupId === g.id ? 'selected' : ''}>${g.kode} — ${g.nama} (${g.pengurus?.ketua?.nama || '-'} • Ds. ${g.desa})</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-blue-800 mb-1">Kategori / Atas Nama Pemohon</label>
+                <select name="atasNamaPemdes" onchange="onTogglePrgPemdesMode(this.value === '1')" class="w-full px-3 py-2 rounded-xl border border-blue-300 bg-white font-bold text-slate-900">
+                  <option value="0">Perorangan Pribadi (Individu)</option>
+                  <option value="1">Perorangan Atas Nama Pemerintah Desa (Kepala Desa)</option>
+                </select>
+              </div>
+            </div>
+            <div id="prg-pemdes-hint" class="hidden p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-[11px]">
+              <b>Mode Atas Nama Pemerintah Desa:</b> Nama Pemohon diisi <b>Nama Kepala Desa</b>, agunan dapat memilih <i>Uang Penyertaan Modal Pemerintah Desa</i>, sistem bayar mendukung <b>Sekaligus Jatuh Tempo</b>, dan cetak SPK otomatis memakai format SPK Pemerintah Desa (TTD Kepala Desa).
             </div>
           </div>
 
@@ -7824,7 +7593,7 @@
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
                 <div class="sm:col-span-3"><label class="text-[10px] font-semibold text-slate-600">Jenis Agunan</label>
                   <select name="agunanJenis" class="w-full px-2 py-1.5 rounded-lg border bg-white font-semibold">
-                    ${['BPKB Motor', 'BPKB Mobil', 'SHM (Sertifikat Tanah)', 'AJB / Letter C / Girik', 'SK Pegawai / Perangkat Desa', 'Emas / Logam Mulia', 'Deposito / Tabungan', 'Agunan Lainnya', 'Tanpa Agunan'].map(j => `<option>${j}</option>`).join('')}
+                    ${['BPKB Motor', 'BPKB Mobil', 'SHM (Sertifikat Tanah)', 'AJB / Letter C / Girik', 'Uang Penyertaan Modal Pemerintah Desa', 'SK Pegawai / Perangkat Desa', 'Emas / Logam Mulia', 'Deposito / Tabungan', 'Agunan Lainnya', 'Tanpa Agunan'].map(j => `<option>${j}</option>`).join('')}
                   </select>
                 </div>
                 <div class="sm:col-span-3"><label class="text-[10px] font-semibold text-slate-600">No. Bukti / Sertifikat / BPKB</label><input name="agunanNoBukti" placeholder="No. SHM / BPKB / Plat" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono" /></div>
@@ -7835,7 +7604,8 @@
             </div>
 
             <div><label class="font-semibold text-slate-600">Sumber Dana *</label><select name="sumberDana" class="w-full px-3 py-2 rounded-xl border bg-white"><option value="MODAL_DESA">Dana LKD</option><option value="DBM">DBM</option></select></div>
-            <div><label class="font-semibold text-slate-600">Nominal Pengajuan (Rp) *</label><input type="text" inputmode="numeric" name="plafon" value="5.000.000" oninput="updateProposalSimulasi('prg')" required class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border font-extrabold text-emerald-700 text-right" /></div>
+            <div><label class="font-semibold text-slate-600">Sistem Pengembalian *</label><select name="paymentSystem" onchange="updateProposalSimulasi('prg')" class="w-full px-3 py-2 rounded-xl border bg-white font-semibold"><option value="ANGSURAN_BULANAN">Angsuran Bulanan</option><option value="SEKALIGUS_JATUH_TEMPO">Sekaligus Jatuh Tempo (Lunas di Bulan Terakhir)</option></select></div>
+            <div class="sm:col-span-2"><label class="font-semibold text-slate-600">Nominal Pengajuan (Rp) *</label><input type="text" inputmode="numeric" name="plafon" value="5.000.000" oninput="updateProposalSimulasi('prg')" required class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border font-extrabold text-emerald-700 text-right" /></div>
             <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-2.5 rounded-xl bg-slate-50 border">
               <div class="sm:col-span-8 space-y-1.5">
                 <label class="font-semibold text-slate-700 block">Lama Tempo / Tenor (Pilih Cepat atau Ketik Bebas 1, 2, 3... Bulan) *</label>
@@ -7878,6 +7648,25 @@
         'max-w-4xl'
       );
       if (preselectGroupId) onSelectExistingPerorangan(preselectGroupId);
+      updateProposalSimulasi('prg');
+    }
+
+    function onTogglePrgPemdesMode(isPemdes) {
+      const f = document.getElementById('form-prop-perorangan');
+      const hint = document.getElementById('prg-pemdes-hint');
+      if (hint) hint.classList.toggle('hidden', !isPemdes);
+      if (!f) return;
+      if (isPemdes) {
+        if (f.paymentSystem) f.paymentSystem.value = 'SEKALIGUS_JATUH_TEMPO';
+        if (f.agunanJenis) f.agunanJenis.value = 'Uang Penyertaan Modal Pemerintah Desa';
+        if (f.usaha && !f.usaha.value) f.usaha.value = `Operasional & Program Kerja Pemerintah Desa ${f.desa?.value || ''}`;
+        if (f.namaPasangan && !f.namaPasangan.value) f.namaPasangan.value = `Pemerintah Desa ${f.desa?.value || ''}`;
+        if (f.tenorCustom && Number(f.tenorCustom.value) === 12) f.tenorCustom.value = 3;
+        if (f.jasaPersen) f.jasaPersen.value = 2.0;
+        if (f.sumberDana) f.sumberDana.value = 'MODAL_DESA';
+      } else {
+        if (f.paymentSystem) f.paymentSystem.value = 'ANGSURAN_BULANAN';
+      }
       updateProposalSimulasi('prg');
     }
 
@@ -7949,7 +7738,9 @@
 
       if (existingGrp) {
         groupId = existingGrp.id;
-        existingGrp.nama = `Perorangan — ${nama}`;
+        const isPemdesPrg = fd.get('atasNamaPemdes') === '1';
+        existingGrp.atasNamaPemdes = isPemdesPrg;
+        existingGrp.nama = isPemdesPrg ? `Pemerintah Desa ${desa} (${nama})` : `Perorangan — ${nama}`;
         existingGrp.desa = desa;
         existingGrp.kampungJalan = prgAddr.kampungJalan;
         existingGrp.rt = prgAddr.rt;
@@ -7970,7 +7761,8 @@
         APP_STATE.groups.push({
           id: groupId,
           kode,
-          nama: `Perorangan — ${nama}`,
+          atasNamaPemdes: fd.get('atasNamaPemdes') === '1',
+          nama: fd.get('atasNamaPemdes') === '1' ? `Pemerintah Desa ${desa} (${nama})` : `Perorangan — ${nama}`,
           desa,
           kampungJalan: prgAddr.kampungJalan,
           rt: prgAddr.rt,
@@ -7995,6 +7787,9 @@
         noSPK: '',
         groupId,
         jenisPinjaman: 'PERORANGAN',
+        atasNamaPemdes: fd.get('atasNamaPemdes') === '1',
+        paymentSystem: fd.get('paymentSystem') || 'ANGSURAN_BULANAN',
+        tujuanPinjaman: usaha,
         tglPengajuan: fd.get('tglPengajuan'),
         sumberDana: fd.get('sumberDana'),
         tenor: Math.max(1, Math.min(60, Number(fd.get('tenorPreset') === 'CUSTOM' ? fd.get('tenorCustom') : fd.get('tenorPreset')) || 12)),
@@ -10440,54 +10235,22 @@
       const pctProgressSpk = loan && loan.tenor > 0 ? Math.min(100, Math.round((paidCountSpk / loan.tenor) * 100)) : 0;
 
       el.innerHTML = `
-        <!-- 1. EXECUTIVE POS KPI STRIP (5 KARTU WARNA DINAMIS & INFORMATIF) -->
-        <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 mb-4 text-xs">
-          <div class="kasir-hero-card text-white rounded-2xl px-4 py-3.5 shadow-md col-span-2 md:col-span-1 flex items-center justify-between gap-2">
-            <div class="min-w-0 relative z-10">
-              <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-200">
-                <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> Setoran Hari Ini (${todayPays.length})
-              </div>
-              <div class="text-xl font-extrabold text-amber-300 mt-1 tabular-nums truncate">${formatRp(totToday)}</div>
+        <!-- 1. RINGKASAN HARI INI (1 BARIS RINGKAS — FOKUS LANGSUNG KE FORM SETORAN) -->
+        <div class="bg-white rounded-2xl border shadow-sm px-4 py-2.5 mb-3 flex flex-wrap items-center justify-between gap-3 text-xs tabular-nums">
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <span class="text-slate-500 font-semibold">Hari Ini (${todayPays.length}):</span>
+              <b class="text-sm text-emerald-800 font-extrabold">${formatRp(totToday)}</b>
             </div>
-            <button type="button" onclick="openTutupKasFisikModal()" title="Hitung Fisik Laci &amp; Tutup Kas Harian (F8)" class="relative z-10 px-2.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[11px] shrink-0 shadow transition flex items-center gap-1">
-              <i data-lucide="calculator" class="w-3.5 h-3.5"></i> Laci
-            </button>
+            <div class="h-4 w-px bg-slate-200 hidden sm:block"></div>
+            <div><span class="text-slate-500">Tunai Laci:</span> <b class="text-slate-900">${formatRp(totTunai)}</b></div>
+            <div><span class="text-slate-500">Transfer Bank:</span> <b class="text-blue-800">${formatRp(totBank)}</b></div>
+            ${titipSummary.totalSaldo > 0 ? `<button type="button" onclick="kasirViewTab='titipan'; renderCurrentPage()" class="text-sky-800 font-bold hover:underline">Titipan: ${formatRp(titipSummary.totalSaldo)}</button>` : ''}
           </div>
-
-          <div class="aslam-card bg-white rounded-2xl px-4 py-3 border-l-4 border-l-emerald-600 shadow-sm flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Kas Tunai Laci (BKU)</div>
-              <div class="text-lg font-extrabold text-slate-900 mt-0.5 tabular-nums truncate">${formatRp(totTunai)}</div>
-              <div class="text-[10px] text-slate-400">Uang riil + titipan tunai</div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0"><i data-lucide="wallet" class="w-4 h-4"></i></div>
-          </div>
-
-          <div class="aslam-card bg-white rounded-2xl px-4 py-3 border-l-4 border-l-blue-600 shadow-sm flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <div class="text-[10px] font-bold uppercase tracking-wider text-blue-700">Transfer Bank Masuk</div>
-              <div class="text-lg font-extrabold text-blue-900 mt-0.5 tabular-nums truncate">${formatRp(totBank)}</div>
-              <div class="text-[10px] text-slate-400">Otomatis Buku Bank</div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0"><i data-lucide="landmark" class="w-4 h-4"></i></div>
-          </div>
-
-          <button type="button" onclick="kasirViewTab='titipan'; renderCurrentPage()" class="text-left aslam-card bg-white rounded-2xl px-4 py-3 border-l-4 border-l-sky-500 shadow-sm flex items-center justify-between gap-2 hover:bg-sky-50/40">
-            <div class="min-w-0">
-              <div class="text-[10px] font-bold uppercase tracking-wider text-sky-700">Titipan Kembalian</div>
-              <div class="text-lg font-extrabold text-sky-900 mt-0.5 tabular-nums truncate">${formatRp(titipSummary.totalSaldo)}</div>
-              <div class="text-[10px] text-sky-700 font-semibold">${titipSummary.activeCount} kelompok aktif →</div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0"><i data-lucide="piggy-bank" class="w-4 h-4"></i></div>
-          </button>
-
-          <button type="button" onclick="openGantiShiftKasirModal()" class="text-left aslam-card bg-white rounded-2xl px-4 py-3 border-l-4 border-l-amber-500 shadow-sm flex items-center justify-between gap-2 hover:bg-amber-50/40" title="Klik untuk Ganti Shift (Sip) &amp; Nama Kasir Bertugas">
-            <div class="min-w-0">
-              <div class="text-[10px] font-bold uppercase tracking-wider text-amber-800">${escapeHtmlAttr(getActiveKasirShift().shiftName)}</div>
-              <div class="text-xs font-extrabold text-slate-900 mt-0.5 truncate">${escapeHtmlAttr(getActiveKasirShift().kasirName)}</div>
-              <div class="text-[10px] text-emerald-700 font-semibold">Ganti Shift / Kasir →</div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0"><i data-lucide="user-round-check" class="w-4 h-4"></i></div>
+          <button type="button" onclick="openGantiShiftKasirModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 text-slate-700 font-semibold text-[11px] transition">
+            <i data-lucide="user-round-check" class="w-3.5 h-3.5 text-emerald-700"></i>
+            <span>${escapeHtmlAttr(getActiveKasirShift().kasirName)} (${escapeHtmlAttr(getActiveKasirShift().shiftName)})</span>
           </button>
         </div>
 
@@ -10643,10 +10406,16 @@
                     </div>
                   </div>
 
-                  <!-- Panel Pelunasan Sebelum Jatuh Tempo Tenor & IPTW Otomatis (Sinkron Laporan Keuangan & LPP) -->
-                  <div id="kasir-iptw-panel-wrap">
-                    ${renderKasirIptwPanelHTML(loan, today)}
-                  </div>
+                  <!-- Opsi Pelunasan Dipercepat & IPTW (Dilipat rapi agar meja kasir fokus ke setoran rutin) -->
+                  <details class="rounded-xl border border-emerald-200/80 bg-emerald-50/40">
+                    <summary class="px-3 py-2 cursor-pointer text-[11px] font-bold text-emerald-900 select-none flex items-center justify-between">
+                      <span>Pelunasan Dipercepat &amp; Potongan IPTW (Klik jika lunas lebih cepat)</span>
+                      <span class="text-[10px] font-normal text-emerald-700">Buka ▾</span>
+                    </summary>
+                    <div class="px-3 pb-3 pt-1">
+                      <div id="kasir-iptw-panel-wrap">${renderKasirIptwPanelHTML(loan, today)}</div>
+                    </div>
+                  </details>
                   <div id="kasir-early-payoff-banner" class="hidden p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px] flex flex-wrap items-center justify-between gap-2"></div>
 
                   <form id="form-kasir" onsubmit="processKasirPayment(event)" class="space-y-4 text-xs">
@@ -10692,9 +10461,7 @@
 
                     <!-- LANGKAH 1: RINCIAN NOMINAL ANGSURAN (KARTU BERWARNA RAPI) -->
                     <div class="space-y-2">
-                      <div class="flex items-center gap-2 text-[11px] font-extrabold text-slate-700 uppercase tracking-wide">
-                        <span class="kasir-step-pill bg-emerald-700 text-white">1</span> Rincian Komponen Angsuran
-                      </div>
+                      <div class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide">Nominal Setoran</div>
                       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                         <div class="kasir-num-card p-2.5 rounded-xl bg-slate-50 border border-slate-200">
                           <label class="text-[10px] font-bold uppercase text-slate-500 block mb-1">Pokok (Rp)</label>
@@ -10715,27 +10482,22 @@
                       </div>
                     </div>
 
-                    <!-- LANGKAH 2: SALDO TITIPAN KEMBALIAN KELOMPOK -->
+                    <!-- SALDO TITIPAN (Hanya tampil mencolok jika kelompok punya saldo titipan > Rp 0) -->
                     ${(() => {
                       const saldoTitip = getGroupTitipanBalance(loan.groupId, loan.sumberDana);
+                      if (saldoTitip <= 0) {
+                        return `<input type="hidden" id="k-titipan-avail" value="0" /><input type="hidden" id="k-pakai-titipan" name="pakaiTitipan" value="0" />`;
+                      }
                       return `
                         <input type="hidden" id="k-titipan-avail" value="${saldoTitip}" />
-                        <div class="p-3 rounded-xl border ${saldoTitip > 0 ? 'bg-gradient-to-r from-sky-50 to-indigo-50/60 border-sky-300 shadow-sm' : 'bg-slate-50/80 border-slate-200'} space-y-2 text-[11px]">
-                          <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                              <span class="font-extrabold ${saldoTitip > 0 ? 'text-sky-950' : 'text-slate-600'} flex items-center gap-1.5">
-                                <span class="kasir-step-pill ${saldoTitip > 0 ? 'bg-sky-600 text-white' : 'bg-slate-300 text-slate-700'}">2</span>
-                                <i data-lucide="piggy-bank" class="w-3.5 h-3.5 text-sky-700"></i>
-                                Saldo Titipan Kelompok: <b class="${saldoTitip > 0 ? 'text-sky-800 text-xs' : 'text-slate-500'} tabular-nums">${formatRp(saldoTitip)}</b>
-                              </span>
-                              <div class="text-[10px] text-slate-500 pl-7">${saldoTitip > 0 ? 'Klik <b>Pakai Semua</b> agar kelompok cukup menambah kekurangannya saja.' : 'Belum ada saldo titipan. Centang simpan kembalian di langkah 3 bila ada kembalian dititipkan.'}</div>
-                            </div>
-                            ${saldoTitip > 0 ? `
-                              <div class="flex items-center gap-1.5">
-                                <input type="text" inputmode="numeric" id="k-pakai-titipan" name="pakaiTitipan" value="0" oninput="updateKasirLiveCalc()" placeholder="Pakai titipan" class="rp-input tabular-nums w-28 px-2 py-1.5 rounded-lg border-2 border-sky-300 bg-white font-extrabold text-sky-900 text-right" />
-                                <button type="button" onclick="applyAllTitipanKasir('spk', ${saldoTitip})" class="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white font-bold shadow-sm transition whitespace-nowrap">Pakai Semua</button>
-                              </div>
-                            ` : `<input type="hidden" id="k-pakai-titipan" name="pakaiTitipan" value="0" />`}
+                        <div class="p-3 rounded-xl border bg-sky-50 border-sky-300 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span class="font-extrabold text-sky-950 flex items-center gap-1.5">
+                            <i data-lucide="piggy-bank" class="w-4 h-4 text-sky-700"></i>
+                            Saldo Titipan: <b class="text-sky-800 text-xs tabular-nums">${formatRp(saldoTitip)}</b>
+                          </span>
+                          <div class="flex items-center gap-1.5">
+                            <input type="text" inputmode="numeric" id="k-pakai-titipan" name="pakaiTitipan" value="0" oninput="updateKasirLiveCalc()" placeholder="Pakai titipan" class="rp-input tabular-nums w-28 px-2 py-1.5 rounded-lg border-2 border-sky-300 bg-white font-extrabold text-sky-900 text-right" />
+                            <button type="button" onclick="applyAllTitipanKasir('spk', ${saldoTitip})" class="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white font-bold shadow-sm transition whitespace-nowrap">Pakai Semua</button>
                           </div>
                         </div>
                       `;
@@ -10743,12 +10505,7 @@
 
                     <!-- LANGKAH 3: METODE BAYAR, KALKULATOR KEMBALIAN & SIMPAN TITIPAN POS -->
                     <div class="p-4 rounded-2xl bg-gradient-to-br from-amber-50/90 via-amber-50/50 to-emerald-50/40 border border-amber-200/90 space-y-3">
-                      <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2 text-[11px] font-extrabold text-amber-950 uppercase tracking-wide">
-                          <span class="kasir-step-pill bg-amber-500 text-slate-950">3</span> Pembayaran &amp; Kembalian
-                        </div>
-                        <span class="text-[10px] font-semibold text-amber-800">Pilih Kas Tunai atau Transfer Bank</span>
-                      </div>
+                      <div class="text-[11px] font-extrabold text-amber-950 uppercase tracking-wide">Metode Bayar &amp; Kembalian</div>
 
                       <div class="flex gap-2">
                         <button type="button" data-val="TUNAI" onclick="setKasirMetodePOS('TUNAI')" class="k-metode-btn flex-1 py-2.5 px-3 rounded-xl border-2 bg-emerald-700 border-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm transition">
@@ -10873,26 +10630,22 @@
                     <div class="kasir-num-card p-2.5 rounded-xl bg-rose-50/50 border border-rose-200"><label class="text-[10px] font-bold uppercase text-rose-700 block mb-1">Denda (Rp)</label><input type="text" inputmode="numeric" id="kl-denda" name="denda" value="0" oninput="updateKasirLegacyCalc()" class="rp-input tabular-nums w-full px-2 py-1.5 rounded-lg border border-rose-200 bg-white font-extrabold text-sm text-rose-700 text-right" /></div>
                   </div>
 
-                  <!-- PANEL SALDO TITIPAN KEMBALIAN KELOMPOK (EKSISTING) -->
+                  <!-- SALDO TITIPAN PINJAMAN LAMA (Hanya muncul jika saldo > 0) -->
                   ${(() => {
                     const saldoTitipLeg = legGrp ? getGroupTitipanBalance(legGrp.id, legFund) : 0;
+                    if (saldoTitipLeg <= 0) {
+                      return `<input type="hidden" id="kl-titipan-avail" value="0" /><input type="hidden" id="kl-pakai-titipan" name="pakaiTitipan" value="0" />`;
+                    }
                     return `
                       <input type="hidden" id="kl-titipan-avail" value="${saldoTitipLeg}" />
-                      <div class="p-3 rounded-xl border ${saldoTitipLeg > 0 ? 'bg-gradient-to-r from-sky-50 to-indigo-50/60 border-sky-300 shadow-sm' : 'bg-slate-50 border-slate-200'} space-y-1.5 text-[11px]">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <span class="font-extrabold ${saldoTitipLeg > 0 ? 'text-sky-950' : 'text-slate-600'} flex items-center gap-1.5">
-                              <i data-lucide="piggy-bank" class="w-3.5 h-3.5 text-sky-700"></i>
-                              Saldo Titipan Kembalian Kelompok: <b class="${saldoTitipLeg > 0 ? 'text-sky-800 text-xs' : 'text-slate-500'} tabular-nums">${formatRp(saldoTitipLeg)}</b>
-                            </span>
-                            <div class="text-[10px] text-slate-500">${saldoTitipLeg > 0 ? 'Dapat dipakai untuk mengurangi uang setor kelompok hari ini.' : 'Centang simpan kembalian di bawah bila kelompok menitipkan uang kembaliannya.'}</div>
-                          </div>
-                          ${saldoTitipLeg > 0 ? `
-                            <div class="flex items-center gap-1.5">
-                              <input type="text" inputmode="numeric" id="kl-pakai-titipan" name="pakaiTitipan" value="0" oninput="updateKasirLegacyCalc()" class="rp-input tabular-nums w-28 px-2 py-1.5 rounded-lg border-2 border-sky-300 bg-white font-extrabold text-sky-900 text-right" />
-                              <button type="button" onclick="applyAllTitipanKasir('legacy', ${saldoTitipLeg})" class="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white font-bold shadow-sm">Pakai Semua</button>
-                            </div>
-                          ` : `<input type="hidden" id="kl-pakai-titipan" name="pakaiTitipan" value="0" />`}
+                      <div class="p-3 rounded-xl border bg-sky-50 border-sky-300 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span class="font-extrabold text-sky-950 flex items-center gap-1.5">
+                          <i data-lucide="piggy-bank" class="w-4 h-4 text-sky-700"></i>
+                          Saldo Titipan: <b class="text-sky-800 text-xs tabular-nums">${formatRp(saldoTitipLeg)}</b>
+                        </span>
+                        <div class="flex items-center gap-1.5">
+                          <input type="text" inputmode="numeric" id="kl-pakai-titipan" name="pakaiTitipan" value="0" oninput="updateKasirLegacyCalc()" class="rp-input tabular-nums w-28 px-2 py-1.5 rounded-lg border-2 border-sky-300 bg-white font-extrabold text-sky-900 text-right" />
+                          <button type="button" onclick="applyAllTitipanKasir('legacy', ${saldoTitipLeg})" class="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white font-bold shadow-sm">Pakai Semua</button>
                         </div>
                       </div>
                     `;
@@ -13541,8 +13294,8 @@
             <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border">
               ${[
                 ['biaya', '1. Biaya Operasional'],
-                ['hutang', '2. Bayar Hutang RTM/Klp'],
-                ['mutasi', '3. Mutasi Kas ↔ Bank'],
+                ['mutasi', '2. Mutasi Kas ↔ Bank'],
+                ['hutang', '3. Pembayaran Kewajiban / Hutang'],
                 ['modal', '4. Modal & Jasa Giro'],
                 ['jurnal_umum', '5. Jurnal Penyesuaian'],
                 ['hapus_buku', `6. Hapus Buku (${(APP_STATE.writeOffs || []).length})`]
@@ -13575,7 +13328,7 @@
               </form>
             ` : oprActiveTab === 'hutang' ? `
               <form onsubmit="submitBayarHutang(event)" class="space-y-3">
-                <h3 class="font-bold text-slate-900 text-sm">Pembayaran Hutang RTM &amp; Kelembagaan</h3>
+                <h3 class="font-bold text-slate-900 text-sm">Pembayaran Kewajiban / Hutang</h3>
                 <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
                   Menjurnal otomatis <b>Debit Akun Hutang / Kredit Kas-Bank</b> sehingga saldo kewajiban di Neraca berkurang tanpa mendistorsi Laba Rugi.
                 </div>
@@ -14502,108 +14255,89 @@
     // =========================================================================
     // 15. LAPORAN KEUANGAN LENGKAP (6 TAB + EXCEL + CETAK A4)
     // =========================================================================
+    let bukuKasBankSubMode = 'upk6'; // 'upk6' | 'bku' | 'bank' | 'opr'
+
     function renderLaporan(el) {
+      // Disusun urut alur pembukuan: I. Buku Harian & Pembantu -> II. Laporan Keuangan Utama
       const catMap = {
+        operasional: [
+          ['buku_upk', '1. Buku Kas & Bank'],
+          ['inventaris', '2. Daftar Inventaris'],
+          ['titipan_angsuran', '3. Buku Titipan Kembalian']
+        ],
         keuangan: [
-          ['neraca', '1. Neraca (Posisi Keuangan)'],
-          ['lr', '2. Laba Rugi & SHU'],
+          ['lr', '1. Laba Rugi & SHU'],
+          ['neraca', '2. Neraca'],
           ['ekuitas', '3. Perubahan Ekuitas'],
           ['aruskas', '4. Arus Kas'],
-          ['calk', '5. CaLK']
-        ],
-        operasional: [
-          ['buku_upk', '6A. Buku Harian Eks-UPK (6 Buku)'],
-          ['bku', '6B. BKU Ringkas'],
-          ['bank', '7. Buku Bank Ringkas'],
-          ['opr', '8. Buku Operasional'],
-          ['inventaris', '9. Inventaris Aset'],
-          ['lpj_shu', '10. LPJ & Bagi SHU (MAD)'],
-          ['titipan_angsuran', '11. Buku Titipan Kembalian']
+          ['calk', '5. CaLK'],
+          ['lpj_shu', '6. LPJ & Bagi SHU (MAD)']
         ]
       };
-      if (['narasi_bulanan', 'narasi_tahunan', 'lhp_pengawas', 'asuransi_kredit', 'kolek', 'rekap_perguliran'].includes(currentReportTab)) currentReportTab = 'neraca';
+      // Peta tab lama yang disatukan ke 1 tab Buku Kas & Bank agar tidak dobel
+      if (['bku', 'bank', 'opr'].includes(currentReportTab)) {
+        bukuKasBankSubMode = currentReportTab;
+        currentReportTab = 'buku_upk';
+      }
+      if (['narasi_bulanan', 'narasi_tahunan', 'lhp_pengawas', 'asuransi_kredit', 'kolek', 'rekap_perguliran'].includes(currentReportTab)) {
+        currentReportTab = 'buku_upk';
+      }
       if (catMap.keuangan.some(([id]) => id === currentReportTab)) reportGroupTab = 'keuangan';
       else reportGroupTab = 'operasional';
 
       const diag = runSystemSyncAudit(reportFilter.dateTo);
-      const accAll = computeAccounting('ALL', reportFilter.dateFrom, reportFilter.dateTo);
-      const accDbm = computeAccounting('DBM', reportFilter.dateFrom, reportFilter.dateTo);
-      const accLkd = computeAccounting('MODAL_DESA', reportFilter.dateFrom, reportFilter.dateTo);
+      const accScope = computeAccounting(globalFundFilter, reportFilter.dateFrom, reportFilter.dateTo);
+      const isLandscapePrint = ['buku_upk', 'inventaris', 'titipan_angsuran'].includes(currentReportTab);
 
       el.innerHTML = `
-        <div class="space-y-3 mb-4 text-xs">
-          <!-- PEMILIH 3 LINGKUP LAPORAN SATU DATA (GABUNGAN · DBM · LKD) -->
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-            ${[
-              { id: 'ALL', title: 'Laporan Gabungan (DBM + LKD)', sub: 'Konsolidasi penuh BUMDesma (PP 11/2021)', aset: accAll.totalAktiva, shu: accAll.pl.labaBersih, ring: 'border-slate-900 bg-slate-900 text-white' },
-              { id: 'DBM', title: 'Laporan Unit DBM', sub: 'Dana Bergulir Masyarakat / Eks-PNPM (Form 84.E)', aset: accDbm.totalAktiva, shu: accDbm.pl.labaBersih, ring: 'border-emerald-700 bg-emerald-700 text-white' },
-              { id: 'MODAL_DESA', title: 'Laporan Unit LKD', sub: 'Penyertaan Modal Desa & Usaha Produktif LKD', aset: accLkd.totalAktiva, shu: accLkd.pl.labaBersih, ring: 'border-amber-600 bg-amber-600 text-white' }
-            ].map(sc => {
-              const act = globalFundFilter === sc.id;
-              return `<button type="button" onclick="setGlobalFund('${sc.id}')" class="text-left p-3.5 rounded-2xl border transition shadow-sm ${act ? sc.ring : 'bg-white border-slate-200 text-slate-800 hover:border-emerald-400'}">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-extrabold text-xs">${sc.title}</span>
-                  <span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${act ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}">${act ? 'AKTIF' : 'PILIH'}</span>
-                </div>
-                <div class="text-[10px] mt-0.5 ${act ? 'opacity-85' : 'text-slate-500'}">${sc.sub}</div>
-                <div class="flex items-center justify-between mt-2.5 pt-2 border-t ${act ? 'border-white/20' : 'border-slate-100'} tabular-nums">
-                  <span class="text-[11px]">Aset: <b>${formatRp(sc.aset)}</b></span>
-                  <span class="text-[11px]">SHU: <b>${formatRp(sc.shu)}</b></span>
-                </div>
-              </button>`;
-            }).join('')}
-          </div>
-
-          <!-- BAR PERIODE, STANDAR REGULASI & AKSI EKSPOR -->
-          <div class="bg-white rounded-2xl border p-4 space-y-3 shadow-sm">
-            <div class="flex flex-wrap items-end justify-between gap-3">
-              <div class="flex flex-wrap items-end gap-2.5">
-                <div><label class="block text-slate-500 font-semibold mb-1 text-[11px]">Dari Tanggal</label><input type="date" value="${reportFilter.dateFrom}" onchange="reportFilter.dateFrom=this.value; renderCurrentPage()" class="px-3 py-1.5 rounded-xl border" /></div>
-                <div><label class="block text-slate-500 font-semibold mb-1 text-[11px]">Sampai Tanggal</label><input type="date" value="${reportFilter.dateTo}" onchange="reportFilter.dateTo=this.value; renderCurrentPage()" class="px-3 py-1.5 rounded-xl border" /></div>
-                <div class="inline-flex p-1 rounded-xl bg-slate-100 border gap-1">
-                  <button type="button" onclick="const y=getActiveFiscalYear(); reportFilter={dateFrom:y+'-01-01',dateTo:syncReportFilterToLatestDate()}; renderCurrentPage()" class="px-2.5 py-1 rounded-lg font-bold transition ${reportFilter.dateFrom===getActiveFiscalYear()+'-01-01' && reportFilter.dateTo>=todayISO()?'bg-white text-emerald-800 shadow-sm':'text-slate-500 hover:text-slate-800'}">Semua s/d Hari Ini</button>
-                  <button type="button" onclick="const td=todayISO(); reportFilter={dateFrom:td.slice(0,7)+'-01',dateTo:td}; renderCurrentPage()" class="px-2.5 py-1 rounded-lg font-bold transition ${reportFilter.dateFrom===todayISO().slice(0,7)+'-01'&&reportFilter.dateTo===todayISO()?'bg-white text-amber-800 shadow-sm':'text-slate-500 hover:text-slate-800'}">Bulan Ini</button>
-                  <button type="button" onclick="reportFilter={dateFrom:'2026-11-01',dateTo:'2026-11-30'}; renderCurrentPage()" class="px-2.5 py-1 rounded-lg font-bold transition ${reportFilter.dateFrom==='2026-11-01'&&reportFilter.dateTo==='2026-11-30'?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-800'}">Nov 2026</button>
-                </div>
+        <div class="bg-white rounded-2xl border p-4 mb-4 space-y-3 shadow-sm text-xs">
+          <!-- Baris 1: Periode & Aksi Utama (Ringkas, Tanpa Duplikat Pemilih Dana) -->
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div class="flex flex-wrap items-end gap-2">
+              <div><label class="block text-slate-500 font-semibold mb-1 text-[11px]">Dari</label><input type="date" value="${reportFilter.dateFrom}" onchange="reportFilter.dateFrom=this.value; renderCurrentPage()" class="px-2.5 py-1.5 rounded-xl border" /></div>
+              <div><label class="block text-slate-500 font-semibold mb-1 text-[11px]">Sampai</label><input type="date" value="${reportFilter.dateTo}" onchange="reportFilter.dateTo=this.value; renderCurrentPage()" class="px-2.5 py-1.5 rounded-xl border" /></div>
+              <div class="inline-flex p-1 rounded-xl bg-slate-100 border gap-1">
+                <button type="button" onclick="const y=getActiveFiscalYear(); reportFilter={dateFrom:y+'-01-01',dateTo:syncReportFilterToLatestDate()}; renderCurrentPage()" class="px-2.5 py-1 rounded-lg font-bold transition ${reportFilter.dateFrom===getActiveFiscalYear()+'-01-01' && reportFilter.dateTo>=todayISO()?'bg-white text-emerald-800 shadow-sm':'text-slate-500 hover:text-slate-800'}">Tahun Ini</button>
+                <button type="button" onclick="const td=todayISO(); reportFilter={dateFrom:td.slice(0,7)+'-01',dateTo:td}; renderCurrentPage()" class="px-2.5 py-1 rounded-lg font-bold transition ${reportFilter.dateFrom===todayISO().slice(0,7)+'-01'&&reportFilter.dateTo===todayISO()?'bg-white text-amber-800 shadow-sm':'text-slate-500 hover:text-slate-800'}">Bulan Ini</button>
+                <button type="button" onclick="reportFilter={dateFrom:'2026-11-01',dateTo:'2026-11-30'}; renderCurrentPage()" class="px-2.5 py-1 rounded-lg font-bold transition ${reportFilter.dateFrom==='2026-11-01'&&reportFilter.dateTo==='2026-11-30'?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-800'}">Nov 2026</button>
               </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="openSyncDiagnosticModal()" class="px-3 py-1.5 rounded-xl border font-bold flex items-center gap-1.5 transition ${diag.allOk?'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100':'bg-rose-50 border-rose-200 text-rose-800'}">
-                  <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> ${diag.passed}/${diag.total} Sinkron
-                </button>
-                <button onclick="exportPaketLaporanRegulasiExcel()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold transition flex items-center gap-1.5" title="Unduh 1 file Excel berisi 8 sheet laporan lengkap sesuai regulasi BUMDesma">
-                  <i data-lucide="layers" class="w-3.5 h-3.5"></i> Paket Excel Regulasi (8 Sheet)
-                </button>
-                <button onclick="exportReportExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold transition">Excel Tab Ini</button>
-                <button type="button" onclick="openWaShareLaporanKeuangan()" title="Kirim Ringkasan Laporan Keuangan (Ber-TTD &amp; Cap Digital) ke WA Grup" class="px-3 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold transition flex items-center gap-1.5"><i data-lucide="send" class="w-3.5 h-3.5"></i> Kirim WA Grup</button>
-                <button onclick="printCurrentReportA4()" title="Cetak A4 Otomatis Portrait/Landscape dengan Margin Jilid Aman" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold transition flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak A4 (${['buku_upk','bku','bank','opr','inventaris','kolek','rekap_perguliran','titipan_angsuran'].includes(currentReportTab)?'Landscape':'Portrait'})</button>
+              <div class="hidden xl:flex items-center gap-3 px-3 py-1.5 rounded-xl bg-slate-50 border text-[11px] tabular-nums">
+                <span class="text-slate-500">${fundLabel(globalFundFilter)}:</span>
+                <span>Aset <b>${formatRp(accScope.totalAktiva)}</b></span>
+                <span class="text-slate-300">|</span>
+                <span>SHU <b class="text-emerald-700">${formatRp(accScope.pl.labaBersih)}</b></span>
               </div>
             </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="openSyncDiagnosticModal()" class="px-2.5 py-1.5 rounded-xl border font-bold flex items-center gap-1 transition ${diag.allOk?'bg-emerald-50 border-emerald-200 text-emerald-800':'bg-rose-50 border-rose-200 text-rose-800'}">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> ${diag.passed}/${diag.total}
+              </button>
+              <button onclick="exportPaketLaporanRegulasiExcel()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold transition flex items-center gap-1.5">
+                <i data-lucide="layers" class="w-3.5 h-3.5"></i> Excel Lengkap
+              </button>
+              <button onclick="exportReportExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold transition">Excel Tab</button>
+              <button type="button" onclick="openWaShareLaporanKeuangan()" class="px-2.5 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold transition flex items-center gap-1"><i data-lucide="send" class="w-3.5 h-3.5"></i> WA</button>
+              <button onclick="printCurrentReportA4()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold transition flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak (${isLandscapePrint?'Landscape':'Portrait'})</button>
+            </div>
+          </div>
 
-            <!-- 2 KELOMPOK TAB STANDAR REGULASI BUMDESMA (KEPMENDESA PDTT NO. 136/2022) -->
-            <div class="pt-3 border-t flex flex-col gap-2.5">
-              <div class="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 border w-fit">
-                <button type="button" onclick="reportGroupTab='keuangan'; currentReportTab='neraca'; renderCurrentPage()" class="px-3.5 py-1.5 rounded-lg font-bold transition ${reportGroupTab==='keuangan'?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-800'}">I. 5 Laporan Keuangan Wajib (Kepmendesa 136/2022)</button>
-                <button type="button" onclick="reportGroupTab='operasional'; currentReportTab='bku'; renderCurrentPage()" class="px-3.5 py-1.5 rounded-lg font-bold transition ${reportGroupTab==='operasional'?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-800'}">II. Buku Pembantu &amp; LPJ MAD (6)</button>
-                <button type="button" onclick="navigate('lpp_kelompok')" class="px-3.5 py-1.5 rounded-lg font-bold transition text-blue-900 bg-blue-50 hover:bg-blue-100 flex items-center gap-1.5" title="Buka Menu Khusus Laporan Perkembangan Perguliran (LPP) &amp; Kolektibilitas"><i data-lucide="trending-up" class="w-3.5 h-3.5"></i> Menu LPP &amp; Kolek →</button>
-                <button type="button" onclick="navigate('laporan_narasi')" class="px-3.5 py-1.5 rounded-lg font-bold transition text-emerald-900 bg-emerald-50 hover:bg-emerald-100 flex items-center gap-1.5" title="Buka Menu Khusus Buku Laporan Narasi Resmi A4"><i data-lucide="book-open" class="w-3.5 h-3.5"></i> Buku Narasi →</button>
-              </div>
-              ${reportGroupTab !== 'asuransi' ? `
-                <div class="flex flex-wrap gap-1.5">
-                  ${catMap[reportGroupTab].map(([id, lbl]) => `
-                    <button type="button" onclick="currentReportTab='${id}'; renderCurrentPage()" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${currentReportTab===id?'bg-emerald-700 text-white shadow-sm':'bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100'}">${lbl}</button>
-                  `).join('')}
-                </div>
-              ` : ''}
+          <!-- Baris 2: Urutan Alur Pembukuan (I. Buku Harian -> II. Laporan Keuangan) -->
+          <div class="pt-3 border-t flex flex-col gap-2">
+            <div class="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-slate-100 border w-fit">
+              <button type="button" onclick="reportGroupTab='operasional'; currentReportTab='buku_upk'; renderCurrentPage()" class="px-3.5 py-1.5 rounded-lg font-bold transition ${reportGroupTab==='operasional'?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-800'}">I. Buku Harian &amp; Pembantu</button>
+              <button type="button" onclick="reportGroupTab='keuangan'; currentReportTab='lr'; renderCurrentPage()" class="px-3.5 py-1.5 rounded-lg font-bold transition ${reportGroupTab==='keuangan'?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-800'}">II. Laporan Keuangan Utama</button>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${catMap[reportGroupTab].map(([id, lbl]) => `
+                <button type="button" onclick="currentReportTab='${id}'; renderCurrentPage()" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${currentReportTab===id?'bg-emerald-700 text-white shadow-sm':'bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100'}">${lbl}</button>
+              `).join('')}
             </div>
           </div>
         </div>
         <div id="report-content" class="bg-white rounded-2xl border p-5 shadow-sm overflow-x-auto"></div>
       `;
       const box = document.getElementById('report-content');
-      if (currentReportTab === 'buku_upk') renderBookUpk6(box);
-      else if (currentReportTab === 'bku') renderLedgerBook(box, ['KAS_DBM', 'KAS_OPS', 'KAS_DESA'], 'BUKU KAS UMUM (BKU)');
-      else if (currentReportTab === 'bank') renderLedgerBook(box, ['BANK_DBM', 'BANK_OPS', 'BANK_DESA'], 'BUKU BANK');
-      else if (currentReportTab === 'opr') renderBookOpr(box);
+      if (currentReportTab === 'buku_upk') renderUnifiedCashBankBooks(box);
       else if (currentReportTab === 'lr') renderBookLR(box);
       else if (currentReportTab === 'neraca') renderBookNeraca(box);
       else if (currentReportTab === 'aruskas') renderBookArusKas(box);
@@ -14611,9 +14345,34 @@
       else if (currentReportTab === 'calk') renderBookCaLK(box);
       else if (currentReportTab === 'inventaris') renderBookInventaris(box);
       else if (currentReportTab === 'lpj_shu') renderBookLPJSHU(box);
-      else if (currentReportTab === 'rekap_perguliran') renderBookRekapPerguliran(box);
       else if (currentReportTab === 'titipan_angsuran') renderBookTitipanAngsuran(box);
-      else renderBookKolek(box);
+      else renderBookNeraca(box);
+    }
+
+    function renderUnifiedCashBankBooks(box) {
+      box.innerHTML = `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b no-print-in-a4">
+            <div class="inline-flex flex-wrap p-1 rounded-xl bg-slate-100 border gap-1 text-xs font-bold">
+              <button type="button" onclick="bukuKasBankSubMode='upk6'; renderCurrentPage()" class="px-3 py-1.5 rounded-lg transition ${bukuKasBankSubMode==='upk6'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">6 Buku Harian Resmi</button>
+              <button type="button" onclick="bukuKasBankSubMode='bku'; renderCurrentPage()" class="px-3 py-1.5 rounded-lg transition ${bukuKasBankSubMode==='bku'?'bg-slate-900 text-white shadow-sm':'text-slate-600 hover:bg-white'}">Ringkas Kas (BKU)</button>
+              <button type="button" onclick="bukuKasBankSubMode='bank'; renderCurrentPage()" class="px-3 py-1.5 rounded-lg transition ${bukuKasBankSubMode==='bank'?'bg-slate-900 text-white shadow-sm':'text-slate-600 hover:bg-white'}">Ringkas Bank</button>
+              <button type="button" onclick="bukuKasBankSubMode='opr'; renderCurrentPage()" class="px-3 py-1.5 rounded-lg transition ${bukuKasBankSubMode==='opr'?'bg-slate-900 text-white shadow-sm':'text-slate-600 hover:bg-white'}">Rincian Biaya</button>
+            </div>
+            ${bukuKasBankSubMode === 'upk6' ? `
+              <button type="button" onclick="exportUpk6BooksExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Excel 6 Buku
+              </button>
+            ` : ''}
+          </div>
+          <div id="unified-cashbank-body"></div>
+        </div>
+      `;
+      const inner = document.getElementById('unified-cashbank-body');
+      if (bukuKasBankSubMode === 'bku') renderLedgerBook(inner, ['KAS_DBM', 'KAS_OPS', 'KAS_DESA'], 'BUKU KAS UMUM (RINGKAS)');
+      else if (bukuKasBankSubMode === 'bank') renderLedgerBook(inner, ['BANK_DBM', 'BANK_OPS', 'BANK_DESA'], 'BUKU BANK (RINGKAS)');
+      else if (bukuKasBankSubMode === 'opr') renderBookOpr(inner);
+      else renderBookUpk6(inner);
     }
 
     function exportPaketLaporanRegulasiExcel() {
@@ -15028,10 +14787,13 @@
       const defW = getDefaultWilayahParts();
 
       const headerBlock = forPrint ? `
-        <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:6px;font-size:9px;border-bottom:2px solid #0f172a;padding-bottom:4px;">
-          <div>
-            <div>Kecamatan : <b>${defW.kecamatan}</b> • Kabupaten : <b>${defW.kabupaten}</b> • Provinsi : <b>${defW.provinsi}</b></div>
-            ${meta.rek ? `<div>No. Rekening BRI : <b style="font-family:monospace;">${meta.rek}</b></div>` : ''}
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;font-size:9px;border-bottom:2px solid #0f172a;padding-bottom:4px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${getLogoBumdesmaSVG(40)}
+            <div>
+              <div>Kec. <b>${defW.kecamatan}</b> • Kab. <b>${defW.kabupaten}</b> • ${defW.provinsi}</div>
+              ${meta.rek ? `<div>No. Rek. BRI : <b style="font-family:monospace;">${meta.rek}</b></div>` : ''}
+            </div>
           </div>
           <div style="text-align:center;flex:1;">
             <div style="font-size:11.5pt;font-weight:800;text-transform:uppercase;">${(s.namaLembaga || 'BUMDESMA SAMARANG SINERGI').toUpperCase()}</div>
@@ -15255,19 +15017,8 @@
       const curMeta = UPK_BOOK_META[upkBookActiveTab] || UPK_BOOK_META.bbh_ops;
       box.innerHTML = `
         <div class="space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b">
-            <div>
-              <h3 class="font-extrabold text-slate-900 text-sm">${curMeta.title}</h3>
-              <p class="text-[11px] text-slate-500">Format resmi pembukuan harian eks-UPK PNPM-MPd (3 Buku Bank + 3 Buku Kas) — 100% sinkron dengan Neraca &amp; Laba Rugi BUMDesma</p>
-            </div>
-            <div class="flex flex-wrap gap-1.5 no-print-in-a4">
-              <button type="button" onclick="exportUpk6BooksExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5">
-                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Export 6 Buku (Excel)
-              </button>
-              <button type="button" onclick="printUpkBookA4('${upkBookActiveTab}')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5">
-                <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak Buku Ini (A4 Landscape)
-              </button>
-            </div>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-extrabold text-slate-900 text-sm">${curMeta.title}${curMeta.rek ? ` <span class="font-mono text-xs font-semibold text-slate-500">(${curMeta.rek})</span>` : ''}</h3>
           </div>
 
           <!-- 6 PILIHAN BUKU HARIAN EKS-UPK -->
@@ -16626,14 +16377,14 @@
                   <i data-lucide="sparkles" class="w-3 h-3 text-amber-300"></i> ASLAM DigiArtha • Universal Onboarding Eks-PNPM
                 </span>
                 <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">Pusat Setup Awal, Migrasi Excel UPK &amp; Tutup Buku (${tahunAktif} → ${nextTahun})</h2>
-                <p class="text-xs text-slate-300 max-w-2xl">Standar cut-off akuntansi yang otentik untuk <b>${s.namaLembaga}</b> maupun BUMDesma LKD eks-UPK PNPM-MPd lainnya: cukup unggah Excel UPK bulanan atau isi Neraca Cut-Off, lalu lanjutkan transaksi tahun buku berikutnya tanpa salah sepeser pun.</p>
+                <p class="text-xs text-slate-300 max-w-2xl">Impor saldo awal dari Excel UPK, pindahkan saldo pinjaman lama, kunci periode bulanan, tutup buku tahunan, dan atur sinkronisasi Cloud.</p>
               </div>
               <div class="flex flex-wrap gap-2 shrink-0">
                 <button type="button" onclick="pengaturanActiveTab='profil'; navigate('pengaturan')" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-bold text-xs flex items-center gap-1.5 transition">
                   <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-300"></i> Identitas &amp; ${DESA_SAMARANG.length} Desa (Pengaturan) →
                 </button>
                 <button type="button" onclick="openCustomExcelMapperModal('PINJAMAN')" class="px-3.5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-extrabold text-xs flex items-center gap-1.5 shadow transition" title="Unggah file Excel bebas (format sendiri/UPK) lalu petakan kolomnya secara visual">
-                  <i data-lucide="columns-3" class="w-4 h-4"></i> Custom Excel Mapper
+                  <i data-lucide="columns-3" class="w-4 h-4"></i> Impor Excel Bebas
                 </button>
                 <button type="button" onclick="openExcelReconcileModal()" class="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow transition" title="Bandingkan 6 angka utama Excel Laporan Bulanan vs Web">
                   <i data-lucide="scale" class="w-4 h-4"></i> Cek Selisih Excel vs Web
@@ -17957,7 +17708,7 @@
                     <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Satu Data • Periode Akuntansi
                   </span>
                   <h3 class="text-base sm:text-lg font-extrabold tracking-tight">Pengaturan Tahun Buku / Tahun Berjalan</h3>
-                  <p class="text-[11px] text-slate-300 leading-relaxed">Menentukan tahun pembukuan aktif yang tampil di Header, Dashboard, Footer, Filter Laporan Keuangan, BKU Asuransi, serta penomoran dokumen resmi.</p>
+                  
                   ${closedYears.length ? `<div class="text-[10px] text-emerald-300 font-semibold pt-1">Tahun Buku Sudah Tutup Buku: ${closedYears.join(', ')}</div>` : ''}
                 </div>
                 <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-12 gap-3 bg-white/10 backdrop-blur-sm border border-white/15 rounded-2xl p-4">
@@ -17993,7 +17744,7 @@
             <form onsubmit="saveIdentitasSettings(event)" class="lg:col-span-7 bg-white rounded-2xl border p-5 space-y-3.5 shadow-sm">
               <div class="border-b pb-2.5">
                 <h3 class="font-bold text-slate-900 text-sm">Identitas Resmi &amp; Logo Lembaga BUMDesma</h3>
-                <p class="text-[11px] text-slate-500">Digunakan secara terintegrasi di Halaman Login, Sidebar, dan seluruh Kop Surat Cetakan A4.</p>
+                
               </div>
               <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center gap-3.5">
                 <div class="w-16 h-16 rounded-xl border bg-white flex items-center justify-center overflow-hidden shrink-0">
@@ -18027,7 +17778,7 @@
               <div class="bg-white rounded-2xl border p-5 shadow-sm space-y-3">
                 <div class="border-b pb-2">
                   <h3 class="font-bold text-slate-900 text-sm">Daftar Desa Wilayah Kerja (${DESA_SAMARANG.length} Desa)</h3>
-                  <p class="text-[11px] text-slate-500">Tersinkron otomatis ke Database Nasabah, Impor Excel &amp; LPP Per Desa.</p>
+                  
                 </div>
                 <form onsubmit="addDesaWilayah(event)" class="flex gap-2">
                   <input id="inp-desa-baru" required placeholder="Ketik nama desa baru..." class="flex-1 px-3 py-2 rounded-xl border" />
@@ -18046,7 +17797,7 @@
               <div class="bg-white rounded-2xl border p-5 shadow-sm space-y-3">
                 <div class="border-b pb-2">
                   <h3 class="font-bold text-slate-900 text-sm flex items-center gap-1.5"><i data-lucide="type" class="w-4 h-4 text-emerald-700"></i> Ukuran Huruf Tampilan Aplikasi</h3>
-                  <p class="text-[11px] text-slate-500">Atur kenyamanan baca layar tanpa mengubah standar ukuran huruf cetakan A4.</p>
+                  
                 </div>
                 <div class="grid grid-cols-3 gap-2">
                   ${[['small','Kecil','Padat · muat banyak kolom'],['medium','Sedang','Standar (Direkomendasikan)'],['large','Besar','Nyaman dibaca jelas']].map(([k,lbl,sub]) => {
@@ -18057,6 +17808,22 @@
                     </button>`;
                   }).join('')}
                 </div>
+              </div>
+
+              <div class="bg-white rounded-2xl border p-5 shadow-sm space-y-2.5">
+                <div class="border-b pb-2 flex items-center justify-between gap-2">
+                  <h3 class="font-bold text-slate-900 text-sm flex items-center gap-1.5"><i data-lucide="printer" class="w-4 h-4 text-emerald-700"></i> Ukuran Kertas Cetak Standar</h3>
+                  <span class="text-[10px] font-bold text-emerald-700">Margin Auto-Adjust</span>
+                </div>
+                <select onchange="setActivePrintPaperSize(this.value); saveState(); showToast('Ukuran kertas cetak diatur ke ' + getActivePrintPaperSize().label); renderCurrentPage()" class="w-full px-3 py-2 rounded-xl border bg-white font-bold text-slate-800">
+                  ${Object.values(PRINT_PAPER_SIZES).map(ps => `<option value="${ps.key}" ${getActivePrintPaperSize().key === ps.key ? 'selected' : ''}>${ps.label}</option>`).join('')}
+                </select>
+                <div class="text-[10.5px] text-slate-500">Margin cetak otomatis seimbang 1,5 cm (Buku Laporan Narasi tetap menjaga margin jilid 2 / 2 / 2,5 / 3,5 cm).</div>
+              </div>
+
+              <div class="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4 text-[11px] text-slate-600 space-y-1">
+                <div class="font-extrabold text-emerald-950 flex items-center gap-1.5"><i data-lucide="copyright" class="w-3.5 h-3.5 text-emerald-700"></i> Hak Cipta Dilindungi Undang-Undang</div>
+                <div>© 2026 <b>ASLAM DigiArtha</b>. Seluruh kode sumber, desain antarmuka, dan sistem akuntansi ini dilindungi hak cipta. Dilarang memperbanyak atau mendistribusikan ulang tanpa izin resmi pemilik hak cipta.</div>
               </div>
 
               <div class="bg-white rounded-2xl border p-5 shadow-sm flex items-center justify-between gap-3">
@@ -18225,61 +17992,32 @@
               </div>
             </div>
 
-            <!-- RINGKASAN CAKUPAN AUDIT 100% DATA APLIKASI -->
-            <div class="bg-white rounded-2xl border p-4 shadow-sm space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div class="font-bold text-slate-900 text-xs">Inventaris Cakupan Backup, Reset &amp; Import (100% Seluruh Modul Tanpa Terkecuali)</div>
-                  <div class="text-[11px] text-slate-500">Seluruh 14 modul internal + ${extraKeysCnt} data penyimpanan lokal (tema, cloud, filter) ikut ter-backup, ter-hapus saat Reset, dan masuk kembali saat Import.</div>
-                </div>
-                <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${s.isCleanReset ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}">
-                  ${s.isCleanReset ? 'STATUS: NOL BERSIH (TER-RESET)' : 'STATUS: AKTIF BERISI DATA'}
-                </span>
-              </div>
-              <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-center">
-                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Kelompok</div><div class="font-extrabold text-slate-900">${sumAudit.groups}</div></div>
-                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Pinjaman/SPK</div><div class="font-extrabold text-slate-900">${sumAudit.loans}</div></div>
-                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Setoran Kasir</div><div class="font-extrabold text-slate-900">${sumAudit.payments}</div></div>
-                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Jurnal</div><div class="font-extrabold text-slate-900">${sumAudit.journals}</div></div>
-                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Inventaris</div><div class="font-extrabold text-slate-900">${sumAudit.assets}</div></div>
-                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Asuransi</div><div class="font-extrabold text-slate-900">${sumAudit.insuranceEntries}</div></div>
-                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Desa / LPP</div><div class="font-extrabold text-slate-900">${sumAudit.desa} / ${sumAudit.lppRows}</div></div>
-                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Jadwal Verif</div><div class="font-extrabold text-slate-900">${sumAudit.verificationSchedules}</div></div>
-                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Jadwal Cair</div><div class="font-extrabold text-slate-900">${sumAudit.disbursementSchedules}</div></div>
-                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Tutup Kas</div><div class="font-extrabold text-slate-900">${sumAudit.cashClosings}</div></div>
-                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Buku Narasi</div><div class="font-extrabold text-slate-900">${sumAudit.narrativeReports}</div></div>
-                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Akun User</div><div class="font-extrabold text-slate-900">${sumAudit.users}</div></div>
-                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Audit Trail</div><div class="font-extrabold text-slate-900">${sumAudit.auditLogs}</div></div>
-                <div class="p-2 rounded-xl bg-slate-50 border"><div class="text-[10px] text-slate-500">Storage Lokal</div><div class="font-extrabold text-slate-900">${extraKeysCnt} Key</div></div>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-5 text-xs">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
               <div class="bg-white rounded-2xl border border-blue-200 p-5 shadow-sm flex flex-col justify-between space-y-4">
                 <div class="space-y-1.5">
                   <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center"><i data-lucide="download" class="w-5 h-5"></i></div>
-                  <h3 class="font-bold text-slate-900 text-sm">Backup Data Penuh 100% (JSON)</h3>
-                  <p class="text-[11px] text-slate-500">Mengunduh <b>seluruh data aplikasi tanpa terkecuali</b> (Kelompok, Pinjaman, Jurnal, Kuitansi, Inventaris, LPP 13 Desa, Asuransi Kredit, Jadwal, Tutup Kas, Buku Narasi, Logo, Pengaturan, Audit Trail &amp; Cache Lokal) dilengkapi <b>Checksum SHA-256</b>.</p>
+                  <h3 class="font-bold text-slate-900 text-sm">Backup Data (JSON)</h3>
+                  <p class="text-[11px] text-slate-500">Simpan salinan penuh seluruh pembukuan, peminjam, pengaturan, TTD &amp; akun ke file <code>.json</code>.</p>
                 </div>
-                <button onclick="downloadBackupJSON()" class="w-full py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold transition">Backup Semua Data (JSON)</button>
+                <button onclick="downloadBackupJSON()" class="w-full py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold transition">Unduh Backup</button>
               </div>
 
               <div class="bg-white rounded-2xl border border-emerald-200 p-5 shadow-sm flex flex-col justify-between space-y-4">
                 <div class="space-y-1.5">
                   <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center"><i data-lucide="upload" class="w-5 h-5"></i></div>
-                  <h3 class="font-bold text-slate-900 text-sm">Import / Restore Semua Data (JSON)</h3>
-                  <p class="text-[11px] text-slate-500">Memulihkan kembali <b>100% seluruh data</b> dari file backup <code>.json</code> dengan pratinjau audit, cek keutuhan SHA-256, dan verifikasi keseimbangan Neraca sebelum diterapkan. Mendukung format lama &amp; terbaru.</p>
+                  <h3 class="font-bold text-slate-900 text-sm">Pulihkan Backup (Restore)</h3>
+                  <p class="text-[11px] text-slate-500">Muat kembali data dari file backup <code>.json</code> dengan pengecekan keseimbangan Neraca otomatis.</p>
                 </div>
-                <label class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-center cursor-pointer transition">Import / Restore Data JSON<input type="file" accept=".json" onchange="restoreBackupJSON(event)" class="hidden" /></label>
+                <label class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-center cursor-pointer transition">Pilih File Backup<input type="file" accept=".json" onchange="restoreBackupJSON(event)" class="hidden" /></label>
               </div>
 
               <div class="bg-white rounded-2xl border border-rose-300 p-5 shadow-sm flex flex-col justify-between space-y-4">
                 <div class="space-y-1.5">
                   <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center"><i data-lucide="trash-2" class="w-5 h-5"></i></div>
-                  <h3 class="font-bold text-rose-950 text-sm">Reset Total (Hapus Semua Data)</h3>
-                  <p class="text-[11px] text-slate-500">Menghapus <b>100% seluruh data tanpa ada yang tertinggal</b> hingga saldo Rp 0 (Kelompok, Pinjaman, Jurnal, Kuitansi, Aset, Asuransi, LPP, Narasi, Audit &amp; <code>localStorage</code>) dan tetap bersih meski halaman di-refresh (F5).</p>
+                  <h3 class="font-bold text-rose-950 text-sm">Reset Data Pembukuan</h3>
+                  <p class="text-[11px] text-slate-500">Mereset semua data transaksi &amp; pembukuan ke Rp 0. <b>Pengaturan, TTD/Cap Digital, dan Akun Pengguna tetap tersimpan.</b></p>
                 </div>
-                <button onclick="openFullResetModal()" class="w-full py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold transition">Reset &amp; Hapus Semua Data</button>
+                <button onclick="openFullResetModal()" class="w-full py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold transition">Reset Data Pembukuan</button>
               </div>
             </div>
 
@@ -18853,76 +18591,49 @@
     let pendingFullRestorePayload = null;
 
     function createZeroEmptyState() {
-      const currentYear = new Date().getFullYear();
-      const preservedDirector = (APP_STATE?.users || []).find(u => u.role === 'direktur');
-      const cleanDirector = {
-        id: 'USR-1',
-        role: 'direktur',
-        username: preservedDirector?.username || 'direktur',
-        password: preservedDirector?.password || '1234',
-        displayName: 'Administrator / Direktur',
-        jabatanLabel: 'Direktur',
-        permissions: getDefaultPermissionsForRole('direktur')
-      };
+      // Reset semua data transaksi & pembukuan KECUALI Pengaturan, TTD/Cap Digital, dan Akun Pengguna
+      const prevSettings = APP_STATE?.settings ? JSON.parse(JSON.stringify(APP_STATE.settings)) : {};
+      const prevUsers = (Array.isArray(APP_STATE?.users) && APP_STATE.users.length > 0)
+        ? JSON.parse(JSON.stringify(APP_STATE.users))
+        : [{
+            id: 'USR-1', role: 'direktur', username: 'direktur', password: '1234',
+            displayName: 'Administrator / Direktur', jabatanLabel: 'Direktur',
+            permissions: getDefaultPermissionsForRole('direktur')
+          }];
+      const prevIns = APP_STATE?.insurance || {};
+      const prevRek = APP_STATE?.excelRekap?.rincianBank || {};
 
       const resetNow = new Date().toISOString();
       const resetTok = `RST-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+
+      const preservedSettings = {
+        ...prevSettings,
+        isCleanReset: true,
+        resetToken: resetTok,
+        resetAt: resetNow,
+        lastSyncId: resetTok,
+        tahunBukuAktif: prevSettings.tahunBukuAktif || new Date().getFullYear(),
+        daftarDesa: Array.isArray(prevSettings.daftarDesa) ? prevSettings.daftarDesa : [...DESA_SAMARANG],
+        closedMonths: [],
+        closedYears: [],
+        depreciationPostedMonths: [],
+        lastBackupAt: '',
+        v34NarrativeMenuMigrated: true,
+        v35LppSkTitipanMigrated: true,
+        v38SeparateOpsKasBankMigrated: true,
+        migrasiChecklist: { parallelRunOk: false, excelRecLastCheck: '', collapsed: false },
+        kasirShift: {
+          shiftName: prevSettings.kasirShift?.shiftName || 'Shift 1 (Pagi)',
+          kasirName: prevSettings.kasirShift?.kasirName || prevSettings.pejabat?.stafKasir || '',
+          startedAt: '',
+          note: '',
+          history: []
+        }
+      };
+
       return {
-        settings: {
-          isCleanReset: true,
-          resetToken: resetTok,
-          resetAt: resetNow,
-          lastSyncId: resetTok,
-          namaLembaga: '',
-          alamat: '',
-          telepon: '',
-          wilayah: '',
-          noBadanHukum: '',
-          skKemenkumham: '',
-          logoDataUrl: '',
-          tahunBukuAktif: currentYear,
-          daftarDesa: [],
-          jasaDefault: 1.5,
-          dendaPerHariPersen: 0,
-          shuAlloc: { modal: 0, pades: 0, sosial: 0, pengelola: 0, pengawas: 0 },
-          pejabat: {
-            direktur: '',
-            managerTU: '',
-            managerOperasional: '',
-            managerKeuangan: '',
-            stafKasir: '',
-            stafPenagihan: '',
-            ketuaTV: '',
-            badanPenasehat: '',
-            badanPengawas: '',
-            ketuaUPDB: '',
-            jabatanUPDB: '',
-            alamatUPDB: ''
-          },
-          tenorPresets: getDefaultTenorPresets(),
-          iptwConfig: getDefaultIptwConfig(),
-          showQuickLoginOnHome: true,
-          closedMonths: [],
-          closedYears: [],
-          depreciationPostedMonths: [],
-          ckpnRates: { k1: 0, k2: 10, k3: 25, k4: 50, k5: 100 },
-          hashPasswordsEnabled: true,
-          lastBackupAt: '',
-          v34NarrativeMenuMigrated: true,
-          thermalPrinter: {
-            connectionMode: 'BROWSER',
-            paperWidth: '58mm',
-            fontSize: 11,
-            baudRate: 9600,
-            autoPrint: false,
-            showLogo: false,
-            cutPaper: true,
-            headerSub: '',
-            footerText: '',
-            lastDeviceName: ''
-          }
-        },
-        users: [cleanDirector],
+        settings: preservedSettings,
+        users: prevUsers,
         groups: [],
         loans: [],
         payments: [],
@@ -18930,13 +18641,17 @@
         assets: [],
         verificationSchedules: [],
         disbursementSchedules: [],
+        skPenetapanList: [],
+        titipanLogs: [],
+        writeOffs: [],
         cashClosings: [],
         narrativeReports: {},
+        waNotifLogs: [],
         insurance: {
-          premiPerJuta: 10000,
-          premiPersenDefault: 1.0,
-          maxUsiaAsuransi: 60,
-          namaPengelola: '',
+          premiPerJuta: Number(prevIns.premiPerJuta ?? 10000),
+          premiPersenDefault: Number(prevIns.premiPersenDefault ?? 1.0),
+          maxUsiaAsuransi: Number(prevIns.maxUsiaAsuransi ?? 60),
+          namaPengelola: prevIns.namaPengelola || '',
           entries: []
         },
         excelRekap: {
@@ -18953,9 +18668,9 @@
           form84a: [],
           modalDesaLkd: [],
           rincianBank: {
-            bankOps: { rek: '', saldo: 0 },
-            bankDbm: { rek: '', saldo: 0 },
-            bankLkd: { rek: '', saldo: 0 }
+            bankOps: { rek: prevRek.bankOps?.rek || '', saldo: 0 },
+            bankDbm: { rek: prevRek.bankDbm?.rek || '', saldo: 0 },
+            bankLkd: { rek: prevRek.bankLkd?.rek || '', saldo: 0 }
           },
           rincianPinjamanDbm: { uep: 0, spp: 0, bumdesma: 0, total: 0 },
           rincianModalDbm: { blmUep: 0, blmSpp: 0, op2Persen: 0, total: 0 },
@@ -19351,10 +19066,10 @@
         <div class="space-y-4 text-xs">
           <div class="p-4 rounded-xl bg-rose-50 border border-rose-300 text-rose-950 space-y-1.5">
             <div class="font-extrabold text-sm flex items-center gap-2 text-rose-800">
-              <i data-lucide="alert-octagon" class="w-4 h-4"></i> PERINGATAN AUDIT: RESET TOTAL SEMUA DATA (100% NOL BERSIH)
+              <i data-lucide="alert-octagon" class="w-4 h-4"></i> RESET DATA TRANSAKSI &amp; PEMBUKUAN KE Rp 0
             </div>
-            <p>Tindakan ini akan <b>menghapus 100% seluruh data aplikasi tanpa ada yang tertinggal</b>: <b>${sum.groups}</b> kelompok/nasabah, <b>${sum.loans}</b> pinjaman/SPK, <b>${sum.payments}</b> setoran kasir, <b>${sum.journals}</b> jurnal, <b>${sum.assets}</b> aset inventaris, <b>${sum.insuranceEntries}</b> transaksi asuransi, <b>${sum.desa}</b> desa &amp; seluruh LPP, jadwal verifikasi/pencairan, tutup kas, buku laporan narasi, identitas lembaga, logo, audit trail, serta <b>${extraCnt}</b> key <code>localStorage</code>.</p>
-            <p class="font-semibold text-rose-800">Sistem hanya mempertahankan 1 akun Direktur agar Anda tetap bisa masuk untuk Setup Awal atau Import Backup kembali. Refresh browser (F5) tetap bersih Rp 0.</p>
+            <p>Menghapus seluruh data operasional: <b>${sum.groups}</b> peminjam, <b>${sum.loans}</b> pinjaman/SPK, <b>${sum.payments}</b> setoran kasir, <b>${sum.journals}</b> jurnal, <b>${sum.assets}</b> inventaris, <b>${sum.insuranceEntries}</b> transaksi asuransi, LPP, SK, jadwal, titipan, tutup kas, buku laporan narasi &amp; riwayat aktivitas.</p>
+            <p class="font-bold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg p-2">✓ TETAP TERSIMPAN (TIDAK DIHAPUS): Seluruh setelan di menu Pengaturan (Identitas, Logo, Daftar Desa, Pejabat, Kebijakan Pinjaman/IPTW, Printer), Tanda Tangan &amp; Cap Digital, WA Grup, serta seluruh ${sum.users} Akun Pengguna.</p>
           </div>
 
           <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
@@ -19399,8 +19114,11 @@
       const alsoResetCloud = !!document.getElementById('confirm-reset-cloud')?.checked;
       const savedCloudCfgRaw = localStorage.getItem(SUPABASE_CFG_KEY);
       const savedCloudAuthRaw = localStorage.getItem(SUPABASE_AUTH_KEY);
+      const savedTheme = localStorage.getItem('bumdesma_theme') || 'light';
+      const savedFontSize = localStorage.getItem('bumdesma_ui_font_size') || 'medium';
+      const prevUsername = currentUser?.username || '';
       const execBtn = document.getElementById('btn-exec-full-reset');
-      if (execBtn) { execBtn.disabled = true; execBtn.textContent = 'Menghapus & Menyinkronkan...'; }
+      if (execBtn) { execBtn.disabled = true; execBtn.textContent = 'Mereset Data...'; }
 
       // 1. Hentikan timer auto-push cloud yang mungkin masih tertunda
       if (typeof cloudSyncTimer !== 'undefined' && cloudSyncTimer) {
@@ -19408,14 +19126,13 @@
         cloudSyncTimer = null;
       }
 
-      // 2. Bangun state kosong 100% bersih dengan resetToken unik (Saldo Rp 0, seluruh modul kosong, isCleanReset: true)
+      // 2. Bangun state kosong transaksi (Pengaturan, TTD/Cap Digital, dan seluruh Akun TETAP TERSIMPAN)
       const emptyState = createZeroEmptyState();
 
-      // 3. Hapus 100% seluruh data localStorage & sessionStorage tanpa ada yang tertinggal
+      // 3. Bersihkan cache lokal lalu pulihkan konfigurasi Cloud, tema & ukuran huruf
       try { localStorage.clear(); } catch (e) { console.error(e); }
       try { sessionStorage.clear(); } catch (e) { console.error(e); }
 
-      // Pertahankan hanya konfigurasi koneksi Cloud (agar perangkat tetap terhubung ke Supabase pasca-reset)
       if (savedCloudCfgRaw) {
         try {
           const parsedCfg = JSON.parse(savedCloudCfgRaw) || {};
@@ -19426,16 +19143,15 @@
       if (savedCloudAuthRaw) {
         try { localStorage.setItem(SUPABASE_AUTH_KEY, savedCloudAuthRaw); } catch (_) {}
       }
+      try { localStorage.setItem('bumdesma_theme', savedTheme); } catch (_) {}
+      try { localStorage.setItem('bumdesma_ui_font_size', savedFontSize); } catch (_) {}
 
-      // 4. Terapkan state kosong 100% ke memori
+      // 4. Terapkan state hasil reset (pertahankan daftar desa & user yang sedang login)
       APP_STATE = emptyState;
-      DESA_SAMARANG = [];
-      currentUser = APP_STATE.users[0];
-
-      // 5. Bersihkan tema gelap, seluruh chart, dan seluruh variabel memori sementara
-      document.documentElement.classList.remove('dark');
-      const themeIco = document.getElementById('theme-icon');
-      if (themeIco) themeIco.setAttribute('data-lucide', 'moon');
+      DESA_SAMARANG = Array.isArray(emptyState.settings?.daftarDesa) ? [...emptyState.settings.daftarDesa] : [];
+      currentUser = APP_STATE.users.find(u => u.username === prevUsername)
+        || APP_STATE.users.find(u => u.role === 'direktur')
+        || APP_STATE.users[0];
       Object.values(chartInstances || {}).forEach(ch => { try { ch?.destroy(); } catch (_) {} });
       chartInstances = {};
       resetRuntimeMemoryState();
@@ -19509,20 +19225,46 @@
       }
     }
 
+    const PRINT_PAPER_SIZES = {
+      A4:     { key: 'A4',     label: 'A4 (210 × 297 mm)',          w: 210, h: 297 },
+      F4:     { key: 'F4',     label: 'F4 / Folio (215 × 330 mm)',  w: 215, h: 330 },
+      LETTER: { key: 'LETTER', label: 'Letter / Kuarto (216 × 279 mm)', w: 216, h: 279 },
+      LEGAL:  { key: 'LEGAL',  label: 'Legal (216 × 356 mm)',       w: 216, h: 356 }
+    };
+
+    function getActivePrintPaperSize() {
+      const k = String(APP_STATE?.settings?.printPaperSize || localStorage.getItem('bumdesma_print_paper_size') || 'A4').toUpperCase();
+      return PRINT_PAPER_SIZES[k] || PRINT_PAPER_SIZES.A4;
+    }
+
+    function setActivePrintPaperSize(paperKey) {
+      const spec = PRINT_PAPER_SIZES[String(paperKey || 'A4').toUpperCase()] || PRINT_PAPER_SIZES.A4;
+      if (APP_STATE && APP_STATE.settings) {
+        APP_STATE.settings.printPaperSize = spec.key;
+      }
+      try { localStorage.setItem('bumdesma_print_paper_size', spec.key); } catch (_) {}
+      const infoEl = document.getElementById('print-paper-margin-info');
+      if (infoEl) infoEl.textContent = `${spec.label} • Margin otomatis 1,5 cm (Buku Narasi tetap margin jilid 2/2/2,5/3,5 cm)`;
+    }
+
     function setPrintPageRule(mode = 'a4', paperWidth = '58mm') {
       const st = document.getElementById('dynamic-print-page-style');
       if (!st) return;
+      const ps = getActivePrintPaperSize();
       if (mode === 'thermal') {
         st.textContent = `@page { size: ${paperWidth === '80mm' ? '80mm' : '58mm'} auto; margin: 2mm; }`;
       } else if (mode === 'a4-narrative') {
-        // Khusus Buku Laporan Narasi (Dijilid): Atas 2cm, Kanan 2cm, Bawah 2,5cm, Kiri 3,5cm
-        st.textContent = `@page { size: A4 portrait; margin: 20mm 20mm 25mm 35mm; }`;
+        // Khusus Buku Laporan Narasi (Dijilid): Margin Jilid Atas 2cm, Kanan 2cm, Bawah 2,5cm, Kiri 3,5cm menyesuaikan A4/F4/Letter/Legal
+        st.textContent = `@page { size: ${ps.w}mm ${ps.h}mm; margin: 20mm 20mm 25mm 35mm; }`;
+      } else if (mode === 'kartu-onepage') {
+        // Khusus Kartu Kredit 1 Halaman Penuh: Margin seimbang & rapat menyesuaikan A4/F4/Letter/Legal
+        st.textContent = `@page { size: ${ps.w}mm ${ps.h}mm; margin: 11mm 13mm 11mm 13mm; }`;
       } else if (mode === 'a4-landscape' || mode === 'landscape') {
-        // Margin Seimbang A4 Landscape: 1,5 cm atas, kanan, bawah, kiri
-        st.textContent = `@page { size: A4 landscape; margin: 15mm; }`;
+        // Margin Seimbang 1,5 cm Landscape menyesuaikan A4/F4/Letter/Legal
+        st.textContent = `@page { size: ${ps.h}mm ${ps.w}mm; margin: 15mm; }`;
       } else {
-        // Margin Seimbang A4 Portrait: 1,5 cm atas, kanan, bawah, kiri
-        st.textContent = `@page { size: A4 portrait; margin: 15mm; }`;
+        // Margin Seimbang 1,5 cm Portrait menyesuaikan A4/F4/Letter/Legal
+        st.textContent = `@page { size: ${ps.w}mm ${ps.h}mm; margin: 15mm; }`;
       }
     }
 
@@ -20496,7 +20238,7 @@
       let cumPokok = 0;
       const pokokRata = plafon / tenor;
       const jasaRata = totalJasa / tenor;
-      const totalBarisKartu = l.paymentSystem === 'SEKALIGUS_JATUH_TEMPO' ? Math.max(6, pays.length + 3) : Math.max(12, Math.min(16, tenor + 1), pays.length + 2);
+      const totalBarisKartu = l.paymentSystem === 'SEKALIGUS_JATUH_TEMPO' ? Math.max(6, pays.length + 2) : Math.max(12, Math.min(14, tenor), pays.length);
       const payRows = [];
 
       for (let idx = 0; idx < totalBarisKartu; idx++) {
@@ -20534,7 +20276,7 @@
           `);
         } else {
           payRows.push(`
-            <tr style="height:15px;">
+            <tr class="ks-blank-row" style="height:13px;">
               <td style="text-align:center;color:#64748b;">${idx + 1}</td>
               <td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
             </tr>
@@ -20716,19 +20458,19 @@
               <tr>
                 <td style="width:33%;vertical-align:top;">
                   <div>Disupervisi Oleh :</div>
-                  <div style="height:30px;"></div>
+                  <div style="height:26px;"></div>
                   <div style="font-weight:800;text-decoration:underline;text-transform:uppercase;">${namaPengawas}</div>
                   <div>Ketua Badan Pengawas</div>
                 </td>
                 <td style="width:34%;vertical-align:top;">
                   <div>Disetujui Oleh :</div>
-                  <div style="height:30px;"></div>
+                  <div style="height:26px;"></div>
                   <div style="font-weight:800;text-decoration:underline;text-transform:uppercase;">${namaDirektur}</div>
                   <div>Direktur BUMDesma</div>
                 </td>
                 <td style="width:33%;vertical-align:top;">
                   <div>Dibuat Oleh :</div>
-                  <div style="height:30px;"></div>
+                  <div style="height:26px;"></div>
                   <div style="font-weight:800;text-decoration:underline;text-transform:uppercase;">${namaManager}</div>
                   <div>Manager UPDB</div>
                 </td>
@@ -20783,7 +20525,10 @@
         body,
         `
           <button onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Tutup</button>
-          <button onclick="printKartuSetoran('${loanId}', 'bumdesma', '${canChangeDate ? tglVal : ''}')" class="px-3.5 py-2 rounded-xl bg-slate-700 text-white text-xs font-semibold">Cetak Arsip BUMDesma</button>
+          <select onchange="setActivePrintPaperSize(this.value)" title="Ukuran Kertas Cetak" class="px-2.5 py-2 rounded-xl border bg-white text-xs font-bold text-slate-800">
+            ${Object.values(PRINT_PAPER_SIZES).map(ps => `<option value="${ps.key}" ${getActivePrintPaperSize().key === ps.key ? 'selected' : ''}>Kertas ${ps.key}</option>`).join('')}
+          </select>
+          <button onclick="printKartuSetoran('${loanId}', 'bumdesma', '${canChangeDate ? tglVal : ''}')" class="px-3.5 py-2 rounded-xl bg-slate-700 text-white text-xs font-semibold">Cetak Arsip BUMDesma (1 Hal)</button>
           <button onclick="printKartuSetoran('${loanId}', 'kelompok', '${canChangeDate ? tglVal : ''}')" class="px-3.5 py-2 rounded-xl bg-amber-600 text-white text-xs font-semibold">Cetak Arsip Kelompok</button>
           <button onclick="printKartuSetoran('${loanId}', 'both', '${canChangeDate ? tglVal : ''}')" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Cetak Rangkap 2 (BUMDesma + Kelompok)</button>
         `,
@@ -20792,7 +20537,7 @@
     }
 
     function printKartuSetoran(loanId, mode = 'both', customDate = '') {
-      setPrintPageRule('a4-portrait');
+      setPrintPageRule('kartu-onepage');
       document.body.classList.remove('print-thermal', 'paper-58mm', 'paper-80mm', 'font-10', 'font-11', 'font-12', 'print-a4-landscape', 'print-narrative');
       document.body.classList.add('print-a4', 'print-a4-portrait', 'print-style-bookkeeping');
       let html = '';
@@ -23270,7 +23015,7 @@
             : `LHP_Badan_Pengawas_BUMDesma_${todayISO()}`;
         const suffix = (Array.isArray(selectedIds) && selectedIds.length === 1) ? `_${selectedIds[0].toUpperCase()}` : (Array.isArray(selectedIds) && selectedIds.length > 1 ? '_PILIHAN' : '');
         const docTitle = `${baseTitle}${suffix}`;
-        const wordHtml = `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"/><title>${docTitle}</title><style>@page Section1{size:21.0cm 29.7cm;margin:2.0cm 2.0cm 2.5cm 3.5cm;mso-header-margin:1.0cm;mso-footer-margin:1.25cm;mso-paper-source:0;} div.Section1{page:Section1;} body,.narrative-book-doc{font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;color:#000000;} p,li{font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;text-align:justify;margin:0 0 8pt 0;} .nar-chap-title{text-align:center;font-size:12pt;font-weight:700;line-height:150%;text-transform:uppercase;margin:0 0 12pt 0;} .nar-sub-title{font-size:12pt;font-weight:700;line-height:150%;margin:12pt 0 4pt 0;} .nar-cover-page{text-align:center;line-height:150%;} .book-section-page{page-break-before:always;} .book-section-first{page-break-before:auto;} table.nar-table{width:100%;border-collapse:collapse;margin:8pt 0 12pt 0;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;} table.nar-table th,table.nar-table td{border:1px solid #000000;padding:4pt 5pt;text-align:left;vertical-align:top;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;} table.nar-table th{background:#e2e8f0;font-weight:700;} table.nar-table.nar-table-compact th,table.nar-table.nar-table-compact td{font-size:10.5pt;line-height:135%;} table.nar-clean-tbl{width:100%;border-collapse:collapse;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;} table.nar-clean-tbl td{border:none;padding:2pt 4pt;vertical-align:top;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;}</style></head><body><div class="Section1">${htmlBody}</div></body></html>`;
+        const wordHtml = `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"/><title>${docTitle}</title><style>@page Section1{size:${(getActivePrintPaperSize().w/10).toFixed(1)}cm ${(getActivePrintPaperSize().h/10).toFixed(1)}cm;margin:2.0cm 2.0cm 2.5cm 3.5cm;mso-header-margin:1.0cm;mso-footer-margin:1.25cm;mso-paper-source:0;} div.Section1{page:Section1;} body,.narrative-book-doc{font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;color:#000000;} p,li{font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;text-align:justify;margin:0 0 8pt 0;} .nar-chap-title{text-align:center;font-size:12pt;font-weight:700;line-height:150%;text-transform:uppercase;margin:0 0 12pt 0;} .nar-sub-title{font-size:12pt;font-weight:700;line-height:150%;margin:12pt 0 4pt 0;} .nar-cover-page{text-align:center;line-height:150%;} .book-section-page{page-break-before:always;} .book-section-first{page-break-before:auto;} table.nar-table{width:100%;border-collapse:collapse;margin:8pt 0 12pt 0;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;} table.nar-table th,table.nar-table td{border:1px solid #000000;padding:4pt 5pt;text-align:left;vertical-align:top;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;} table.nar-table th{background:#e2e8f0;font-weight:700;} table.nar-table.nar-table-compact th,table.nar-table.nar-table-compact td{font-size:10.5pt;line-height:135%;} table.nar-clean-tbl{width:100%;border-collapse:collapse;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;} table.nar-clean-tbl td{border:none;padding:2pt 4pt;vertical-align:top;font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:150%;}</style></head><body><div class="Section1">${htmlBody}</div></body></html>`;
         const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
@@ -23691,7 +23436,7 @@
     function printCurrentReportA4() {
       const p = APP_STATE.settings.pejabat || {};
       const wil = getCityNameFromSettings();
-      if (currentReportTab === 'buku_upk') {
+      if (currentReportTab === 'buku_upk' && bukuKasBankSubMode === 'upk6') {
         printUpkBookA4(upkBookActiveTab);
         return;
       }
@@ -25829,7 +25574,7 @@
                   <i data-lucide="file-down" class="w-3.5 h-3.5"></i> Unduh Template (.xlsx)
                 </button>
                 <button type="button" onclick="openCustomExcelMapperModal('PINJAMAN')" class="py-2.5 px-3 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-extrabold text-[11px] flex items-center justify-center gap-1.5 shadow-sm transition" title="Punya file Excel sendiri dengan urutan kolom berbeda? Petakan kolomnya langsung di sini!">
-                  <i data-lucide="columns-3" class="w-3.5 h-3.5"></i> Custom Excel Mapper
+                  <i data-lucide="columns-3" class="w-3.5 h-3.5"></i> Impor Excel Bebas
                 </button>
               </div>
               <label for="import-migrasi-pinjaman-file" class="flex flex-col items-center justify-center gap-2 p-5 rounded-2xl border-2 border-dashed border-blue-300 bg-blue-50/30 hover:bg-blue-50/70 cursor-pointer transition text-center">
@@ -26244,7 +25989,7 @@
           done: totalGroups > 0,
           title: 'Database Nasabah & KTP',
           statusText: totalGroups > 0 ? `${totalGroups} Entitas (${ktpFilled} KTP Ketua terisi)` : 'Belum ada data kelompok',
-          desc: 'Impor daftar kelompok, desa, pengurus & KTP anggota (anti-duplikat) atau gunakan Custom Excel Mapper.',
+          desc: 'Impor daftar kelompok, desa, pengurus & KTP anggota (anti-duplikat) atau gunakan Impor Excel Bebas.',
           actions: `<button type="button" onclick="navigate('kelompok')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[10.5px]">Database</button>
             <button type="button" onclick="openCustomExcelMapperModal('KELOMPOK')" class="px-2.5 py-1 rounded-lg bg-indigo-100 hover:bg-indigo-200 text-indigo-900 font-bold text-[10.5px]">Mapper Excel</button>`
         },
@@ -26520,7 +26265,7 @@
           <div class="p-3.5 rounded-2xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
             <div>
               <div class="text-[10px] font-bold uppercase text-amber-300">Pemeta Kolom Excel Bebas (Anti-Ribet • Tanpa Ubah Format Asli)</div>
-              <div class="text-sm font-extrabold mt-0.5">Custom Excel Mapper — Baca Nilai Hasil Rumus Excel UPK / Bebas</div>
+              <div class="text-sm font-extrabold mt-0.5">Impor Excel Bebas — Baca Nilai Hasil Rumus Excel UPK / Bebas</div>
               <div class="text-[10.5px] text-slate-300 mt-0.5">Unggah file <code>.xlsx / .xls / .csv</code> apa saja, pilih <b>Sheet</b> &amp; <b>Baris Header</b>, lalu cocokan kolomnya secara visual.</div>
             </div>
             <div class="inline-flex p-0.5 rounded-xl bg-white/10 border border-white/15 text-[11px] font-bold">
@@ -26683,7 +26428,7 @@
 
       const canRun = hasFile && preview && preview.validRows.length > 0;
       openModal(
-        '<i data-lucide="columns-3" class="w-4 h-4 text-amber-300"></i> Custom Excel Mapper — Pemeta Kolom Bebas',
+        '<i data-lucide="columns-3" class="w-4 h-4 text-amber-300"></i> Impor Excel Bebas — Pemeta Kolom Bebas',
         body,
         `
           <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Tutup</button>
@@ -26886,7 +26631,7 @@
           if (!grp) {
             const kode = `${r.sumberDana === 'DBM' ? 'DBM' : 'LKD'}-MAP-${String(APP_STATE.groups.length + 1).padStart(3, '0')}`;
             const mkP = (jab, nm = '', hp = '') => ({ noRegister: `${kode}-${jab}`, nama: nm || `Pengurus (${jab}) — Lengkapi KTP`, nik: '', jenisKelamin: 'P', tempatLahir: 'Garut', tglLahir: '', statusPerkawinan: 'Kawin', namaPasangan: '-', nikPasangan: '', alamatKtp: `Desa ${r.desa}`, usaha: 'Usaha Produktif', hp });
-            grp = { id: uid('GRP'), kode, nama: r.namaKelompok, desa: r.desa, alamat: `Desa ${r.desa} (Custom Excel Mapper)`, sumberDanaUtama: r.sumberDana, pengurus: { ketua: mkP('KET', r.namaKetua, r.hpKetua), sekretaris: mkP('SEK'), bendahara: mkP('BEN') }, anggota: [] };
+            grp = { id: uid('GRP'), kode, nama: r.namaKelompok, desa: r.desa, alamat: `Desa ${r.desa} (Impor Excel Bebas)`, sumberDanaUtama: r.sumberDana, pengurus: { ketua: mkP('KET', r.namaKetua, r.hpKetua), sekretaris: mkP('SEK'), bendahara: mkP('BEN') }, anggota: [] };
             syncGroupAddressFields(grp);
             APP_STATE.groups.push(grp);
             newGroups++;
@@ -26906,14 +26651,14 @@
             jasaPersen: r.jasaPersen,
             angsuranSudahLunas: r.sudahLunas,
             kategori: r.kategori,
-            catatan: r.catatan || `Impor Custom Excel Mapper (${customMapperState.fileName} / ${customMapperState.selectedSheet})`
+            catatan: r.catatan || `Impor Impor Excel Bebas (${customMapperState.fileName} / ${customMapperState.selectedSheet})`
           });
           added++;
         });
-        logAudit('Custom Excel Mapper', 'Impor Pinjaman Eksisting', `File ${customMapperState.fileName} [${customMapperState.selectedSheet}]: ${added} pinjaman ditambahkan, ${newGroups} kelompok baru, ${skipped} duplikat dilewati (Zero Double-Counting)`);
+        logAudit('Impor Excel Bebas', 'Impor Pinjaman Eksisting', `File ${customMapperState.fileName} [${customMapperState.selectedSheet}]: ${added} pinjaman ditambahkan, ${newGroups} kelompok baru, ${skipped} duplikat dilewati (Zero Double-Counting)`);
         saveState();
         closeModal();
-        showToast(`✓ Custom Excel Mapper selesai: ${added} pinjaman aktif ditambahkan (${newGroups} kelompok baru, ${skipped} dilewati) tanpa mengubah Neraca!`);
+        showToast(`✓ Impor Excel Bebas selesai: ${added} pinjaman aktif ditambahkan (${newGroups} kelompok baru, ${skipped} dilewati) tanpa mengubah Neraca!`);
         renderSidebar();
         renderCurrentPage();
       } else {
@@ -26954,7 +26699,7 @@
             if (changed) { syncGroupAddressFields(grp); updatedGrp++; }
           }
         });
-        logAudit('Custom Excel Mapper', 'Impor Database Kelompok', `File ${customMapperState.fileName} [${customMapperState.selectedSheet}]: ${addedGrp} kelompok baru, ${updatedGrp} dilengkapi (anti-duplikat)`);
+        logAudit('Impor Excel Bebas', 'Impor Database Kelompok', `File ${customMapperState.fileName} [${customMapperState.selectedSheet}]: ${addedGrp} kelompok baru, ${updatedGrp} dilengkapi (anti-duplikat)`);
         saveState();
         closeModal();
         showToast(`✓ Impor Database Kelompok selesai: ${addedGrp} kelompok baru & ${updatedGrp} kelompok dilengkapi (anti-duplikat)!`);
@@ -27956,7 +27701,7 @@
         APP_STATE.insurance = { premiPerJuta: 10000, premiPersenDefault: 1.0, maxUsiaAsuransi: 60, namaPengelola: '', entries: [] };
       }
 
-      DESA_SAMARANG = [];
+      DESA_SAMARANG = Array.isArray(APP_STATE.settings?.daftarDesa) ? [...APP_STATE.settings.daftarDesa] : [];
       ensureV24Defaults();
       syncDesaListFromSettings();
 
@@ -29119,6 +28864,11 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
       const titleEl = document.getElementById('print-sign-doc-title');
       const warnEl = document.getElementById('print-sign-warn-box');
       if (titleEl) titleEl.textContent = String(docTitle || 'Dokumen Resmi BUMDesma');
+      const paperSel = document.getElementById('print-paper-size-select');
+      const psNow = getActivePrintPaperSize();
+      if (paperSel) paperSel.value = psNow.key;
+      const infoEl = document.getElementById('print-paper-margin-info');
+      if (infoEl) infoEl.textContent = `${psNow.label} • Margin otomatis 1,5 cm (Narasi 2/2/2,5/3,5 cm)`;
       const hasAnyDigital = hasAnyDigitalStampConfigured() || Object.values(ds.signatures || {}).some(Boolean);
       if (warnEl) warnEl.classList.toggle('hidden', hasAnyDigital);
       if (ov) {
