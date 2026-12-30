@@ -15,6 +15,7 @@
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous"></script>
   <!-- Konfigurasi Opsional Koneksi Cloud (Taruh file supabase-config.js sejajar index.html agar perangkat baru otomatis terhubung) -->
   <script src="supabase-config.js" onerror="void(0)"></script>
 
@@ -5319,9 +5320,9 @@
                 <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
                   <i data-lucide="upload-cloud" class="w-5 h-5"></i>
                 </div>
-                <div class="font-bold text-slate-800">Klik untuk memilih file Excel (.xlsx / .xls) atau CSV</div>
+                <div class="font-bold text-slate-800">Klik untuk memilih file Excel (.xlsx/.xls), CSV (.csv), atau PDF (.pdf)</div>
                 <div id="import-file-label" class="text-[11px] text-slate-500">Belum ada file dipilih</div>
-                <input id="import-kelompok-file" type="file" accept=".xlsx,.xls,.csv" onchange="handleImportKelompokFile(this.files[0])" class="hidden" />
+                <input id="import-kelompok-file" type="file" accept=".xlsx,.xls,.csv,.pdf" onchange="handleImportKelompokFile(this.files[0])" class="hidden" />
               </label>
             </div>
             <div class="sm:col-span-6 p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 flex flex-col justify-center">
@@ -5370,49 +5371,23 @@
       );
     }
 
-    function handleImportKelompokFile(file) {
+    async function handleImportKelompokFile(file) {
       if (!file) return;
       kelompokImportBuffer.fileName = file.name;
       const lbl = document.getElementById('import-file-label');
-      if (lbl) lbl.innerHTML = `<span class="text-emerald-700 font-bold">${file.name}</span> (${(file.size / 1024).toFixed(1)} KB)`;
-
-      const ext = file.name.split('.').pop().toLowerCase();
-      const reader = new FileReader();
-
-      reader.onerror = () => showToast('Gagal membaca file. Pastikan file tidak rusak.', 'error');
-
-      if (ext === 'csv') {
-        reader.onload = (ev) => {
-          try {
-            const rawRows = parseCSVTextToObjects(ev.target.result || '');
-            parseKelompokRowsToGroups(rawRows);
-            renderImportPreviewPanel();
-          } catch (err) {
-            console.error(err);
-            showToast('Gagal memproses file CSV: ' + err.message, 'error');
-          }
-        };
-        reader.readAsText(file, 'UTF-8');
-      } else {
-        if (typeof XLSX === 'undefined') {
-          showToast('Library Excel belum termuat. Gunakan format CSV atau muat ulang halaman.', 'error');
-          return;
-        }
-        reader.onload = (ev) => {
-          try {
-            const data = new Uint8Array(ev.target.result);
-            const wb = XLSX.read(data, { type: 'array', cellDates: false });
-            const targetSheet = wb.SheetNames.find(n => /template|data|kelompok/i.test(n)) || wb.SheetNames[0];
-            const ws = wb.Sheets[targetSheet];
-            const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false });
-            parseKelompokRowsToGroups(rawRows);
-            renderImportPreviewPanel();
-          } catch (err) {
-            console.error(err);
-            showToast('Format file Excel tidak valid: ' + err.message, 'error');
-          }
-        };
-        reader.readAsArrayBuffer(file);
+      if (lbl) lbl.innerHTML = `<span class="text-emerald-700 font-bold">${file.name}</span> (${(file.size / 1024).toFixed(1)} KB) — <i>Memproses...</i>`;
+      try {
+        const wb = await readUniversalImportWorkbook(file, 'Database_Kelompok');
+        const targetSheet = wb.SheetNames.find(n => /template|data|kelompok/i.test(n)) || wb.SheetNames[0];
+        const ws = wb.Sheets[targetSheet];
+        const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false });
+        if (lbl) lbl.innerHTML = `<span class="text-emerald-700 font-bold">${file.name}</span> • <span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-800 font-bold text-[10px]">${wb._sourceType || 'EXCEL'}</span> (${(file.size / 1024).toFixed(1)} KB)`;
+        parseKelompokRowsToGroups(rawRows);
+        renderImportPreviewPanel();
+      } catch (err) {
+        console.error(err);
+        if (lbl) lbl.innerHTML = `<span class="text-rose-700 font-bold">Gagal baca: ${file.name}</span>`;
+        showToast('Gagal memproses file (' + file.name + '): ' + err.message, 'error');
       }
     }
 
@@ -14452,12 +14427,22 @@
               <button type="button" onclick="openSyncDiagnosticModal()" class="px-2.5 py-1.5 rounded-xl border font-bold flex items-center gap-1 transition ${diag.allOk?'bg-emerald-50 border-emerald-200 text-emerald-800':'bg-rose-50 border-rose-200 text-rose-800'}">
                 <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> ${diag.passed}/${diag.total}
               </button>
-              <button onclick="exportPaketLaporanRegulasiExcel()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold transition flex items-center gap-1.5">
+              <button type="button" onclick="downloadModuleExcelTemplate('LAPORAN', currentReportTab)" title="Unduh Template Excel siap isi khusus tab aktif ini untuk migrasi bertahap" class="px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold transition flex items-center gap-1">
+                <i data-lucide="file-down" class="w-3.5 h-3.5 text-blue-600"></i> Template
+              </button>
+              ${['direktur', 'keuangan'].includes(currentUser.role) ? `
+                <button type="button" onclick="openModuleExcelImportModal('LAPORAN', currentReportTab)" title="Import file Excel (.xlsx/.xls), CSV (.csv), atau PDF (.pdf) khusus tab aktif ini" class="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition flex items-center gap-1">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i> Import (XLS/CSV/PDF)
+                </button>
+              ` : ''}
+              <button type="button" onclick="exportModuleExcel('LAPORAN', currentReportTab)" title="Export data tab aktif dalam format Excel siap re-import" class="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition flex items-center gap-1">
+                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Export Tab
+              </button>
+              <button type="button" onclick="exportPaketLaporanRegulasiExcel()" title="Unduh Paket Lengkap Multi-Sheet Laporan Keuangan Regulasi" class="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold transition flex items-center gap-1">
                 <i data-lucide="layers" class="w-3.5 h-3.5"></i> Excel Lengkap
               </button>
-              <button onclick="exportReportExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold transition">Excel Tab</button>
               <button type="button" onclick="openWaShareLaporanKeuangan()" class="px-2.5 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold transition flex items-center gap-1"><i data-lucide="send" class="w-3.5 h-3.5"></i> WA</button>
-              <button onclick="printCurrentReportA4()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold transition flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak (${isLandscapePrint?'Landscape':'Portrait'})</button>
+              <button type="button" onclick="printCurrentReportA4()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold transition flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak (${isLandscapePrint?'Landscape':'Portrait'})</button>
             </div>
           </div>
 
@@ -16574,9 +16559,9 @@
                   <div class="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
                     <i data-lucide="file-up" class="w-5 h-5"></i>
                   </div>
-                  <div class="font-bold text-slate-900">Klik untuk Unggah File Excel Laporan UPK (.xlsx)</div>
+                  <div class="font-bold text-slate-900">Klik untuk Unggah File Excel (.xlsx/.xls), CSV (.csv), atau PDF (.pdf)</div>
                   <div id="smart-upk-status" class="text-[11px] text-slate-500">Mendukung format standar Aplikasi Excel UPK PNPM-MPd seluruh Indonesia</div>
-                  <input id="smart-upk-excel" type="file" accept=".xlsx,.xls" onchange="handleSmartImportUPKExcel(this.files[0])" class="hidden" />
+                  <input id="smart-upk-excel" type="file" accept=".xlsx,.xls,.csv,.pdf" onchange="handleSmartImportUPKExcel(this.files[0])" class="hidden" />
                 </label>
 
                 <!-- Live Parsed Preview Container (Inventaris + LPP Per Desa + Cross-Check) -->
@@ -17369,13 +17354,12 @@
       });
     }
 
-    function handleSmartImportUPKExcel(file) {
+    async function handleSmartImportUPKExcel(file) {
       if (!file) return;
-      if (typeof XLSX === 'undefined') { showToast('Library XLSX belum termuat.', 'error'); return; }
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', cellDates: false });
+      const stEl = document.getElementById('smart-upk-status');
+      if (stEl) stEl.textContent = `Membaca & memindai "${file.name}"...`;
+      try {
+        const wb = await readUniversalImportWorkbook(file, 'Laporan_UPK');
           const sheetCache = {};
           const getRows = (name) => {
             if (!name || !wb.Sheets[name]) return [];
@@ -18086,13 +18070,12 @@
           };
 
           renderCurrentPage();
-          showToast(`✓ Smart Impor "${file.name}" memindai ${mappedCnt}/${wb.SheetNames.length} sheet secara detail! Periksa Audit & klik Simpan Cut-Off.`);
+          showToast(`✓ Smart Impor [${wb._sourceType || 'EXCEL'}] "${file.name}" memindai ${mappedCnt}/${wb.SheetNames.length} sheet secara detail! Periksa Audit & klik Simpan Cut-Off.`);
         } catch (err) {
           console.error(err);
-          showToast('Gagal mem-parsing Excel UPK: ' + err.message, 'error');
+          if (stEl) stEl.textContent = 'Gagal membaca file — pastikan format Excel/CSV/PDF digital valid.';
+          showToast('Gagal mem-parsing file migrasi: ' + err.message, 'error');
         }
-      };
-      reader.readAsArrayBuffer(file);
     }
 
     function downloadPaketTemplateMigrasi() {
@@ -24525,15 +24508,26 @@
                 <label class="text-[11px] font-semibold text-slate-500">Posisi Per:</label>
                 <input type="date" value="${reportFilter.dateTo}" onchange="reportFilter.dateTo=this.value; renderCurrentPage()" class="px-2.5 py-1.5 rounded-xl border bg-slate-50 font-semibold text-xs" />
               </div>
-              <button type="button" onclick="exportLppKelompokExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold flex items-center gap-1.5 transition">
-                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Export LPP (5 Sheet Excel)
+              <button type="button" onclick="downloadModuleExcelTemplate('LPP', lppKelompokUI.tab)" title="Unduh Template Excel siap isi khusus tab LPP aktif ini" class="px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold flex items-center gap-1 transition">
+                <i data-lucide="file-down" class="w-3.5 h-3.5 text-blue-600"></i> Template
+              </button>
+              ${['direktur', 'keuangan', 'operasional', 'tu'].includes(currentUser.role) ? `
+                <button type="button" onclick="openModuleExcelImportModal('LPP', lppKelompokUI.tab)" title="Import file Excel (.xlsx/.xls), CSV (.csv), atau PDF (.pdf) khusus tab LPP aktif ini" class="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center gap-1 transition">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i> Import (XLS/CSV/PDF)
+                </button>
+              ` : ''}
+              <button type="button" onclick="exportModuleExcel('LPP', lppKelompokUI.tab)" title="Export data tab LPP aktif dalam format Excel siap re-import" class="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold flex items-center gap-1 transition">
+                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Export Tab
+              </button>
+              <button type="button" onclick="exportLppKelompokExcel()" title="Unduh Paket Lengkap LPP 5 Sheet Excel" class="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold flex items-center gap-1 transition">
+                <i data-lucide="layers" class="w-3.5 h-3.5"></i> LPP 5 Sheet
               </button>`;
           })()}
-              <button type="button" onclick="openWaShareLpp()" class="px-3 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold flex items-center gap-1.5 transition">
-                <i data-lucide="send" class="w-3.5 h-3.5"></i> Kirim WA Grup
+              <button type="button" onclick="openWaShareLpp()" class="px-2.5 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold flex items-center gap-1 transition">
+                <i data-lucide="send" class="w-3.5 h-3.5"></i> WA
               </button>
               <button type="button" onclick="printLppKelompokA4()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold flex items-center gap-1.5 transition">
-                <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak LPP (A4 Landscape)
+                <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak LPP
               </button>
             </div>
           </div>
@@ -26318,9 +26312,9 @@
               </div>
               <label for="import-migrasi-pinjaman-file" class="flex flex-col items-center justify-center gap-2 p-5 rounded-2xl border-2 border-dashed border-blue-300 bg-blue-50/30 hover:bg-blue-50/70 cursor-pointer transition text-center">
                 <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center"><i data-lucide="upload-cloud" class="w-5 h-5"></i></div>
-                <div class="font-bold text-slate-900">Klik untuk Unggah File Excel Migrasi Pinjaman (.xlsx / .csv)</div>
+                <div class="font-bold text-slate-900">Klik untuk Unggah File Excel (.xlsx/.xls), CSV (.csv), atau PDF (.pdf)</div>
                 <div class="text-[10px] text-slate-500">Otomatis anti-duplikat No. SPK &amp; tanpa jurnal pencairan</div>
-                <input id="import-migrasi-pinjaman-file" type="file" accept=".xlsx,.xls,.csv" onchange="handleImportMigrasiPinjamanExcel(this.files[0])" class="hidden" />
+                <input id="import-migrasi-pinjaman-file" type="file" accept=".xlsx,.xls,.csv,.pdf" onchange="handleImportMigrasiPinjamanExcel(this.files[0])" class="hidden" />
               </label>
               <div class="p-3.5 rounded-xl bg-slate-50 border text-[11px] text-slate-600 space-y-1">
                 <div class="font-bold text-slate-800">Aturan Emas Akurasi Migrasi:</div>
@@ -26600,19 +26594,12 @@
       showToast('✓ Template Excel Migrasi Pinjaman 3 Kategori berhasil diunduh!');
     }
 
-    function handleImportMigrasiPinjamanExcel(file) {
+    async function handleImportMigrasiPinjamanExcel(file) {
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          let rows = [];
-          if (file.name.toLowerCase().endsWith('.csv') || typeof XLSX === 'undefined') {
-            rows = parseCSVTextToObjects(ev.target.result);
-          } else {
-            const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
-            const ws = wb.Sheets[wb.SheetNames[0]];
-            rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
-          }
+      try {
+        const wb = await readUniversalImportWorkbook(file, 'Migrasi_Pinjaman');
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
           if (!rows.length) { showToast('File Excel kosong!', 'error'); return; }
 
           let added = 0, skipped = 0, newGroups = 0;
@@ -26674,13 +26661,10 @@
           saveState();
           showToast(`✓ Impor selesai: ${added} pinjaman eksisting ditambahkan (${newGroups} kelompok baru, ${skipped} dilewati).`);
           renderCurrentPage();
-        } catch (err) {
-          console.error(err);
-          showToast('Gagal membaca file Excel migrasi: ' + err.message, 'error');
-        }
-      };
-      if (file.name.toLowerCase().endsWith('.csv') || typeof XLSX === 'undefined') reader.readAsText(file, 'UTF-8');
-      else reader.readAsArrayBuffer(file);
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal membaca file migrasi pinjaman: ' + err.message, 'error');
+      }
     }
 
     // =========================================================================
@@ -27019,10 +27003,10 @@
               <label for="custom-mapper-file" class="flex items-center gap-2.5 p-2.5 rounded-xl border-2 border-dashed border-indigo-300 bg-white hover:bg-indigo-50/50 cursor-pointer transition">
                 <div class="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i></div>
                 <div class="min-w-0">
-                  <div class="font-bold text-slate-900 truncate">${st.fileName || 'Klik Pilih File Excel / CSV Anda...'}</div>
+                  <div class="font-bold text-slate-900 truncate">${st.fileName || 'Klik Pilih File Excel / CSV / PDF Anda...'}</div>
                   <div class="text-[10px] text-slate-500">${hasFile ? `${st.sheetNames.length} sheet terdeteksi • Klik untuk ganti file` : 'Otomatis membaca nilai hasil rumus Excel'}</div>
                 </div>
-                <input id="custom-mapper-file" type="file" accept=".xlsx,.xls,.csv" onchange="handleCustomMapperFileUpload(this.files[0])" class="hidden" />
+                <input id="custom-mapper-file" type="file" accept=".xlsx,.xls,.csv,.pdf" onchange="handleCustomMapperFileUpload(this.files[0])" class="hidden" />
               </label>
             </div>
             ${hasFile ? `
@@ -27201,27 +27185,21 @@
       return isNaN(num) ? parseRpInput(s) : Math.round(num);
     }
 
-    function handleCustomMapperFileUpload(file) {
+    async function handleCustomMapperFileUpload(file) {
       if (!file) return;
-      if (typeof XLSX === 'undefined') { showToast('Library pembaca Excel belum siap. Pastikan koneksi internet aktif saat pertama membuka.', 'error'); return; }
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          const wb = file.name.toLowerCase().endsWith('.csv')
-            ? XLSX.read(ev.target.result, { type: 'string' })
-            : XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
-          customMapperState.fileName = file.name;
-          customMapperState.wb = wb;
-          customMapperState.sheetNames = wb.SheetNames || [];
-          const bestSheet = customMapperState.sheetNames.find(sn => /pinj|klp|kelompok|lpp|migrasi|data/i.test(sn)) || customMapperState.sheetNames[0] || '';
-          onCustomMapperSheetChange(bestSheet);
-        } catch (err) {
-          console.error(err);
-          showToast('Gagal membaca file Excel: ' + err.message, 'error');
-        }
-      };
-      if (file.name.toLowerCase().endsWith('.csv')) reader.readAsText(file, 'UTF-8');
-      else reader.readAsArrayBuffer(file);
+      try {
+        showToast(`Membaca file "${file.name}"...`, 'info');
+        const wb = await readUniversalImportWorkbook(file, 'Mapper_Data');
+        customMapperState.fileName = `${file.name} [${wb._sourceType || 'EXCEL'}]`;
+        customMapperState.wb = wb;
+        customMapperState.sheetNames = wb.SheetNames || [];
+        const bestSheet = customMapperState.sheetNames.find(sn => /pinj|klp|kelompok|lpp|migrasi|data|bkh|bbh/i.test(sn)) || customMapperState.sheetNames[0] || '';
+        onCustomMapperSheetChange(bestSheet);
+        showToast(`✓ File [${wb._sourceType || 'EXCEL'}] "${file.name}" berhasil dibaca (${customMapperState.sheetNames.length} sheet)!`);
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal membaca file: ' + err.message, 'error');
+      }
     }
 
     function onCustomMapperSheetChange(sheetName) {
@@ -32116,10 +32094,12 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
           const targetJasaSd = angJasaBln * dueCount;
           const targetTotalSd = targetPokokSd + targetJasaSd;
 
-          let realPokok = 0, realJasa = 0, realDenda = 0;
-          let jmlSetorBayar = 0, jmlMangkir = 0, mangkirTerakhir = false;
-          let tglSetorTerakhir = '';
-          let hasDetailData = false;
+          const migPok = Math.round(Number(r.migrasiRealPokok) || 0);
+          const migJas = Math.round(Number(r.migrasiRealJasa) || 0);
+          let realPokok = migPok, realJasa = migJas, realDenda = 0;
+          let jmlSetorBayar = (migPok > 0 || migJas > 0) ? 1 : 0, jmlMangkir = 0, mangkirTerakhir = false;
+          let tglSetorTerakhir = r.migrasiTglTerakhir || '';
+          let hasDetailData = (migPok > 0 || migJas > 0);
           const history = [];
 
           loanPays.forEach((p, pIdx) => {
@@ -33124,6 +33104,1953 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
       }
     });
 
+
+
+    // =========================================================================
+    // 26. MODULAR EXCEL MIGRATION ENGINE (TEMPLATE · EXPORT · IMPORT PER FITUR)
+    //     Mencakup 9 Fitur Laporan Keuangan + 5 Fitur Laporan Perguliran (LPP)
+    //     Solusi migrasi bertahap yang aman & akurat bila migrasi total terkendala
+    // =========================================================================
+    let moduleExcelImportBuffer = null;
+
+    const MODULE_EXCEL_META = {
+      // --- MENU LAPORAN KEUANGAN (9 FITUR) ---
+      'LAPORAN:buku_upk': {
+        menu: 'LAPORAN', tab: 'buku_upk',
+        title: 'Buku Kas & Bank (6 Buku Harian, BKU, Bank & Biaya)',
+        fileSlug: 'Buku_Kas_Bank',
+        desc: 'Impor/ekspor mutasi harian 6 Buku Kas & Bank (KAS_DBM, KAS_OPS, KAS_DESA, BANK_DBM, BANK_OPS, BANK_DESA). Otomatis membentuk jurnal double-entry anti-duplikat.',
+        hasReplaceOption: false
+      },
+      'LAPORAN:inventaris': {
+        menu: 'LAPORAN', tab: 'inventaris',
+        title: 'Daftar Inventaris & Penyusutan Aset',
+        fileSlug: 'Daftar_Inventaris',
+        desc: 'Impor/ekspor seluruh aset tetap & inventaris lengkap dengan harga perolehan, umur ekonomis (bulan, 0=Tanah), akumulasi susut, dan nilai buku.',
+        hasReplaceOption: true, replaceLabel: 'Ganti seluruh Daftar Inventaris saat ini dengan isi Excel'
+      },
+      'LAPORAN:titipan_angsuran': {
+        menu: 'LAPORAN', tab: 'titipan_angsuran',
+        title: 'Buku Titipan Kembalian Angsuran Kelompok',
+        fileSlug: 'Buku_Titipan_Kembalian',
+        desc: 'Impor/ekspor mutasi titipan kembalian kelompok. Dapat diposting langsung bersama jurnal Neraca (Kas/Bank ↔ Hutang Titipan) agar balance Rp 0.',
+        hasJournalOption: true
+      },
+      'LAPORAN:lr': {
+        menu: 'LAPORAN', tab: 'lr',
+        title: 'Laporan Laba Rugi & SHU (YTD)',
+        fileSlug: 'Laba_Rugi_SHU',
+        desc: 'Impor/ekspor saldo akumulasi Pendapatan (Jasa/Denda/Lainnya) & Beban Operasional per kategori. Otomatis menyeimbangkan Cadangan Modal agar Neraca tetap Balance Rp 0.',
+        hasReplaceOption: false
+      },
+      'LAPORAN:neraca': {
+        menu: 'LAPORAN', tab: 'neraca',
+        title: 'Neraca (Form 84.E DBM & Unit Dana LKD)',
+        fileSlug: 'Neraca_Saldo_Awal',
+        desc: 'Impor/ekspor Saldo Awal Neraca lengkap (terpisah 3 Kas & 3 Bank). Sistem memvalidasi Aktiva = Pasiva (Selisih Rp 0) sebelum mengunci saldo.',
+        hasReplaceOption: true, replaceLabel: 'Reset seluruh jurnal menjadi Saldo Awal Cut-Off bersih (direkomendasikan untuk Cut-Off)'
+      },
+      'LAPORAN:ekuitas': {
+        menu: 'LAPORAN', tab: 'ekuitas',
+        title: 'Laporan Perubahan Ekuitas & Penyertaan Modal',
+        fileSlug: 'Perubahan_Ekuitas',
+        desc: 'Impor/ekspor mutasi penambahan/penyesuaian Modal DBM, Penyertaan Modal Desa LKD, dan Cadangan Modal secara berpasangan (double-entry).',
+        hasReplaceOption: false
+      },
+      'LAPORAN:aruskas': {
+        menu: 'LAPORAN', tab: 'aruskas',
+        title: 'Laporan Arus Kas (Operasi, Investasi & Pendanaan)',
+        fileSlug: 'Arus_Kas',
+        desc: 'Impor/ekspor arus kas masuk & keluar menurut aktivitas Operasi, Investasi, dan Pendanaan yang langsung tersinkron ke Buku Kas/Bank & Neraca.',
+        hasReplaceOption: false
+      },
+      'LAPORAN:calk': {
+        menu: 'LAPORAN', tab: 'calk',
+        title: 'Catatan atas Laporan Keuangan (CaLK — 3 Sheet)',
+        fileSlug: 'CaLK_Lengkap',
+        desc: 'Impor/ekspor 3 rincian CaLK sekaligus: (1) 3 Rekening Bank BRI, (2) Penyertaan Modal Desa LKD per desa, dan (3) Rincian Pinjaman DBM, Modal BLM & Alokasi Serah Terima.',
+        hasReplaceOption: false
+      },
+      'LAPORAN:lpj_shu': {
+        menu: 'LAPORAN', tab: 'lpj_shu',
+        title: 'LPJ & Penetapan Pembagian SHU (Forum MAD)',
+        fileSlug: 'LPJ_Bagi_SHU_MAD',
+        desc: 'Impor/ekspor persentase alokasi SHU MAD (Modal, PADes, Sosial/RTM, Pengelola, Pengawas — total wajib 100%) beserta Nomor & Tanggal Berita Acara MAD.',
+        hasReplaceOption: false
+      },
+
+      // --- MENU LAPORAN PERGULIRAN / LPP (5 FITUR) ---
+      'LPP:desa': {
+        menu: 'LPP', tab: 'desa',
+        title: 'LPP Per Desa (4 Skema: DBM, SPP, UEP & LKD)',
+        fileSlug: 'LPP_Per_Desa',
+        desc: 'Impor/ekspor saldo perguliran per desa untuk 4 skema sekaligus (LPP_DBM, LPP_SPP, LPP_UEP, LPP_LKD) atau sheet LAP PERK PINJ eks-UPK. Otomatis menyinkronkan Daftar Desa.',
+        hasReplaceOption: false
+      },
+      'LPP:kelompok': {
+        menu: 'LPP', tab: 'kelompok',
+        title: 'LPP Detail Per Kelompok / Perorangan (SPK Migrasi)',
+        fileSlug: 'LPP_Per_Kelompok',
+        desc: 'Impor/ekspor daftar SPK pinjaman aktif/lunas per kelompok & perorangan. Otomatis membuat kelompok (jika belum ada) & jadwal angsuran anti-duplikat berdasarkan No. SPK.',
+        hasReplaceOption: false
+      },
+      'LPP:anggota': {
+        menu: 'LPP', tab: 'anggota',
+        title: 'LPP Detail Anggota (Deteksi Macet Per Anggota)',
+        fileSlug: 'LPP_Detail_Anggota',
+        desc: 'Impor/ekspor rincian plafon & realisasi pokok/jasa per anggota dalam SPK agar deteksi tunggakan per anggota langsung akurat.',
+        hasReplaceOption: false
+      },
+      'LPP:periodik': {
+        menu: 'LPP', tab: 'periodik',
+        title: 'Rekap Perguliran Periodik (Setoran & Pencairan)',
+        fileSlug: 'LPP_Rekap_Periodik',
+        desc: 'Impor/ekspor riwayat setoran & pencairan periodik. Tersedia opsi masuk Riwayat Saja (jika saldo akhir sudah di Cut-Off Neraca) atau disertai Jurnal Penuh.',
+        hasJournalOption: true
+      },
+      'LPP:kolek': {
+        menu: 'LPP', tab: 'kolek',
+        title: 'Kolektibilitas I–V, CKPN & Form 84.a (5 Sheet)',
+        fileSlug: 'LPP_Kolektibilitas_84a',
+        desc: 'Impor/ekspor Kolektibilitas 5 golongan (KOL_DBM, KOL_SPP, KOL_UEP, KOL_LKD) dan perkembangan jumlah kelompok Form 84.a. Rasio NPL & CKPN terhitung otomatis.',
+        hasReplaceOption: false
+      }
+    };
+
+    function getModuleExcelMeta(menu, tab) {
+      return MODULE_EXCEL_META[`${menu}:${tab}`] || null;
+    }
+
+    function normalizeFundCodeExcel(rawVal, fallback = 'DBM') {
+      const s = String(rawVal || '').trim().toUpperCase();
+      if (!s) return fallback;
+      if (s.includes('LKD') || s.includes('DESA') || s === 'MODAL_DESA') return 'MODAL_DESA';
+      return 'DBM';
+    }
+
+    function normalizeAccountCodeExcel(rawVal, fallback = 'KAS_DBM') {
+      const s = String(rawVal || '').trim().toUpperCase().replace(/[\s\-]+/g, '_');
+      const valid = ['KAS_DBM', 'KAS_OPS', 'KAS_DESA', 'BANK_DBM', 'BANK_OPS', 'BANK_DESA', 'PIUTANG_DBM', 'PIUTANG_DESA', 'USAHA_LAIN_DESA', 'ASET_TETAP', 'HUTANG_RTM', 'HUTANG_KELEMBAGAAN', 'HUTANG_LAIN', 'HUTANG_TITIPAN', 'MODAL_DBM', 'MODAL_DESA', 'CADANGAN_MODAL', 'PEND_JASA_DBM', 'PEND_JASA_DESA', 'PEND_DENDA', 'PEND_LAIN', 'BEBAN_OPR'];
+      if (valid.includes(s)) return s;
+      if (s.includes('KAS') && s.includes('OPS')) return 'KAS_OPS';
+      if (s.includes('KAS') && (s.includes('LKD') || s.includes('DESA'))) return 'KAS_DESA';
+      if (s.includes('KAS')) return 'KAS_DBM';
+      if (s.includes('BANK') && s.includes('OPS')) return 'BANK_OPS';
+      if (s.includes('BANK') && (s.includes('LKD') || s.includes('DESA'))) return 'BANK_DESA';
+      if (s.includes('BANK')) return 'BANK_DBM';
+      if (s.includes('PIUTANG') && (s.includes('LKD') || s.includes('DESA'))) return 'PIUTANG_DESA';
+      if (s.includes('PIUTANG')) return 'PIUTANG_DBM';
+      if (s.includes('USAHA')) return 'USAHA_LAIN_DESA';
+      if (s.includes('ASET') || s.includes('INVENTARIS')) return 'ASET_TETAP';
+      if (s.includes('RTM') || s.includes('SOSIAL')) return 'HUTANG_RTM';
+      if (s.includes('KELEMBAGAAN')) return 'HUTANG_KELEMBAGAAN';
+      if (s.includes('TITIPAN')) return 'HUTANG_TITIPAN';
+      if (s.includes('HUTANG')) return 'HUTANG_LAIN';
+      if (s.includes('CADANGAN') || s.includes('SURPLUS')) return 'CADANGAN_MODAL';
+      if (s.includes('MODAL') && (s.includes('LKD') || s.includes('DESA'))) return 'MODAL_DESA';
+      if (s.includes('MODAL')) return 'MODAL_DBM';
+      if (s.includes('DENDA')) return 'PEND_DENDA';
+      if (s.includes('JASA') && (s.includes('LKD') || s.includes('DESA'))) return 'PEND_JASA_DESA';
+      if (s.includes('JASA')) return 'PEND_JASA_DBM';
+      if (s.includes('PEND') || s.includes('BUNGA') || s.includes('GIRO')) return 'PEND_LAIN';
+      if (s.includes('BEBAN') || s.includes('BIAYA')) return 'BEBAN_OPR';
+      return fallback;
+    }
+
+    function appendSheetWithWidths(wb, aoa, sheetName, widths = []) {
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      if (widths.length) ws['!cols'] = widths.map(w => ({ wch: w }));
+      XLSX.utils.book_append_sheet(wb, ws, String(sheetName).slice(0, 31));
+    }
+
+    function buildPetunjukSheet(title, notes = []) {
+      return [
+        ['PETUNJUK PENGISIAN TEMPLATE MIGRASI EXCEL — ' + title.toUpperCase()],
+        ['Aplikasi Pembukuan & Pinjaman BUMDesma LKD (ASLAM DigiArtha)'],
+        [''],
+        ['ATURAN PENTING AGAR IMPORT 100% AKURAT:'],
+        ['1. Jangan mengubah nama kolom pada baris pertama (Header).'],
+        ['2. Format tanggal wajib YYYY-MM-DD (contoh: 2026-11-30) atau tanggal Excel standar.'],
+        ['3. Kolom nominal diisi angka bulat tanpa teks "Rp" (contoh: 1500000).'],
+        ['4. Unit Dana diisi: DBM atau MODAL_DESA (untuk Dana LKD).'],
+        ['5. Hapus baris contoh sebelum diisi data riil lembaga Anda, lalu simpan sebagai .xlsx.'],
+        [''],
+        ...notes.map((n, i) => [`Catatan ${i + 1}: ${n}`])
+      ];
+    }
+
+    // -------------------------------------------------------------------------
+    // A. DOWNLOAD TEMPLATE EXCEL PER FITUR (14 TEMPLATE LENGKAP)
+    // -------------------------------------------------------------------------
+    function downloadModuleExcelTemplate(menu, tab) {
+      if (typeof XLSX === 'undefined') { showToast('Library XLSX belum termuat.', 'error'); return; }
+      const meta = getModuleExcelMeta(menu, tab);
+      if (!meta) { showToast('Template tidak ditemukan untuk tab ini.', 'error'); return; }
+      const wb = XLSX.utils.book_new();
+      const dt = reportFilter.dateTo || todayISO();
+      const defDesa = DESA_SAMARANG[0] || 'Samarang';
+
+      if (menu === 'LAPORAN' && tab === 'buku_upk') {
+        appendSheetWithWidths(wb, [
+          ['Tanggal', 'No_Bukti', 'Unit_Dana', 'Akun_Kas_Bank', 'Jenis', 'Akun_Lawan', 'Kategori_Beban', 'Uraian', 'Nominal'],
+          [dt, 'OPR/2026/001', 'DBM', 'KAS_OPS', 'KELUAR', 'BEBAN_OPR', 'Administrasi dan Umum', 'Contoh: Pembelian ATK Kantor', 250000],
+          [dt, 'MUT/2026/001', 'DBM', 'BANK_DBM', 'MUTASI', 'KAS_OPS', '', 'Contoh: Tarik Tunai dari Bank DBM ke Kas Ops (Akun_Kas_Bank=Sumber, Akun_Lawan=Tujuan)', 5000000],
+          [dt, 'BNG/2026/001', 'MODAL_DESA', 'BANK_DESA', 'MASUK', 'PEND_LAIN', '', 'Contoh: Bunga Bank BRI Unit LKD', 15000]
+        ], 'Buku_Kas_Bank', [13, 18, 13, 15, 11, 18, 28, 42, 16]);
+        appendSheetWithWidths(wb, buildPetunjukSheet(meta.title, [
+          'Akun_Kas_Bank: KAS_DBM, KAS_OPS, KAS_DESA, BANK_DBM, BANK_OPS, BANK_DESA.',
+          'Jenis: MASUK (Debit Kas/Bank, Kredit Akun_Lawan), KELUAR (Debit Akun_Lawan, Kredit Kas/Bank), atau MUTASI (Debit Akun_Lawan/Tujuan, Kredit Akun_Kas_Bank/Sumber).',
+          'Kategori_Beban diisi hanya jika Akun_Lawan = BEBAN_OPR (mis. Honor Pengurus BUMDesma, Administrasi dan Umum, Transport, dll.).'
+        ]), 'Petunjuk', [95]);
+      } else if (menu === 'LAPORAN' && tab === 'inventaris') {
+        appendSheetWithWidths(wb, [
+          ['Kode_Aset', 'Nama_Inventaris', 'Tgl_Perolehan', 'Bukti', 'Unit', 'Sumber_Dana', 'Harga_Perolehan', 'Umur_Ekonomis_Bln', 'Akumulasi_Penyusutan', 'Nilai_Buku', 'Kondisi'],
+          ['INV-001', 'Sebidang Tanah Kantor', '2018-04-24', 'Sertifikat', 1, 'DBM', 1250000000, 0, 0, 1250000000, 'Baik'],
+          ['INV-002', 'Komputer Kasir (1 Set)', '2025-06-26', 'Nota', 1, 'DBM', 5500000, 36, 1833333, 3666667, 'Baik']
+        ], 'Daftar_Inventaris', [13, 30, 15, 12, 8, 13, 18, 18, 20, 18, 16]);
+        appendSheetWithWidths(wb, buildPetunjukSheet(meta.title, [
+          'Umur_Ekonomis_Bln diisi dalam BULAN (mis. 3 tahun = 36). Untuk Tanah (tidak disusutkan), isi 0.',
+          'Jika Nilai_Buku dikosongkan, sistem otomatis menghitung Harga_Perolehan - Akumulasi_Penyusutan.'
+        ]), 'Petunjuk', [95]);
+      } else if (menu === 'LAPORAN' && tab === 'titipan_angsuran') {
+        appendSheetWithWidths(wb, [
+          ['Tanggal', 'No_Ref', 'Nama_Kelompok', 'Desa', 'Sumber_Dana', 'Jenis', 'Metode', 'Nominal', 'Keterangan'],
+          [dt, 'TTP/2026/001', 'Klp Dahlia Harum', defDesa, 'DBM', 'MASUK', 'TUNAI', 50000, 'Contoh: Kembalian angsuran dititipkan kelompok'],
+          [dt, 'TTP/2026/002', 'Klp Kadu Asih', defDesa, 'MODAL_DESA', 'MASUK', 'TUNAI', 25000, 'Contoh: Titipan kembalian Unit LKD']
+        ], 'Titipan_Kembalian', [13, 16, 26, 16, 13, 11, 12, 15, 38]);
+        appendSheetWithWidths(wb, buildPetunjukSheet(meta.title, [
+          'Jenis diisi: MASUK (menambah saldo titipan) atau KELUAR (pengembalian/penggunaan titipan).',
+          'Metode diisi: TUNAI atau TRANSFER.'
+        ]), 'Petunjuk', [95]);
+      } else if (menu === 'LAPORAN' && tab === 'lr') {
+        appendSheetWithWidths(wb, [
+          ['Tanggal_CutOff', 'Unit_Dana', 'Kelompok', 'Kode_Akun', 'Kategori_Uraian', 'Nominal_YTD'],
+          [dt, 'DBM', 'PENDAPATAN', 'PEND_JASA_DBM', 'Pendapatan Jasa Pinjaman DBM', 400000000],
+          [dt, 'DBM', 'PENDAPATAN', 'PEND_DENDA', 'Pendapatan Denda Keterlambatan', 0],
+          [dt, 'DBM', 'PENDAPATAN', 'PEND_LAIN', 'Pendapatan Bunga Bank & Lainnya', 24000000],
+          [dt, 'DBM', 'BEBAN', 'BEBAN_OPR', 'Honor Pengurus BUMDesma', 165000000],
+          [dt, 'DBM', 'BEBAN', 'BEBAN_OPR', 'Administrasi dan Umum', 10000000],
+          [dt, 'DBM', 'BEBAN', 'BEBAN_OPR', 'Insentif Badan Pengawas BUMDesma', 30000000],
+          [dt, 'MODAL_DESA', 'PENDAPATAN', 'PEND_JASA_DESA', 'Pendapatan Jasa Pinjaman Dana LKD', 40000000],
+          [dt, 'MODAL_DESA', 'BEBAN', 'BEBAN_OPR', 'Biaya Administrasi Bank', 80000]
+        ], 'Laba_Rugi_YTD', [15, 13, 14, 18, 38, 18]);
+        appendSheetWithWidths(wb, buildPetunjukSheet(meta.title, [
+          'Kode_Akun Pendapatan: PEND_JASA_DBM, PEND_JASA_DESA, PEND_DENDA, PEND_LAIN.',
+          'Kode_Akun Beban: BEBAN_OPR (isi nama kategori beban pada kolom Kategori_Uraian).',
+          'Saat diimpor, selisih Surplus/Defisit otomatis diimbangi ke Cadangan Modal agar Neraca tetap Balance Rp 0.'
+        ]), 'Petunjuk', [95]);
+      } else if (menu === 'LAPORAN' && tab === 'neraca') {
+        appendSheetWithWidths(wb, [
+          ['Tanggal_CutOff', 'Unit_Dana', 'Kelompok', 'Kode_Akun', 'Nama_Pos_Neraca', 'Nominal'],
+          [dt, 'DBM', 'AKTIVA', 'KAS_DBM', 'Kas Tunai DBM', 0],
+          [dt, 'DBM', 'AKTIVA', 'KAS_OPS', 'Kas Tunai Operasional', 1000000],
+          [dt, 'DBM', 'AKTIVA', 'BANK_DBM', 'Bank DBM (BRI)', 250000000],
+          [dt, 'DBM', 'AKTIVA', 'BANK_OPS', 'Bank Operasional (BRI)', 500000],
+          [dt, 'DBM', 'AKTIVA', 'PIUTANG_DBM', 'Piutang Pinjaman DBM', 3000000000],
+          [dt, 'DBM', 'AKTIVA', 'ASET_TETAP', 'Nilai Buku Inventaris & Aset Tetap', 2000000000],
+          [dt, 'DBM', 'PASIVA', 'HUTANG_RTM', 'Hutang Dana Sosial / RTM', 7000000],
+          [dt, 'DBM', 'PASIVA', 'HUTANG_KELEMBAGAAN', 'Hutang Pengembangan Kelembagaan', 20000000],
+          [dt, 'DBM', 'PASIVA', 'HUTANG_LAIN', 'Hutang Reward / Lain-lain', 0],
+          [dt, 'DBM', 'PASIVA', 'HUTANG_TITIPAN', 'Hutang Titipan Kembalian Kelompok', 0],
+          [dt, 'DBM', 'PASIVA', 'MODAL_DBM', 'Modal Alokasi BLM & Op 2%', 1900000000],
+          [dt, 'DBM', 'PASIVA', 'CADANGAN_MODAL', 'Surplus Ditahan + Tahun Berjalan DBM', 3324500000],
+          [dt, 'MODAL_DESA', 'AKTIVA', 'KAS_DESA', 'Kas Tunai Unit LKD', 0],
+          [dt, 'MODAL_DESA', 'AKTIVA', 'BANK_DESA', 'Bank Unit LKD (BRI)', 120000000],
+          [dt, 'MODAL_DESA', 'AKTIVA', 'PIUTANG_DESA', 'Piutang Pinjaman Dana LKD', 430000000],
+          [dt, 'MODAL_DESA', 'AKTIVA', 'USAHA_LAIN_DESA', 'Modal Usaha Lain (Unit Usaha LKD)', 50000000],
+          [dt, 'MODAL_DESA', 'PASIVA', 'MODAL_DESA', 'Penyertaan Modal Desa LKD', 550000000],
+          [dt, 'MODAL_DESA', 'PASIVA', 'CADANGAN_MODAL', 'Surplus Ditahan + Tahun Berjalan LKD', 50000000]
+        ], 'Neraca_Saldo_Awal', [15, 13, 12, 20, 38, 18]);
+        appendSheetWithWidths(wb, buildPetunjukSheet(meta.title, [
+          'Pastikan Total AKTIVA = Total PASIVA (Selisih Rp 0) untuk masing-masing unit DBM dan MODAL_DESA.',
+          'Jika memiliki Laba Rugi YTD terpisah, masukkan total (Surplus Ditahan + Surplus Berjalan) ke CADANGAN_MODAL terlebih dahulu, lalu impor tab Laba Rugi YTD.'
+        ]), 'Petunjuk', [95]);
+      } else if (menu === 'LAPORAN' && tab === 'ekuitas') {
+        appendSheetWithWidths(wb, [
+          ['Tanggal', 'No_Bukti', 'Unit_Dana', 'Akun_Ekuitas', 'Arah', 'Akun_Kas_Bank', 'Nominal', 'Keterangan'],
+          [dt, 'MOD/2026/001', 'MODAL_DESA', 'MODAL_DESA', 'TAMBAH', 'BANK_DESA', 50000000, 'Contoh: Tambahan Penyertaan Modal Desa ' + defDesa],
+          [dt, 'MOD/2026/002', 'DBM', 'CADANGAN_MODAL', 'TAMBAH', 'BANK_DBM', 10000000, 'Contoh: Pemupukan Cadangan Modal DBM']
+        ], 'Perubahan_Ekuitas', [13, 16, 13, 18, 10, 15, 16, 40]);
+        appendSheetWithWidths(wb, buildPetunjukSheet(meta.title, [
+          'Akun_Ekuitas: MODAL_DBM, MODAL_DESA, atau CADANGAN_MODAL.',
+          'Arah: TAMBAH (Debit Kas/Bank, Kredit Ekuitas) atau KURANG (Debit Ekuitas, Kredit Kas/Bank).'
+        ]), 'Petunjuk', [95]);
+      } else if (menu === 'LAPORAN' && tab === 'aruskas') {
+        appendSheetWithWidths(wb, [
+          ['Tanggal', 'No_Bukti', 'Unit_Dana', 'Aktivitas', 'Arus', 'Akun_Kas_Bank', 'Akun_Lawan', 'Kategori', 'Uraian', 'Nominal'],
+          [dt, 'AK/2026/001', 'DBM', 'OPERASI', 'KELUAR', 'KAS_OPS', 'BEBAN_OPR', 'Administrasi dan Umum', 'Contoh: Pembayaran listrik kantor', 150000],
+          [dt, 'AK/2026/002', 'DBM', 'INVESTASI', 'KELUAR', 'BANK_DBM', 'ASET_TETAP', '', 'Contoh: Pembelian printer kantor', 2500000],
+          [dt, 'AK/2026/003', 'MODAL_DESA', 'PENDANAAN', 'MASUK', 'BANK_DESA', 'MODAL_DESA', '', 'Contoh: Setoran Penyertaan Modal Desa', 25000000]
+        ], 'Arus_Kas', [13, 16, 13, 13, 10, 15, 18, 24, 38, 16]);
+        appendSheetWithWidths(wb, buildPetunjukSheet(meta.title, [
+          'Aktivitas: OPERASI, INVESTASI, atau PENDANAAN. Arus: MASUK atau KELUAR.',
+          'Transaksi otomatis diposting double-entry ke Buku Kas/Bank & Neraca agar Arus Kas 100% sinkron.'
+        ]), 'Petunjuk', [95]);
+      } else if (menu === 'LAPORAN' && tab === 'calk') {
+        appendSheetWithWidths(wb, [
+          ['Unit_Bank', 'No_Rekening', 'Saldo_Referensi'],
+          ['BANK_DBM', '417901048224536', 270000000],
+          ['BANK_OPS', '417901048225532', 280000],
+          ['BANK_DESA', '4179-01-048223-53-0', 120000000]
+        ], 'Rekening_Bank', [15, 24, 20]);
+        appendSheetWithWidths(wb, [
+          ['Desa', 'Nominal_Penyertaan'],
+          ...(DESA_SAMARANG.slice(0, 5).map(d => [d, 50000000]))
+        ], 'Modal_Desa_LKD', [24, 22]);
+        appendSheetWithWidths(wb, [
+          ['Kode_Pos', 'Uraian_Pos_CaLK', 'Nilai'],
+          ['PINJ_UEP', 'Rincian Piutang DBM — UEP', 350000000],
+          ['PINJ_SPP', 'Rincian Piutang DBM — SPP', 520000000],
+          ['PINJ_BUMDESMA', 'Rincian Piutang DBM — BUMDesma', 2200000000],
+          ['MODAL_BLM_UEP', 'Rincian Modal DBM — BLM UEP', 295000000],
+          ['MODAL_BLM_SPP', 'Rincian Modal DBM — BLM SPP', 1300000000],
+          ['MODAL_OP2', 'Rincian Modal DBM — Operasional 2%', 320000000],
+          ['BDD_PEROLEHAN', 'Biaya Dibayar Dimuka — Perolehan', 52300000],
+          ['BDD_AMORTISASI', 'Biaya Dibayar Dimuka — Akumulasi Amortisasi', 52300000],
+          ['ST_PRASARANA', 'Alokasi Serah Terima Desa — Prasarana', 0],
+          ['ST_PENDIDIKAN', 'Alokasi Serah Terima Desa — Pendidikan', 0],
+          ['ST_KESEHATAN', 'Alokasi Serah Terima Desa — Kesehatan', 0],
+          ['ST_KEGLAIN', 'Alokasi Serah Terima Desa — Kegiatan Lain', 0],
+          ['ST_OPSDESA', 'Alokasi Serah Terima Desa — Operasional Desa', 0]
+        ], 'Info_Tambahan_CaLK', [18, 44, 20]);
+        appendSheetWithWidths(wb, buildPetunjukSheet(meta.title, [
+          'Lengkapi ketiga sheet (Rekening_Bank, Modal_Desa_LKD, Info_Tambahan_CaLK) sesuai catatan keuangan lembaga Anda.'
+        ]), 'Petunjuk', [95]);
+      } else if (menu === 'LAPORAN' && tab === 'lpj_shu') {
+        appendSheetWithWidths(wb, [
+          ['Kode_Pos', 'Uraian_Alokasi_SHU', 'Persentase', 'Tahun_Buku', 'No_BA_MAD', 'Tgl_MAD', 'Catatan'],
+          ['modal', 'Penambahan Modal (Pemupukan DBM / LKD)', 40, getActiveFiscalYear(), '001/BA-MAD/2026', dt, 'Sesuai AD/ART BUMDesma'],
+          ['pades', 'PADes Desa-Desa Anggota', 25, '', '', '', ''],
+          ['sosial', 'Dana Sosial / RTM', 15, '', '', '', ''],
+          ['pengelola', 'Insentif Pengelola & Pelaksana', 15, '', '', '', ''],
+          ['pengawas', 'Insentif Badan Pengawas & Penasihat', 5, '', '', '', '']
+        ], 'Alokasi_SHU_MAD', [14, 40, 12, 12, 20, 14, 34]);
+        appendSheetWithWidths(wb, buildPetunjukSheet(meta.title, [
+          'Jumlah Persentase ke-5 pos wajib tepat 100%.'
+        ]), 'Petunjuk', [95]);
+      } else if (menu === 'LPP' && tab === 'desa') {
+        const hdr = ['Desa', 'Tgl_Realisasi', 'Alokasi', 'Target_Pokok', 'Target_Jasa', 'Real_Pokok_Lalu', 'Real_Jasa_Lalu', 'Real_Pokok_Bln_Ini', 'Real_Jasa_Bln_Ini', 'Total_Real_Pokok', 'Total_Real_Jasa', 'Saldo_Pokok', 'Tunggakan_Pokok', 'Tunggakan_Jasa'];
+        const sampleRows = (DESA_SAMARANG.length ? DESA_SAMARANG : ['Samarang', 'Sukarasa']).map(d => [d, dt, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        ['LPP_DBM', 'LPP_SPP', 'LPP_UEP', 'LPP_LKD'].forEach(sh => {
+          appendSheetWithWidths(wb, [hdr, ...sampleRows], sh, [20, 14, 16, 16, 15, 16, 15, 16, 15, 16, 15, 16, 16, 15]);
+        });
+        appendSheetWithWidths(wb, buildPetunjukSheet(meta.title, [
+          'Isi masing-masing sheet (LPP_DBM, LPP_SPP, LPP_UEP, LPP_LKD). Sheet yang tidak digunakan boleh dibiarkan 0.',
+          'Total kolom Saldo_Pokok di keempat sheet sebaiknya sama persis dengan Total Piutang pada Neraca.'
+        ]), 'Petunjuk', [95]);
+      } else if (menu === 'LPP' && tab === 'kelompok') {
+        appendSheetWithWidths(wb, [
+          ['No_SPK', 'Nama_Kelompok_Atau_Debitur', 'Desa', 'Skema', 'Sumber_Dana', 'Tgl_Cair', 'Plafon_Awal', 'Tenor_Bln', 'Jasa_Persen_Bln', 'Angsuran_Terbayar_Bln', 'Sisa_Pokok', 'Tunggakan_Jasa_Memo', 'Kategori', 'Nama_Ketua', 'No_HP_WA'],
+          ['SPK-MIG/2026/001', 'Klp Melati Sejahtera', defDesa, 'KELOMPOK', 'DBM', '2026-06-05', 50000000, 12, 1.5, 5, 29166667, 0, 'BERJALAN', 'Ibu Siti Aminah', '081234567890'],
+          ['SPK-MIG/2026/002', 'Perorangan — Ahmad Fauzi', defDesa, 'PERORANGAN', 'MODAL_DESA', '2026-08-10', 10000000, 10, 1.5, 3, 7000000, 0, 'BERJALAN', 'Ahmad Fauzi', '081298765432']
+        ], 'LPP_Per_Kelompok', [18, 28, 16, 14, 13, 13, 15, 11, 14, 18, 15, 18, 14, 22, 16]);
+        appendSheetWithWidths(wb, buildPetunjukSheet(meta.title, [
+          'Skema: KELOMPOK atau PERORANGAN. Sumber_Dana: DBM atau MODAL_DESA.',
+          'Kategori: BERJALAN, JATUH_TEMPO, atau RESCHEDULING.',
+          'Anti-Duplikat: Jika No_SPK sudah ada di aplikasi, data tidak akan digandakan.'
+        ]), 'Petunjuk', [95]);
+      } else if (menu === 'LPP' && tab === 'anggota') {
+        appendSheetWithWidths(wb, [
+          ['No_SPK', 'Nama_Kelompok', 'Desa', 'Nama_Anggota', 'NIK', 'Jabatan', 'Plafon_ACC', 'Pokok_Terbayar_Anggota', 'Jasa_Terbayar_Anggota', 'No_HP_WA'],
+          ['NOV-01/BUMDESMA-SMR/2026', 'Klp Cinta Damai 2', 'Cinta Rakyat', 'Ibu Ani Rohaeni', '3205124501850001', 'Ketua', 5000000, 1250000, 225000, '081234567891'],
+          ['NOV-01/BUMDESMA-SMR/2026', 'Klp Cinta Damai 2', 'Cinta Rakyat', 'Ibu Yanti', '3205125003880002', 'Anggota', 3000000, 750000, 135000, '081234567892']
+        ], 'LPP_Detail_Anggota', [24, 24, 16, 24, 20, 14, 15, 20, 20, 16]);
+        appendSheetWithWidths(wb, buildPetunjukSheet(meta.title, [
+          'No_SPK harus sesuai dengan No. SPK yang sudah terdaftar di aplikasi (bisa dicek lewat tombol Export Tab).',
+          'Pokok_Terbayar_Anggota & Jasa_Terbayar_Anggota akan langsung terbaca di deteksi tunggakan per anggota.'
+        ]), 'Petunjuk', [95]);
+      } else if (menu === 'LPP' && tab === 'periodik') {
+        appendSheetWithWidths(wb, [
+          ['Tanggal', 'No_Bukti', 'Nama_Kelompok', 'Desa', 'Sumber_Dana', 'Jenis', 'Metode', 'Pokok', 'Jasa', 'Denda', 'IPTW', 'Keterangan'],
+          [dt, 'KWT/DBM/2026/12-001', 'Klp Dahlia Harum', defDesa, 'DBM', 'SETORAN', 'TUNAI', 5708333, 1027500, 0, 0, 'Contoh: Angsuran ke-1'],
+          [dt, 'KWT/LKD/2026/12-002', 'Klp Kadu Asih', defDesa, 'MODAL_DESA', 'SETORAN', 'TRANSFER', 9000000, 1500000, 0, 0, 'Contoh: Setoran transfer BRI']
+        ], 'Rekap_Periodik_Tx', [13, 22, 24, 16, 13, 13, 12, 15, 14, 12, 12, 32]);
+        appendSheetWithWidths(wb, buildPetunjukSheet(meta.title, [
+          'Jenis diisi: SETORAN (atau PENCAIRAN jika ingin mencatat riwayat pencairan periodik).',
+          'Saat mengimpor, pilih "Riwayat Saja" jika saldo akhir sudah masuk Cut-Off Neraca agar tidak menggandakan jurnal!'
+        ]), 'Petunjuk', [95]);
+      } else if (menu === 'LPP' && tab === 'kolek') {
+        const hdrK = ['Desa', 'Saldo_Pinjaman', 'Kol_I_Lancar', 'Kol_II_DPK', 'Kol_III_Kurang_Lancar', 'Kol_IV_Diragukan', 'Kol_V_Macet'];
+        const sampleK = (DESA_SAMARANG.length ? DESA_SAMARANG : ['Samarang', 'Sukarasa']).map(d => [d, 0, 0, 0, 0, 0, 0]);
+        ['KOL_DBM', 'KOL_SPP', 'KOL_UEP', 'KOL_LKD'].forEach(sh => {
+          appendSheetWithWidths(wb, [hdrK, ...sampleK], sh, [20, 18, 16, 16, 20, 16, 16]);
+        });
+        appendSheetWithWidths(wb, [
+          ['Desa', 'Klp_Awal', 'Klp_Saat_Ini', 'Aneka_Usaha', 'Usaha_Bersama', 'SPP', 'Pemula', 'Berkembang', 'Matang'],
+          ...(DESA_SAMARANG.length ? DESA_SAMARANG : ['Samarang', 'Sukarasa']).map(d => [d, 0, 0, 0, 0, 0, 0, 0, 0])
+        ], 'Form_84a', [20, 12, 13, 14, 14, 10, 11, 13, 11]);
+        appendSheetWithWidths(wb, buildPetunjukSheet(meta.title, [
+          'Isi sheet KOL_DBM, KOL_SPP, KOL_UEP, KOL_LKD sesuai kualitas piutang (Kol I s.d. V) per desa.',
+          'Isi sheet Form_84a untuk jumlah perkembangan kelompok per desa.'
+        ]), 'Petunjuk', [95]);
+      }
+
+      XLSX.writeFile(wb, `Template_${meta.fileSlug}_BUMDesma_${todayISO()}.xlsx`);
+      showToast(`✓ Template Excel "${meta.title}" berhasil diunduh!`);
+    }
+
+    // -------------------------------------------------------------------------
+    // B. EXPORT EXCEL PER FITUR (100% SIAP RE-IMPORT & LAPORAN RAPI)
+    // -------------------------------------------------------------------------
+    function exportModuleExcel(menu, tab) {
+      if (typeof XLSX === 'undefined') { showToast('Library XLSX belum termuat.', 'error'); return; }
+      const meta = getModuleExcelMeta(menu, tab);
+      if (!meta) { exportReportExcel(); return; }
+      const wb = XLSX.utils.book_new();
+      const dtFrom = reportFilter.dateFrom;
+      const dtTo = reportFilter.dateTo || todayISO();
+      const scope = globalFundFilter;
+
+      if (menu === 'LAPORAN' && tab === 'buku_upk') {
+        const rows = [['Tanggal', 'No_Bukti', 'Unit_Dana', 'Akun_Kas_Bank', 'Jenis', 'Akun_Lawan', 'Kategori_Beban', 'Uraian', 'Nominal']];
+        const cbSet = new Set(['KAS_DBM', 'KAS_OPS', 'KAS_DESA', 'BANK_DBM', 'BANK_OPS', 'BANK_DESA']);
+        (APP_STATE.journals || [])
+          .filter(j => j.type !== 'SALDO_AWAL' && (scope === 'ALL' || j.fund === scope) && (!dtFrom || j.date >= dtFrom) && (!dtTo || j.date <= dtTo))
+          .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+          .forEach(j => {
+            const cbLines = (j.lines || []).filter(l => cbSet.has(l.account));
+            const otherLines = (j.lines || []).filter(l => !cbSet.has(l.account));
+            if (cbLines.length === 2 && otherLines.length === 0) {
+              const srcL = cbLines.find(l => l.credit > 0) || cbLines[0];
+              const dstL = cbLines.find(l => l.debit > 0) || cbLines[1];
+              rows.push([j.date, j.refNo, j.fund, srcL.account, 'MUTASI', dstL.account, '', j.desc, Math.round(dstL.debit || srcL.credit || 0)]);
+            } else if (cbLines.length > 0) {
+              const mainCb = cbLines[0];
+              const isMasuk = (mainCb.debit || 0) > 0;
+              const lawan = otherLines[0]?.account || 'PEND_LAIN';
+              const cat = otherLines[0]?.category || j.category || '';
+              rows.push([j.date, j.refNo, j.fund, mainCb.account, isMasuk ? 'MASUK' : 'KELUAR', lawan, cat, j.desc, Math.round(isMasuk ? mainCb.debit : mainCb.credit)]);
+            }
+          });
+        appendSheetWithWidths(wb, rows, 'Buku_Kas_Bank', [13, 20, 13, 15, 11, 18, 28, 44, 16]);
+      } else if (menu === 'LAPORAN' && tab === 'inventaris') {
+        const rows = [['Kode_Aset', 'Nama_Inventaris', 'Tgl_Perolehan', 'Bukti', 'Unit', 'Sumber_Dana', 'Harga_Perolehan', 'Umur_Ekonomis_Bln', 'Akumulasi_Penyusutan', 'Nilai_Buku', 'Kondisi']];
+        (APP_STATE.assets || []).filter(a => scope === 'ALL' || a.sumberDana === scope).forEach(a => {
+          const d = calcAssetDepreciation(a, dtTo);
+          rows.push([a.kode, a.nama, a.tglPerolehan, a.bukti || 'Nota', a.unit || 1, a.sumberDana || 'DBM', Math.round(a.nilaiPerolehan || 0), Number(a.umurEkonomisBln || 0), Math.round(d.akumSusut), Math.round(d.nilaiBuku), a.kondisi || (d.nilaiBuku > 0 ? 'Baik' : 'Habis Susut (Tercatat)')]);
+        });
+        appendSheetWithWidths(wb, rows, 'Daftar_Inventaris', [14, 30, 14, 12, 8, 13, 18, 18, 20, 18, 22]);
+      } else if (menu === 'LAPORAN' && tab === 'titipan_angsuran') {
+        const rows = [['Tanggal', 'No_Ref', 'Nama_Kelompok', 'Desa', 'Sumber_Dana', 'Jenis', 'Metode', 'Nominal', 'Keterangan']];
+        (APP_STATE.titipanLogs || []).filter(t => scope === 'ALL' || t.sumberDana === scope).forEach(t => {
+          const g = APP_STATE.groups.find(x => x.id === t.groupId);
+          const isM = (Number(t.masuk) || 0) > 0;
+          rows.push([t.date || dtTo, t.refNo || '-', g?.nama || t.groupNama || '-', g?.desa || '-', t.sumberDana || 'DBM', isM ? 'MASUK' : 'KELUAR', t.metode || 'TUNAI', Math.round(isM ? t.masuk : t.keluar), t.desc || '']);
+        });
+        appendSheetWithWidths(wb, rows, 'Titipan_Kembalian', [13, 18, 26, 16, 13, 11, 12, 16, 38]);
+        const agg = getAllTitipanBalances(scope, dtTo);
+        const rekap = [['No', 'Nama_Kelompok', 'Desa', 'Sumber_Dana', 'Total_Masuk', 'Total_Keluar', 'Saldo_Titipan']];
+        agg.list.forEach((r, i) => rekap.push([i + 1, r.groupNama, r.desa, r.sumberDana, r.totalMasuk, r.totalKeluar, r.saldo]));
+        appendSheetWithWidths(wb, rekap, 'Rekap_Saldo_Titipan', [6, 26, 16, 13, 16, 16, 16]);
+      } else if (menu === 'LAPORAN' && tab === 'lr') {
+        const rows = [['Tanggal_CutOff', 'Unit_Dana', 'Kelompok', 'Kode_Akun', 'Kategori_Uraian', 'Nominal_YTD']];
+        const units = scope === 'ALL' ? ['DBM', 'MODAL_DESA'] : [scope];
+        units.forEach(u => {
+          const a = computeAccounting(u, dtFrom, dtTo);
+          if (u === 'DBM' && a.pl.jasaDBM) rows.push([dtTo, u, 'PENDAPATAN', 'PEND_JASA_DBM', 'Pendapatan Jasa Pinjaman DBM', Math.round(a.pl.jasaDBM)]);
+          if (u === 'MODAL_DESA' && a.pl.jasaDesa) rows.push([dtTo, u, 'PENDAPATAN', 'PEND_JASA_DESA', 'Pendapatan Jasa Pinjaman Dana LKD', Math.round(a.pl.jasaDesa)]);
+          if (a.pl.denda) rows.push([dtTo, u, 'PENDAPATAN', 'PEND_DENDA', 'Pendapatan Denda', Math.round(a.pl.denda)]);
+          if (a.pl.lain) rows.push([dtTo, u, 'PENDAPATAN', 'PEND_LAIN', 'Pendapatan Bunga Bank & Lainnya', Math.round(a.pl.lain)]);
+          Object.entries(a.pl.bebanByCat).forEach(([cat, val]) => {
+            if (val) rows.push([dtTo, u, 'BEBAN', 'BEBAN_OPR', cat, Math.round(val)]);
+          });
+        });
+        appendSheetWithWidths(wb, rows, 'Laba_Rugi_YTD', [15, 13, 14, 18, 38, 18]);
+      } else if (menu === 'LAPORAN' && tab === 'neraca') {
+        const aD = computeAccounting('DBM', null, dtTo);
+        const aL = computeAccounting('MODAL_DESA', null, dtTo);
+        const rows = [['Tanggal_CutOff', 'Unit_Dana', 'Kelompok', 'Kode_Akun', 'Nama_Pos_Neraca', 'Nominal']];
+        if (scope === 'ALL' || scope === 'DBM') {
+          rows.push(
+            [dtTo, 'DBM', 'AKTIVA', 'KAS_DBM', 'Kas Tunai DBM', Math.round(aD.bal.KAS_DBM)],
+            [dtTo, 'DBM', 'AKTIVA', 'KAS_OPS', 'Kas Tunai Operasional', Math.round(aD.bal.KAS_OPS)],
+            [dtTo, 'DBM', 'AKTIVA', 'BANK_DBM', 'Bank DBM (BRI)', Math.round(aD.bal.BANK_DBM)],
+            [dtTo, 'DBM', 'AKTIVA', 'BANK_OPS', 'Bank Operasional (BRI)', Math.round(aD.bal.BANK_OPS)],
+            [dtTo, 'DBM', 'AKTIVA', 'PIUTANG_DBM', 'Piutang Pinjaman DBM', Math.round(aD.bal.PIUTANG_DBM)],
+            [dtTo, 'DBM', 'AKTIVA', 'ASET_TETAP', 'Nilai Buku Inventaris & Aset Tetap', Math.round(aD.bal.ASET_TETAP)],
+            [dtTo, 'DBM', 'PASIVA', 'HUTANG_RTM', 'Hutang Dana Sosial / RTM', Math.round(aD.bal.HUTANG_RTM)],
+            [dtTo, 'DBM', 'PASIVA', 'HUTANG_KELEMBAGAAN', 'Hutang Pengembangan Kelembagaan', Math.round(aD.bal.HUTANG_KELEMBAGAAN)],
+            [dtTo, 'DBM', 'PASIVA', 'HUTANG_LAIN', 'Hutang Reward / Lain-lain', Math.round(aD.bal.HUTANG_LAIN)],
+            [dtTo, 'DBM', 'PASIVA', 'HUTANG_TITIPAN', 'Hutang Titipan Kembalian Kelompok', Math.round(aD.bal.HUTANG_TITIPAN)],
+            [dtTo, 'DBM', 'PASIVA', 'MODAL_DBM', 'Modal Alokasi BLM & Op 2%', Math.round(aD.bal.MODAL_DBM)],
+            [dtTo, 'DBM', 'PASIVA', 'CADANGAN_MODAL', 'Surplus Ditahan + Tahun Berjalan DBM', Math.round(aD.bal.CADANGAN_MODAL + aD.labaTahunBerjalan)]
+          );
+        }
+        if (scope === 'ALL' || scope === 'MODAL_DESA') {
+          rows.push(
+            [dtTo, 'MODAL_DESA', 'AKTIVA', 'KAS_DESA', 'Kas Tunai Unit LKD', Math.round(aL.bal.KAS_DESA)],
+            [dtTo, 'MODAL_DESA', 'AKTIVA', 'BANK_DESA', 'Bank Unit LKD (BRI)', Math.round(aL.bal.BANK_DESA)],
+            [dtTo, 'MODAL_DESA', 'AKTIVA', 'PIUTANG_DESA', 'Piutang Pinjaman Dana LKD', Math.round(aL.bal.PIUTANG_DESA)],
+            [dtTo, 'MODAL_DESA', 'AKTIVA', 'USAHA_LAIN_DESA', 'Modal Usaha Lain (Unit Usaha LKD)', Math.round(aL.bal.USAHA_LAIN_DESA)],
+            [dtTo, 'MODAL_DESA', 'PASIVA', 'HUTANG_TITIPAN', 'Hutang Titipan Kembalian LKD', Math.round(aL.bal.HUTANG_TITIPAN)],
+            [dtTo, 'MODAL_DESA', 'PASIVA', 'MODAL_DESA', 'Penyertaan Modal Desa LKD', Math.round(aL.bal.MODAL_DESA)],
+            [dtTo, 'MODAL_DESA', 'PASIVA', 'CADANGAN_MODAL', 'Surplus Ditahan + Tahun Berjalan LKD', Math.round(aL.bal.CADANGAN_MODAL + aL.labaTahunBerjalan)]
+          );
+        }
+        appendSheetWithWidths(wb, rows, 'Neraca_Saldo_Awal', [15, 13, 12, 20, 38, 18]);
+      } else if (menu === 'LAPORAN' && tab === 'ekuitas') {
+        const rows = [['Tanggal', 'No_Bukti', 'Unit_Dana', 'Akun_Ekuitas', 'Arah', 'Akun_Kas_Bank', 'Nominal', 'Keterangan']];
+        const eqSet = new Set(['MODAL_DBM', 'MODAL_DESA', 'CADANGAN_MODAL']);
+        (APP_STATE.journals || [])
+          .filter(j => j.type !== 'SALDO_AWAL' && (scope === 'ALL' || j.fund === scope) && (!dtFrom || j.date >= dtFrom) && (!dtTo || j.date <= dtTo))
+          .forEach(j => {
+            const eqL = (j.lines || []).find(l => eqSet.has(l.account));
+            if (!eqL) return;
+            const otherL = (j.lines || []).find(l => !eqSet.has(l.account));
+            const isTambah = (eqL.credit || 0) > 0;
+            rows.push([j.date, j.refNo, j.fund, eqL.account, isTambah ? 'TAMBAH' : 'KURANG', otherL?.account || 'BANK_DBM', Math.round(isTambah ? eqL.credit : eqL.debit), j.desc]);
+          });
+        appendSheetWithWidths(wb, rows, 'Perubahan_Ekuitas', [13, 18, 13, 18, 10, 15, 16, 42]);
+      } else if (menu === 'LAPORAN' && tab === 'aruskas') {
+        const rows = [['Tanggal', 'No_Bukti', 'Unit_Dana', 'Aktivitas', 'Arus', 'Akun_Kas_Bank', 'Akun_Lawan', 'Kategori', 'Uraian', 'Nominal']];
+        const cbSet = new Set(['KAS_DBM', 'KAS_OPS', 'KAS_DESA', 'BANK_DBM', 'BANK_OPS', 'BANK_DESA']);
+        (APP_STATE.journals || [])
+          .filter(j => j.type !== 'SALDO_AWAL' && j.type !== 'MUTASI' && (scope === 'ALL' || j.fund === scope) && (!dtFrom || j.date >= dtFrom) && (!dtTo || j.date <= dtTo))
+          .forEach(j => {
+            const cbL = (j.lines || []).find(l => cbSet.has(l.account));
+            const otL = (j.lines || []).find(l => !cbSet.has(l.account));
+            if (!cbL || !otL) return;
+            const akt = ['ASET_TETAP', 'USAHA_LAIN_DESA'].includes(otL.account) ? 'INVESTASI'
+              : ['MODAL_DBM', 'MODAL_DESA', 'CADANGAN_MODAL', 'HUTANG_RTM', 'HUTANG_KELEMBAGAAN', 'HUTANG_LAIN'].includes(otL.account) ? 'PENDANAAN'
+              : 'OPERASI';
+            const isM = (cbL.debit || 0) > 0;
+            rows.push([j.date, j.refNo, j.fund, akt, isM ? 'MASUK' : 'KELUAR', cbL.account, otL.account, otL.category || j.category || '', j.desc, Math.round(isM ? cbL.debit : cbL.credit)]);
+          });
+        appendSheetWithWidths(wb, rows, 'Arus_Kas', [13, 18, 13, 13, 10, 15, 18, 24, 40, 16]);
+      } else if (menu === 'LAPORAN' && tab === 'calk') {
+        const rk = APP_STATE.excelRekap || {};
+        appendSheetWithWidths(wb, [
+          ['Unit_Bank', 'No_Rekening', 'Saldo_Referensi'],
+          ['BANK_DBM', rk.rincianBank?.bankDbm?.rek || '', Math.round(computeAccounting('DBM', null, dtTo).bal.BANK_DBM)],
+          ['BANK_OPS', rk.rincianBank?.bankOps?.rek || '', Math.round(computeAccounting('DBM', null, dtTo).bal.BANK_OPS)],
+          ['BANK_DESA', rk.rincianBank?.bankLkd?.rek || '', Math.round(computeAccounting('MODAL_DESA', null, dtTo).bal.BANK_DESA)]
+        ], 'Rekening_Bank', [15, 24, 20]);
+        appendSheetWithWidths(wb, [
+          ['Desa', 'Nominal_Penyertaan'],
+          ...(rk.modalDesaLkd || []).map(m => [m.desa, Math.round(m.nominal || 0)])
+        ], 'Modal_Desa_LKD', [24, 22]);
+        const rp = rk.rincianPinjamanDbm || {}, rm = rk.rincianModalDbm || {}, bdd = rk.biayaDibayarDimuka || {}, st = rk.alokasiDesaSerahTerima || {};
+        appendSheetWithWidths(wb, [
+          ['Kode_Pos', 'Uraian_Pos_CaLK', 'Nilai'],
+          ['PINJ_UEP', 'Rincian Piutang DBM — UEP', Math.round(rp.uep || 0)],
+          ['PINJ_SPP', 'Rincian Piutang DBM — SPP', Math.round(rp.spp || 0)],
+          ['PINJ_BUMDESMA', 'Rincian Piutang DBM — BUMDesma', Math.round(rp.bumdesma || 0)],
+          ['MODAL_BLM_UEP', 'Rincian Modal DBM — BLM UEP', Math.round(rm.blmUep || 0)],
+          ['MODAL_BLM_SPP', 'Rincian Modal DBM — BLM SPP', Math.round(rm.blmSpp || 0)],
+          ['MODAL_OP2', 'Rincian Modal DBM — Operasional 2%', Math.round(rm.op2Persen || 0)],
+          ['BDD_PEROLEHAN', 'Biaya Dibayar Dimuka — Perolehan', Math.round(bdd.perolehan || 0)],
+          ['BDD_AMORTISASI', 'Biaya Dibayar Dimuka — Akumulasi Amortisasi', Math.round(bdd.akumAmortisasi || 0)],
+          ['ST_PRASARANA', 'Alokasi Serah Terima Desa — Prasarana', Math.round(st.prasarana || 0)],
+          ['ST_PENDIDIKAN', 'Alokasi Serah Terima Desa — Pendidikan', Math.round(st.pendidikan || 0)],
+          ['ST_KESEHATAN', 'Alokasi Serah Terima Desa — Kesehatan', Math.round(st.kesehatan || 0)],
+          ['ST_KEGLAIN', 'Alokasi Serah Terima Desa — Kegiatan Lain', Math.round(st.kegLain || 0)],
+          ['ST_OPSDESA', 'Alokasi Serah Terima Desa — Operasional Desa', Math.round(st.opsDesa || 0)]
+        ], 'Info_Tambahan_CaLK', [18, 44, 20]);
+      } else if (menu === 'LAPORAN' && tab === 'lpj_shu') {
+        const al = APP_STATE.settings.shuAlloc || { modal: 40, pades: 25, sosial: 15, pengelola: 15, pengawas: 5 };
+        const dec = APP_STATE.settings.shuDecision || { tahunBuku: getActiveFiscalYear(), noBeritaAcara: '', tglMAD: dtTo, catatan: '' };
+        const shuBase = Math.max(0, computeAccounting(scope, dtFrom, dtTo).pl.labaBersih);
+        appendSheetWithWidths(wb, [
+          ['Kode_Pos', 'Uraian_Alokasi_SHU', 'Persentase', 'Nominal_Estimasi', 'Tahun_Buku', 'No_BA_MAD', 'Tgl_MAD', 'Catatan'],
+          ['modal', 'Penambahan Modal (Pemupukan DBM / LKD)', al.modal, Math.round(shuBase * al.modal / 100), dec.tahunBuku, dec.noBeritaAcara, dec.tglMAD, dec.catatan],
+          ['pades', 'PADes Desa-Desa Anggota', al.pades, Math.round(shuBase * al.pades / 100), '', '', '', ''],
+          ['sosial', 'Dana Sosial / RTM', al.sosial, Math.round(shuBase * al.sosial / 100), '', '', '', ''],
+          ['pengelola', 'Insentif Pengelola & Pelaksana', al.pengelola, Math.round(shuBase * al.pengelola / 100), '', '', '', ''],
+          ['pengawas', 'Insentif Badan Pengawas & Penasihat', al.pengawas, Math.round(shuBase * al.pengawas / 100), '', '', '', '']
+        ], 'Alokasi_SHU_MAD', [14, 38, 12, 18, 12, 20, 14, 34]);
+      } else if (menu === 'LPP' && tab === 'desa') {
+        const rk = APP_STATE.excelRekap || {};
+        const hdr = ['Desa', 'Tgl_Realisasi', 'Alokasi', 'Target_Pokok', 'Target_Jasa', 'Real_Pokok_Lalu', 'Real_Jasa_Lalu', 'Real_Pokok_Bln_Ini', 'Real_Jasa_Bln_Ini', 'Total_Real_Pokok', 'Total_Real_Jasa', 'Saldo_Pokok', 'Tunggakan_Pokok', 'Tunggakan_Jasa'];
+        [['LPP_DBM', rk.lppDapm], ['LPP_SPP', rk.lppSpp], ['LPP_UEP', rk.lppUep], ['LPP_LKD', rk.lppLkd]].forEach(([sh, arr]) => {
+          const aoa = [hdr, ...(arr || []).map(r => [r.desa, r.tglRealisasi || '', r.alokasi || 0, r.targetPokok || 0, r.targetJasa || 0, r.realPokokLalu || 0, r.realJasaLalu || 0, r.realPokokNov || 0, r.realJasaNov || 0, r.realPokokTotal || 0, r.realJasaTotal || 0, r.saldoPokok || 0, r.tunggakanPokok || 0, r.tunggakanJasa || 0])];
+          appendSheetWithWidths(wb, aoa, sh, [20, 14, 16, 16, 15, 16, 15, 16, 15, 16, 15, 16, 16, 15]);
+        });
+      } else if (menu === 'LPP' && tab === 'kelompok') {
+        const rows = [['No_SPK', 'Nama_Kelompok_Atau_Debitur', 'Desa', 'Skema', 'Sumber_Dana', 'Tgl_Cair', 'Plafon_Awal', 'Tenor_Bln', 'Jasa_Persen_Bln', 'Angsuran_Terbayar_Bln', 'Sisa_Pokok', 'Tunggakan_Jasa_Memo', 'Kategori', 'Nama_Ketua', 'No_HP_WA']];
+        (APP_STATE.loans || []).filter(l => ['AKTIF', 'LUNAS'].includes(l.status) && (scope === 'ALL' || l.sumberDana === scope)).forEach(l => {
+          const g = APP_STATE.groups.find(x => x.id === l.groupId);
+          const an = analyzeLoan(l);
+          const lunasBln = (l.jadwal || []).filter(r => r.status === 'LUNAS').length;
+          rows.push([l.noSPK || l.noBAV || l.id, g?.nama || '-', g?.desa || '-', isPeroranganLoan(l, g) ? 'PERORANGAN' : 'KELOMPOK', l.sumberDana, l.pencairan?.tglCair || l.tglPengajuan || '', Math.round(l.plafonDisetujui || 0), l.tenor || 12, l.jasaPersen ?? 1.5, lunasBln, Math.round(an.sisaPokok || 0), Math.round(l.tunggakanJasaMemo || 0), l.migrasiKategori || (l.status === 'LUNAS' ? 'LUNAS' : 'BERJALAN'), g?.pengurus?.ketua?.nama || '', g?.pengurus?.ketua?.hp || '']);
+        });
+        appendSheetWithWidths(wb, rows, 'LPP_Per_Kelompok', [22, 28, 16, 14, 13, 13, 15, 11, 14, 18, 15, 18, 14, 22, 16]);
+      } else if (menu === 'LPP' && tab === 'anggota') {
+        const agg = buildLppDetailAnggotaRows(scope, dtTo);
+        const rows = [['No_SPK', 'Nama_Kelompok', 'Desa', 'Nama_Anggota', 'NIK', 'Jabatan', 'Plafon_ACC', 'Pokok_Terbayar_Anggota', 'Jasa_Terbayar_Anggota', 'Sisa_Pokok_Anggota', 'Status', 'No_HP_WA']];
+        (agg.rows || []).forEach(r => {
+          rows.push([r.noSPK, r.groupNama, r.desa, r.nama, r.nik || '', r.jabatan, Math.round(r.plafon), Math.round(r.realPokok), Math.round(r.realJasa), Math.round(r.sisaPokok), r.statusLabel, r.hp || '']);
+        });
+        appendSheetWithWidths(wb, rows, 'LPP_Detail_Anggota', [24, 24, 16, 24, 20, 14, 15, 20, 20, 18, 22, 16]);
+      } else if (menu === 'LPP' && tab === 'periodik') {
+        const rows = [['Tanggal', 'No_Bukti', 'Nama_Kelompok', 'Desa', 'Sumber_Dana', 'Jenis', 'Metode', 'Pokok', 'Jasa', 'Denda', 'IPTW', 'Keterangan']];
+        (APP_STATE.payments || []).filter(p => (scope === 'ALL' || p.sumberDana === scope) && (!dtFrom || p.tglSetor >= dtFrom) && (!dtTo || p.tglSetor <= dtTo)).forEach(p => {
+          const g = APP_STATE.groups.find(x => x.id === p.groupId);
+          rows.push([p.tglSetor, p.noKuitansi, g?.nama || '-', g?.desa || '-', p.sumberDana, 'SETORAN', p.metode || 'TUNAI', Math.round(p.pokok || 0), Math.round(p.jasa || 0), Math.round(p.denda || 0), Math.round(p.iptw || 0), p.penyetor || '']);
+        });
+        appendSheetWithWidths(wb, rows, 'Rekap_Periodik_Tx', [13, 22, 24, 16, 13, 13, 12, 15, 14, 12, 12, 30]);
+      } else if (menu === 'LPP' && tab === 'kolek') {
+        const rk = APP_STATE.excelRekap || {};
+        const hdrK = ['Desa', 'Saldo_Pinjaman', 'Kol_I_Lancar', 'Kol_II_DPK', 'Kol_III_Kurang_Lancar', 'Kol_IV_Diragukan', 'Kol_V_Macet'];
+        [['KOL_DBM', rk.kolDapm], ['KOL_SPP', rk.kolSpp], ['KOL_UEP', rk.kolUep], ['KOL_LKD', rk.kolLkd]].forEach(([sh, arr]) => {
+          const aoa = [hdrK, ...(arr || []).map(r => [r.desa, r.saldo || 0, r.k1 || 0, r.k2 || 0, r.k3 || 0, r.k4 || 0, r.k5 || 0])];
+          appendSheetWithWidths(wb, aoa, sh, [20, 18, 16, 16, 20, 16, 16]);
+        });
+        appendSheetWithWidths(wb, [
+          ['Desa', 'Klp_Awal', 'Klp_Saat_Ini', 'Aneka_Usaha', 'Usaha_Bersama', 'SPP', 'Pemula', 'Berkembang', 'Matang'],
+          ...(rk.form84a || []).map(r => [r.desa, r.awal || 0, r.saatIni || 0, r.anekaUsaha || 0, r.usahaBersama || 0, r.spp || 0, r.pemula || 0, r.berkembang || 0, r.matang || 0])
+        ], 'Form_84a', [20, 12, 13, 14, 14, 10, 11, 13, 11]);
+      }
+
+      XLSX.writeFile(wb, `Export_${meta.fileSlug}_BUMDesma_${todayISO()}.xlsx`);
+      showToast(`✓ Export Excel "${meta.title}" berhasil diunduh!`);
+    }
+
+    // -------------------------------------------------------------------------
+    // C. MODAL IMPORT EXCEL PER FITUR + PARSER + PREVIEW + VALIDASI + COMMIT
+    // -------------------------------------------------------------------------
+    function openModuleExcelImportModal(menu, tab) {
+      const meta = getModuleExcelMeta(menu, tab);
+      if (!meta) return;
+      moduleExcelImportBuffer = { menu, tab, meta, fileName: '', parsed: null, replaceMode: false, postJournal: true };
+      renderModuleExcelImportModal();
+    }
+
+    function renderModuleExcelImportModal() {
+      const b = moduleExcelImportBuffer;
+      if (!b) return;
+      const m = b.meta;
+      const p = b.parsed;
+      const canCommit = !!(p && p.ok && p.validCount > 0);
+
+      const body = `
+        <div class="space-y-4 text-xs">
+          <div class="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-950 flex flex-wrap items-center justify-between gap-2">
+            <div class="space-y-0.5 flex-1 min-w-[220px]">
+              <div class="font-extrabold text-sm">Import Migrasi Bertahap — ${m.title}</div>
+              <div class="text-[11px] text-blue-900/90">${m.desc}</div>
+            </div>
+            <button type="button" onclick="downloadModuleExcelTemplate('${b.menu}', '${b.tab}')" class="px-3 py-2 rounded-xl bg-white hover:bg-blue-100 text-blue-900 border border-blue-300 font-bold text-[11px] flex items-center gap-1.5 shrink-0 transition">
+              <i data-lucide="file-down" class="w-3.5 h-3.5"></i> Unduh Template (.xlsx)
+            </button>
+          </div>
+
+          <label class="flex flex-col items-center justify-center p-5 rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/30 hover:bg-emerald-50 cursor-pointer transition text-center gap-1.5">
+            <i data-lucide="upload-cloud" class="w-7 h-7 text-emerald-600"></i>
+            <div class="font-extrabold text-slate-900">${b.fileName ? `File Dipilih: ${b.fileName} ${b.sourceType ? '[' + b.sourceType + ']' : ''} (Klik untuk ganti)` : 'Klik untuk Pilih File Excel (.xlsx / .xls), CSV (.csv), atau PDF (.pdf)'}</div>
+            <div class="text-[11px] text-slate-500">Mendukung <b>Excel (.xlsx/.xls)</b>, <b>CSV (.csv koma/titik-koma)</b>, dan <b>PDF digital (.pdf)</b> hasil cetak/ekspor laporan</div>
+            <input type="file" accept=".xlsx,.xls,.csv,.pdf" onchange="handleModuleExcelFileSelect(this.files[0])" class="hidden" />
+          </label>
+
+          ${m.hasReplaceOption ? `
+            <label class="flex items-center gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 cursor-pointer">
+              <input type="checkbox" ${b.replaceMode ? 'checked' : ''} onchange="moduleExcelImportBuffer.replaceMode=this.checked" class="w-4 h-4 accent-amber-600" />
+              <span class="font-semibold">${m.replaceLabel}</span>
+            </label>
+          ` : ''}
+
+          ${m.hasJournalOption ? `
+            <label class="flex items-center gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 cursor-pointer">
+              <input type="checkbox" ${b.postJournal ? 'checked' : ''} onchange="moduleExcelImportBuffer.postJournal=this.checked" class="w-4 h-4 accent-emerald-700" />
+              <span class="font-semibold">Posting juga ke Jurnal Neraca / Kas-Bank (Hilangkan centang jika saldo akhir sudah masuk lewat Cut-Off Neraca agar tidak dobel!)</span>
+            </label>
+          ` : ''}
+
+          ${p ? `
+            <div class="rounded-2xl border ${p.ok ? 'border-emerald-200 bg-emerald-50/40' : 'border-rose-300 bg-rose-50/60'} p-3.5 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="font-extrabold ${p.ok ? 'text-emerald-950' : 'text-rose-900'}">${p.ok ? '✓ Validasi Lulus — Siap Diterapkan' : '⚠ Periksa Validasi Sebelum Import'}</div>
+                <span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold ${p.ok ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">${p.validCount} Data Valid</span>
+              </div>
+              <div class="text-[11px] text-slate-700">${p.summaryHtml}</div>
+              ${p.warnings && p.warnings.length ? `
+                <div class="p-2.5 rounded-xl bg-white border border-amber-300 text-amber-950 text-[11px] space-y-0.5 max-h-28 overflow-y-auto">
+                  ${p.warnings.slice(0, 12).map(w => `<div>• ${w}</div>`).join('')}
+                </div>
+              ` : ''}
+              ${p.previewRows && p.previewRows.length ? `
+                <div class="overflow-x-auto border rounded-xl bg-white max-h-52 overflow-y-auto">
+                  <table class="w-full text-[11px] text-left">
+                    <thead class="sticky top-0 bg-slate-100">
+                      <tr>${p.previewHeaders.map(h => `<th class="p-2">${h}</th>`).join('')}</tr>
+                    </thead>
+                    <tbody class="divide-y">
+                      ${p.previewRows.slice(0, 25).map(r => `<tr>${r.map(c => `<td class="p-2">${c}</td>`).join('')}</tr>`).join('')}
+                    </tbody>
+                  </table>
+                </div>
+                ${p.previewRows.length > 25 ? `<div class="text-[10px] text-slate-500 text-right">Menampilkan 25 dari ${p.previewRows.length} baris...</div>` : ''}
+              ` : ''}
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      const footer = `
+        <button type="button" onclick="moduleExcelImportBuffer=null; closeModal()" class="px-4 py-2 rounded-xl border text-xs font-semibold">Batal</button>
+        <button type="button" onclick="commitModuleExcelImport()" ${canCommit ? '' : 'disabled'} class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-extrabold transition">
+          Terapkan Import (${p?.validCount || 0} Data)
+        </button>
+      `;
+      openModal(`Import Excel / CSV / PDF — ${m.title}`, body, footer, 'max-w-4xl');
+    }
+
+    function readSheetAsObjectsFlex(ws) {
+      const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      if (!aoa.length) return [];
+      // Cari baris header pertama yang memiliki >= 2 sel teks
+      let hIdx = 0;
+      for (let r = 0; r < Math.min(aoa.length, 12); r++) {
+        const strCells = aoa[r].filter(v => typeof v === 'string' && v.trim().length > 1).length;
+        if (strCells >= 2) { hIdx = r; break; }
+      }
+      const headers = aoa[hIdx].map(v => String(v || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''));
+      const out = [];
+      for (let r = hIdx + 1; r < aoa.length; r++) {
+        const row = aoa[r];
+        if (!row || row.every(v => v === '' || v === null || v === undefined)) continue;
+        const obj = {};
+        headers.forEach((h, i) => { if (h) obj[h] = row[i]; });
+        out.push(obj);
+      }
+      return out;
+    }
+
+    function pickField(obj, keys = []) {
+      for (const k of keys) {
+        if (obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== '') return obj[k];
+      }
+      return '';
+    }
+
+    async function handleModuleExcelFileSelect(file) {
+      if (!file || !moduleExcelImportBuffer) return;
+      try {
+        showToast(`Membaca file "${file.name}"...`, 'info');
+        const wb = await readUniversalImportWorkbook(file, moduleExcelImportBuffer.meta?.fileSlug || 'Data');
+        moduleExcelImportBuffer.fileName = file.name;
+        moduleExcelImportBuffer.sourceType = wb._sourceType || 'EXCEL';
+        let parsed = parseModuleExcelWorkbook(wb, moduleExcelImportBuffer.menu, moduleExcelImportBuffer.tab);
+        // Smart Fallback khusus PDF cetak laporan / file tanpa header template persis
+        if ((!parsed || parsed.validCount === 0) && (wb._sourceType === 'PDF' || wb._sourceType === 'CSV')) {
+          const pdfParsed = parsePrintedReportFallback(wb, moduleExcelImportBuffer.menu, moduleExcelImportBuffer.tab, file.name);
+          if (pdfParsed && pdfParsed.validCount > 0) parsed = pdfParsed;
+        }
+        if (wb._sourceType === 'PDF' && wb._pdfInfo && parsed) {
+          parsed.summaryHtml = `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[10px] mr-1">PDF · ${wb._pdfInfo.pageCount} Hal</span>` + (parsed.summaryHtml || '');
+        } else if (wb._sourceType === 'CSV' && parsed) {
+          parsed.summaryHtml = `<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-bold text-[10px] mr-1">CSV (${wb._csvDelimiter === ';' ? 'Titik-Koma' : 'Koma'})</span>` + (parsed.summaryHtml || '');
+        }
+        moduleExcelImportBuffer.parsed = parsed;
+        renderModuleExcelImportModal();
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal membaca file: ' + err.message, 'error');
+      }
+    }
+
+    // Smart Fallback Parser untuk PDF hasil cetak laporan resmi (BKH/BBH, Neraca, L/R, Inventaris, LPP Desa & Kolek)
+    function parsePrintedReportFallback(wb, menu, tab, fileName = '') {
+      const dtDef = reportFilter.dateTo || todayISO();
+      const warnings = ['Mode Pembacaan Cerdas PDF Cetak diaktifkan — silakan periksa tabel pratinjau di bawah sebelum klik Terapkan.'];
+      const allAoa = [];
+      wb.SheetNames.forEach(sn => {
+        const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '' });
+        allAoa.push(...aoa);
+      });
+      const fullHay = `${fileName} ${allAoa.slice(0, 15).map(r => r.join(' ')).join(' ')}`.toLowerCase();
+
+      if (menu === 'LAPORAN' && (tab === 'buku_upk' || tab === 'aruskas')) {
+        const isBank = /buku\s*bank|bbh\b/.test(fullHay);
+        const isLkd = /\blkd\b/.test(fullHay);
+        const isOps = /ops|operasional/.test(fullHay);
+        const fund = isLkd ? 'MODAL_DESA' : 'DBM';
+        const cbAcc = isBank ? (isLkd ? 'BANK_DESA' : (isOps ? 'BANK_OPS' : 'BANK_DBM')) : (isLkd ? 'KAS_DESA' : (isOps ? 'KAS_OPS' : 'KAS_DBM'));
+        const items = [];
+        allAoa.forEach(row => {
+          const joined = row.join(' ');
+          if (/saldo\s*awal|total\s*transaksi|kumulatif|komulatif|disetujui|mengetahui|dibuat\s*oleh/i.test(joined)) return;
+          const dt = excelCellToISO(row[0]) || excelCellToISO(row[1]);
+          if (!dt) return;
+          const textCells = row.filter(v => typeof v === 'string' && v.trim().length > 2 && !excelCellToISO(v) && !/^[0-9Rp.,\-\s()]+$/.test(v.trim()));
+          const desc = (textCells.join(' — ') || 'Transaksi PDF').trim();
+          const nums = row.map(v => Math.round(excelNum(v))).filter(v => v > 0);
+          if (!nums.length) return;
+          const nom = nums.length >= 2 ? nums[nums.length - 2] : nums[0];
+          if (nom <= 0) return;
+          const isMasuk = /setoran|angsuran|bunga|terima|masuk|tarik\s*dr\s*rek/i.test(desc) && !/setor\s*ke\s*bank|pajak|adm|biaya|honor|pencairan/i.test(desc);
+          const isMutasi = /tarik\s*tunai|setor\s*tunai|setor\s*ke\s*bank|pindah\s*buku/i.test(desc);
+          const jenis = isMutasi ? 'MUTASI' : (isMasuk ? 'MASUK' : 'KELUAR');
+          const lawan = isMutasi ? (isBank ? (isLkd ? 'KAS_DESA' : 'KAS_DBM') : (isLkd ? 'BANK_DESA' : 'BANK_DBM')) : (isMasuk ? 'PEND_LAIN' : 'BEBAN_OPR');
+          items.push({
+            dt, refNo: `PDF/${dt.slice(0,4)}/${String(items.length + 1).padStart(3, '0')}`,
+            fund, cbAcc, jenis, lawan, cat: lawan === 'BEBAN_OPR' ? 'Biaya Operasional Lain-lain' : '', desc, nom
+          });
+        });
+        return {
+          ok: items.length > 0, validCount: items.length, data: items, warnings,
+          summaryHtml: `Terdeteksi <b>${items.length} baris transaksi</b> dari dokumen ${cbAcc} (Total: <b>${formatRp(items.reduce((s,x)=>s+x.nom,0))}</b>).`,
+          previewHeaders: ['Tgl', 'No Bukti', 'Unit', 'Jenis', 'Kas/Bank', 'Uraian', 'Nominal'],
+          previewRows: items.map(x => [x.dt, x.refNo, x.fund, x.jenis, x.cbAcc, x.desc.slice(0, 38), formatRp(x.nom)])
+        };
+      }
+
+      if (menu === 'LAPORAN' && tab === 'neraca') {
+        const findVal = (re) => {
+          for (const row of allAoa) {
+            const joined = row.join(' ');
+            if (re.test(joined)) {
+              const nums = row.map(v => Math.round(excelNum(v))).filter(v => v !== 0);
+              if (nums.length) return nums[nums.length - 1];
+            }
+          }
+          return 0;
+        };
+        const isLkdOnly = /neraca\s*lkd/.test(fullHay) && !/84\.e|form\s*84/.test(fullHay);
+        const byUnit = { DBM: { akt: 0, pas: 0, lines: [] }, MODAL_DESA: { akt: 0, pas: 0, lines: [] } };
+        const pushL = (u, acc, val, isAkt) => {
+          if (!val) return;
+          if (isAkt) { byUnit[u].akt += val; byUnit[u].lines.push({ account: acc, debit: val, credit: 0 }); }
+          else { byUnit[u].pas += val; byUnit[u].lines.push({ account: acc, debit: 0, credit: val }); }
+        };
+        if (!isLkdOnly) {
+          pushL('DBM', 'KAS_DBM', findVal(/kas\s*(tunai\s*)?dbm/i), true);
+          pushL('DBM', 'KAS_OPS', findVal(/kas\s*(tunai\s*)?(operasional|ops)/i), true);
+          pushL('DBM', 'BANK_DBM', findVal(/bank\s*(bri\s*)?(unit\s*)?dbm/i), true);
+          pushL('DBM', 'BANK_OPS', findVal(/bank\s*(bri\s*)?(operasional|ops)/i), true);
+          pushL('DBM', 'PIUTANG_DBM', findVal(/piutang\s*pinjaman\s*dbm|total\s*pinjaman/i), true);
+          pushL('DBM', 'ASET_TETAP', findVal(/nilai\s*buku\s*inventaris|inventaris.*aset\s*tetap/i), true);
+          pushL('DBM', 'HUTANG_RTM', findVal(/hutang\s*dana\s*sosial/i), false);
+          pushL('DBM', 'HUTANG_KELEMBAGAAN', findVal(/hutang\s*pengem/i), false);
+          pushL('DBM', 'HUTANG_TITIPAN', findVal(/hutang\s*titipan/i), false);
+          pushL('DBM', 'MODAL_DBM', findVal(/modal\s*alokasi\s*(blm|dbm)/i), false);
+          pushL('DBM', 'CADANGAN_MODAL', findVal(/surplus\s*ditahan|cadangan\s*modal/i) + findVal(/surplus.*tahun\s*berjalan|laba\s*tahun\s*berjalan/i), false);
+        }
+        if (isLkdOnly || /lkd/.test(fullHay)) {
+          pushL('MODAL_DESA', 'KAS_DESA', findVal(/kas\s*(tunai\s*)?(unit\s*)?(dana\s*)?lkd/i), true);
+          pushL('MODAL_DESA', 'BANK_DESA', findVal(/bank\s*(bri\s*)?(unit\s*)?(dana\s*)?lkd/i), true);
+          pushL('MODAL_DESA', 'PIUTANG_DESA', findVal(/piutang\s*pinjaman.*lkd|pinjaman\s*lkd/i), true);
+          pushL('MODAL_DESA', 'USAHA_LAIN_DESA', findVal(/modal\s*usaha\s*lain/i), true);
+          pushL('MODAL_DESA', 'MODAL_DESA', findVal(/penyertaan\s*modal\s*desa/i), false);
+          if (isLkdOnly) pushL('MODAL_DESA', 'CADANGAN_MODAL', findVal(/surplus\s*ditahan|cadangan\s*modal/i) + findVal(/surplus.*berjalan|laba.*berjalan/i), false);
+        }
+        const diffD = Math.round(byUnit.DBM.akt - byUnit.DBM.pas);
+        const diffL = Math.round(byUnit.MODAL_DESA.akt - byUnit.MODAL_DESA.pas);
+        if (diffD !== 0) warnings.push(`Unit DBM selisih ${formatRp(diffD)} (bila format PDF berbeda, gunakan Template Excel/CSV atau Edit di Menu Cut-Off).`);
+        if (diffL !== 0) warnings.push(`Unit LKD selisih ${formatRp(diffL)}.`);
+        const allLines = [...byUnit.DBM.lines.map(l => ({ fund: 'DBM', ...l })), ...byUnit.MODAL_DESA.lines.map(l => ({ fund: 'MODAL_DESA', ...l }))];
+        return {
+          ok: allLines.length > 0 && diffD === 0 && diffL === 0, validCount: allLines.length, data: { byUnit, cutDt: dtDef }, warnings,
+          summaryHtml: `Pos Neraca terbaca dari PDF: <b>${allLines.length} akun</b> • DBM Selisih ${formatRp(diffD)} • LKD Selisih ${formatRp(diffL)}.`,
+          previewHeaders: ['Unit', 'Kode Akun', 'Nama Akun', 'Debit', 'Kredit'],
+          previewRows: allLines.map(l => [l.fund, l.account, akunName(l.account), l.debit ? formatRp(l.debit) : '-', l.credit ? formatRp(l.credit) : '-'])
+        };
+      }
+
+      if (menu === 'LAPORAN' && tab === 'lr') {
+        const items = [];
+        const fund = /lkd/.test(fullHay) && !/dbm|gabungan/.test(fullHay) ? 'MODAL_DESA' : 'DBM';
+        let sec = 'PEND';
+        allAoa.forEach(row => {
+          const txt = row.filter(v => typeof v === 'string' && !/^[0-9Rp.,\-\s()]+$/.test(v.trim())).join(' ').trim();
+          if (!txt) return;
+          if (/^beban|^biaya/i.test(txt)) { sec = 'BEBAN'; return; }
+          if (/^pendapatan/i.test(txt)) { sec = 'PEND'; return; }
+          if (/total|jumlah|surplus|laba\s*bersih|shu/i.test(txt)) return;
+          const nums = row.map(v => Math.round(excelNum(v))).filter(v => v > 0);
+          if (!nums.length) return;
+          const nom = nums[nums.length - 1];
+          const isBeban = sec === 'BEBAN' || /honor|adm|transport|pengawas|verif|mad|susut|iptw|pajak|listrik|beban|biaya/i.test(txt);
+          const acc = isBeban ? 'BEBAN_OPR' : (/denda/i.test(txt) ? 'PEND_DENDA' : (/bunga|lain/i.test(txt) ? 'PEND_LAIN' : (fund === 'MODAL_DESA' ? 'PEND_JASA_DESA' : 'PEND_JASA_DBM')));
+          items.push({ dt: dtDef, fund, isBeban, acc, cat: txt, nom });
+        });
+        return {
+          ok: items.length > 0, validCount: items.length, data: { items, cutDt: dtDef }, warnings,
+          summaryHtml: `Terbaca <b>${items.length} pos Laba Rugi</b> dari PDF.`,
+          previewHeaders: ['Unit', 'Jenis', 'Akun', 'Kategori', 'Nominal'],
+          previewRows: items.map(x => [x.fund, x.isBeban ? 'BEBAN' : 'PENDAPATAN', x.acc, x.cat, formatRp(x.nom)])
+        };
+      }
+
+      if (menu === 'LPP' && tab === 'desa') {
+        const out = { lppDapm: [], lppSpp: [], lppUep: [], lppLkd: [] };
+        const targetKey = /lkd/.test(fullHay) ? 'lppLkd' : (/spp/.test(fullHay) ? 'lppSpp' : (/uep/.test(fullHay) ? 'lppUep' : 'lppDapm'));
+        allAoa.forEach(row => {
+          const desaHit = DESA_SAMARANG.find(d => row.some(c => normDesaKey(c) === normDesaKey(d)));
+          if (!desaHit) return;
+          const nums = row.map(v => Math.round(excelNum(v))).filter((v, idx) => idx > 0 && v !== 0);
+          if (!nums.length) return;
+          out[targetKey].push({
+            desa: desaHit, tglRealisasi: '', alokasi: nums[0] || 0, targetPokok: nums[1] || 0, targetJasa: nums[2] || 0,
+            realPokokLalu: 0, realJasaLalu: 0, realPokokNov: 0, realJasaNov: 0,
+            realPokokTotal: nums[3] || 0, realJasaTotal: nums[4] || 0,
+            saldoPokok: nums[nums.length - 1] || 0, tunggakanPokok: 0, tunggakanJasa: 0
+          });
+        });
+        const cnt = out[targetKey].length;
+        return {
+          ok: cnt > 0, validCount: cnt, data: out, warnings,
+          summaryHtml: `Terbaca <b>${cnt} desa</b> dari PDF ke skema <b>${targetKey.toUpperCase()}</b>.`,
+          previewHeaders: ['Skema', 'Desa', 'Alokasi', 'Saldo Pokok'],
+          previewRows: out[targetKey].map(r => [targetKey.toUpperCase(), r.desa, formatRp(r.alokasi), formatRp(r.saldoPokok)])
+        };
+      }
+
+      if (menu === 'LPP' && tab === 'kolek') {
+        const out = { kolDapm: [], kolSpp: [], kolUep: [], kolLkd: [], form84a: [] };
+        const targetKey = /lkd/.test(fullHay) ? 'kolLkd' : (/spp/.test(fullHay) ? 'kolSpp' : (/uep/.test(fullHay) ? 'kolUep' : 'kolDapm'));
+        allAoa.forEach(row => {
+          const desaHit = DESA_SAMARANG.find(d => row.some(c => normDesaKey(c) === normDesaKey(d)));
+          if (!desaHit) return;
+          const nums = row.map(v => Math.round(excelNum(v))).filter((v, idx) => idx > 0);
+          if (nums.length >= 6) {
+            out[targetKey].push({ desa: desaHit, saldo: nums[0], k1: nums[1], k2: nums[2], k3: nums[3], k4: nums[4], k5: nums[5] });
+          }
+        });
+        const cnt = out[targetKey].length;
+        return {
+          ok: cnt > 0, validCount: cnt, data: out, warnings,
+          summaryHtml: `Terbaca <b>${cnt} desa Kolektibilitas I–V</b> dari PDF ke <b>${targetKey.toUpperCase()}</b>.`,
+          previewHeaders: ['Skema', 'Desa', 'Saldo', 'Kol I', 'Kol V'],
+          previewRows: out[targetKey].map(r => [targetKey.toUpperCase(), r.desa, formatRp(r.saldo), formatRp(r.k1), formatRp(r.k5)])
+        };
+      }
+
+      return null;
+    }
+
+    function parseModuleExcelWorkbook(wb, menu, tab) {
+      const firstDataSheetName = wb.SheetNames.find(n => !/petunjuk/i.test(n)) || wb.SheetNames[0];
+      const firstObjs = firstDataSheetName ? readSheetAsObjectsFlex(wb.Sheets[firstDataSheetName]) : [];
+      const warnings = [];
+      const dtDef = reportFilter.dateTo || todayISO();
+
+      if (menu === 'LAPORAN' && (tab === 'buku_upk' || tab === 'aruskas')) {
+        const items = [];
+        firstObjs.forEach((o, i) => {
+          const dt = excelCellToISO(pickField(o, ['tanggal', 'tgl', 'date'])) || dtDef;
+          const nom = Math.round(excelNum(pickField(o, ['nominal', 'jumlah', 'nilai', 'nominal_rp'])));
+          if (nom <= 0) return;
+          if (isMonthLocked(dt)) { warnings.push(`Baris ${i + 2}: Tanggal ${dt} berada pada bulan DIKUNCI (akan dilewati).`); return; }
+          const fund = normalizeFundCodeExcel(pickField(o, ['unit_dana', 'sumber_dana', 'dana', 'unit']));
+          const cbAcc = normalizeAccountCodeExcel(pickField(o, ['akun_kas_bank', 'akun_kas', 'kas_bank', 'akun']), fund === 'MODAL_DESA' ? 'KAS_DESA' : 'KAS_DBM');
+          const jenisRaw = String(pickField(o, ['jenis', 'arus', 'arah', 'tipe']) || 'KELUAR').toUpperCase();
+          const jenis = jenisRaw.includes('MUTASI') ? 'MUTASI' : (jenisRaw.includes('MASUK') ? 'MASUK' : 'KELUAR');
+          const lawan = normalizeAccountCodeExcel(pickField(o, ['akun_lawan', 'lawan', 'pos_lawan']), jenis === 'MASUK' ? 'PEND_LAIN' : 'BEBAN_OPR');
+          const cat = String(pickField(o, ['kategori_beban', 'kategori']) || (lawan === 'BEBAN_OPR' ? 'Biaya Operasional Lain-lain' : '')).trim();
+          const refNo = String(pickField(o, ['no_bukti', 'no_ref', 'ref']) || `IMP/${dt.slice(0,4)}/${String(i + 1).padStart(3, '0')}`).trim();
+          const desc = String(pickField(o, ['uraian', 'keterangan', 'deskripsi']) || 'Import Excel Buku Kas/Bank').trim();
+          items.push({ dt, refNo, fund, cbAcc, jenis, lawan, cat, desc, nom });
+        });
+        return {
+          ok: items.length > 0,
+          validCount: items.length,
+          data: items,
+          warnings,
+          summaryHtml: `Terbaca <b>${items.length} transaksi kas/bank</b> (Total nominal: <b>${formatRp(items.reduce((s,x)=>s+x.nom,0))}</b>). Duplikat (Tanggal + No Bukti + Nominal sama) dilewati otomatis.`,
+          previewHeaders: ['Tgl', 'No Bukti', 'Unit', 'Jenis', 'Kas/Bank', 'Akun Lawan', 'Nominal'],
+          previewRows: items.map(x => [x.dt, x.refNo, x.fund, x.jenis, x.cbAcc, x.lawan, formatRp(x.nom)])
+        };
+      }
+
+      if (menu === 'LAPORAN' && tab === 'inventaris') {
+        const items = [];
+        let totBuku = 0;
+        firstObjs.forEach((o, i) => {
+          const nama = String(pickField(o, ['nama_inventaris', 'jenis_inventaris', 'nama_aset', 'nama_barang', 'nama']) || '').trim();
+          if (!nama || /^(jumlah|total)/i.test(nama)) return;
+          const perolehan = Math.round(excelNum(pickField(o, ['harga_perolehan', 'nilai_perolehan', 'perolehan'])));
+          if (perolehan <= 0) return;
+          const kode = String(pickField(o, ['kode_aset', 'kode']) || `INV-IMP-${String(i + 1).padStart(3, '0')}`).trim();
+          const tgl = excelCellToISO(pickField(o, ['tgl_perolehan', 'tanggal', 'tgl'])) || dtDef;
+          const bukti = String(pickField(o, ['bukti']) || 'Nota').trim();
+          const unit = Math.max(1, Math.round(excelNum(pickField(o, ['unit', 'jml', 'jumlah'])) || 1));
+          const fund = normalizeFundCodeExcel(pickField(o, ['sumber_dana', 'unit_dana', 'dana']), 'DBM');
+          const umurBln = Math.max(0, Math.round(excelNum(pickField(o, ['umur_ekonomis_bln', 'umur_ekonomis', 'umur']))));
+          const akum = Math.max(0, Math.round(excelNum(pickField(o, ['akumulasi_penyusutan', 'akum_susut', 'akumulasi']))));
+          const bukuRaw = pickField(o, ['nilai_buku', 'buku']);
+          const buku = bukuRaw !== '' ? Math.max(0, Math.round(excelNum(bukuRaw))) : Math.max(0, perolehan - akum);
+          const kondisi = String(pickField(o, ['kondisi']) || (buku > 0 ? 'Baik' : 'Habis Susut (Tercatat)')).trim();
+          totBuku += buku;
+          items.push({
+            id: uid('AST'), kode, nama, tglPerolehan: tgl, bukti, unit, sumberDana: fund,
+            nilaiPerolehan: perolehan, umurEkonomisBln: /\btanah\b/i.test(nama) ? 0 : umurBln, nilaiResidu: 0,
+            excelRefDate: dtDef, excelUmurPakaiBln: 0, excelSusutPerBln: umurBln > 0 ? Number((perolehan / umurBln).toFixed(2)) : 0,
+            excelAkumSusut: akum, excelNilaiBuku: buku, kondisi
+          });
+        });
+        const nerAset = computeAccounting('ALL', null, dtDef).bal.ASET_TETAP;
+        return {
+          ok: items.length > 0,
+          validCount: items.length,
+          data: items,
+          warnings,
+          summaryHtml: `Terbaca <b>${items.length} item inventaris</b> • Total Nilai Buku: <b>${formatRp(totBuku)}</b> (Pembanding Pos Aset Tetap Neraca saat ini: <b>${formatRp(nerAset)}</b>).`,
+          previewHeaders: ['Kode', 'Nama Inventaris', 'Tgl Beli', 'Perolehan', 'Umur (Bln)', 'Nilai Buku'],
+          previewRows: items.map(a => [a.kode, a.nama, a.tglPerolehan, formatRp(a.nilaiPerolehan), a.umurEkonomisBln, formatRp(a.excelNilaiBuku)])
+        };
+      }
+
+      if (menu === 'LAPORAN' && tab === 'titipan_angsuran') {
+        const items = [];
+        firstObjs.forEach((o, i) => {
+          const namaKlp = String(pickField(o, ['nama_kelompok', 'kelompok', 'nasabah']) || '').trim();
+          const nom = Math.round(excelNum(pickField(o, ['nominal', 'jumlah', 'nilai'])));
+          if (!namaKlp || nom <= 0) return;
+          const dt = excelCellToISO(pickField(o, ['tanggal', 'tgl'])) || dtDef;
+          const desa = resolveCanonicalDesa(String(pickField(o, ['desa']) || DESA_SAMARANG[0] || 'Samarang'));
+          const fund = normalizeFundCodeExcel(pickField(o, ['sumber_dana', 'unit_dana', 'dana']));
+          const jenis = String(pickField(o, ['jenis', 'arah']) || 'MASUK').toUpperCase().includes('KELUAR') ? 'KELUAR' : 'MASUK';
+          const metode = String(pickField(o, ['metode']) || 'TUNAI').toUpperCase().includes('TRANSFER') ? 'TRANSFER' : 'TUNAI';
+          const refNo = String(pickField(o, ['no_ref', 'no_bukti', 'ref']) || `TTP-IMP/${dt.slice(0,4)}/${String(i+1).padStart(3,'0')}`).trim();
+          const desc = String(pickField(o, ['keterangan', 'uraian']) || 'Import Excel Titipan Kelompok').trim();
+          items.push({ dt, refNo, namaKlp, desa, fund, jenis, metode, nom, desc });
+        });
+        return {
+          ok: items.length > 0,
+          validCount: items.length,
+          data: items,
+          warnings,
+          summaryHtml: `Terbaca <b>${items.length} baris mutasi titipan</b> (Total: <b>${formatRp(items.reduce((s,x)=>s+x.nom,0))}</b>).`,
+          previewHeaders: ['Tgl', 'Kelompok', 'Desa', 'Dana', 'Jenis', 'Nominal'],
+          previewRows: items.map(x => [x.dt, x.namaKlp, x.desa, x.fund, x.jenis, formatRp(x.nom)])
+        };
+      }
+
+      if (menu === 'LAPORAN' && tab === 'lr') {
+        const items = [];
+        let cutDt = dtDef;
+        firstObjs.forEach(o => {
+          const nom = Math.round(excelNum(pickField(o, ['nominal_ytd', 'nominal', 'nilai', 'jumlah'])));
+          if (nom <= 0) return;
+          const dt = excelCellToISO(pickField(o, ['tanggal_cutoff', 'tanggal', 'tgl']));
+          if (dt) cutDt = dt;
+          const fund = normalizeFundCodeExcel(pickField(o, ['unit_dana', 'sumber_dana', 'dana']));
+          const kelRaw = String(pickField(o, ['kelompok', 'jenis']) || '').toUpperCase();
+          const acc = normalizeAccountCodeExcel(pickField(o, ['kode_akun', 'akun']), kelRaw.includes('BEBAN') ? 'BEBAN_OPR' : (fund === 'MODAL_DESA' ? 'PEND_JASA_DESA' : 'PEND_JASA_DBM'));
+          const isBeban = acc === 'BEBAN_OPR' || kelRaw.includes('BEBAN') || kelRaw.includes('BIAYA');
+          const cat = String(pickField(o, ['kategori_uraian', 'kategori', 'uraian', 'nama_pos']) || 'Biaya Operasional Lain-lain').trim();
+          items.push({ dt: dt || cutDt, fund, isBeban, acc: isBeban ? 'BEBAN_OPR' : acc, cat, nom });
+        });
+        const totP = items.filter(x => !x.isBeban).reduce((s, x) => s + x.nom, 0);
+        const totB = items.filter(x => x.isBeban).reduce((s, x) => s + x.nom, 0);
+        return {
+          ok: items.length > 0,
+          validCount: items.length,
+          data: { items, cutDt },
+          warnings,
+          summaryHtml: `Pendapatan YTD: <b>${formatRp(totP)}</b> • Beban YTD: <b class="text-rose-700">${formatRp(totB)}</b> • Surplus/SHU: <b class="text-emerald-700">${formatRp(totP - totB)}</b> (otomatis seimbang terhadap Cadangan Modal — Neraca tetap Balance Rp 0).`,
+          previewHeaders: ['Unit', 'Jenis', 'Akun', 'Kategori / Uraian', 'Nominal YTD'],
+          previewRows: items.map(x => [x.fund, x.isBeban ? 'BEBAN' : 'PENDAPATAN', x.acc, x.cat, formatRp(x.nom)])
+        };
+      }
+
+      if (menu === 'LAPORAN' && tab === 'neraca') {
+        const debitNorm = new Set(['KAS_DBM', 'KAS_OPS', 'KAS_DESA', 'BANK_DBM', 'BANK_OPS', 'BANK_DESA', 'PIUTANG_DBM', 'PIUTANG_DESA', 'USAHA_LAIN_DESA', 'ASET_TETAP']);
+        const byUnit = { DBM: { akt: 0, pas: 0, lines: [] }, MODAL_DESA: { akt: 0, pas: 0, lines: [] } };
+        let cutDt = dtDef;
+        firstObjs.forEach(o => {
+          const nom = Math.round(excelNum(pickField(o, ['nominal', 'nilai', 'saldo'])));
+          if (nom === 0) return;
+          const dt = excelCellToISO(pickField(o, ['tanggal_cutoff', 'tanggal', 'tgl']));
+          if (dt) cutDt = dt;
+          const fund = normalizeFundCodeExcel(pickField(o, ['unit_dana', 'sumber_dana', 'dana']));
+          const acc = normalizeAccountCodeExcel(pickField(o, ['kode_akun', 'akun', 'nama_pos_neraca']));
+          const isAkt = debitNorm.has(acc);
+          if (isAkt) {
+            byUnit[fund].akt += nom;
+            byUnit[fund].lines.push({ account: acc, debit: nom > 0 ? nom : 0, credit: nom < 0 ? Math.abs(nom) : 0 });
+          } else {
+            byUnit[fund].pas += nom;
+            byUnit[fund].lines.push({ account: acc, debit: nom < 0 ? Math.abs(nom) : 0, credit: nom > 0 ? nom : 0 });
+          }
+        });
+        const diffD = Math.round(byUnit.DBM.akt - byUnit.DBM.pas);
+        const diffL = Math.round(byUnit.MODAL_DESA.akt - byUnit.MODAL_DESA.pas);
+        if (diffD !== 0) warnings.push(`Unit DBM BELUM BALANCE: Aktiva ${formatRp(byUnit.DBM.akt)} vs Pasiva ${formatRp(byUnit.DBM.pas)} (Selisih ${formatRp(diffD)}).`);
+        if (diffL !== 0) warnings.push(`Unit LKD BELUM BALANCE: Aktiva ${formatRp(byUnit.MODAL_DESA.akt)} vs Pasiva ${formatRp(byUnit.MODAL_DESA.pas)} (Selisih ${formatRp(diffL)}).`);
+        const allLines = [...byUnit.DBM.lines.map(l => ({ fund: 'DBM', ...l })), ...byUnit.MODAL_DESA.lines.map(l => ({ fund: 'MODAL_DESA', ...l }))];
+        return {
+          ok: allLines.length > 0 && diffD === 0 && diffL === 0,
+          validCount: allLines.length,
+          data: { byUnit, cutDt },
+          warnings,
+          summaryHtml: `Cut-Off: <b>${cutDt}</b> • DBM Aktiva=Pasiva: <b>${formatRp(byUnit.DBM.akt)}</b> (Selisih ${formatRp(diffD)}) • LKD Aktiva=Pasiva: <b>${formatRp(byUnit.MODAL_DESA.akt)}</b> (Selisih ${formatRp(diffL)}).`,
+          previewHeaders: ['Unit', 'Kode Akun', 'Nama Akun', 'Debit', 'Kredit'],
+          previewRows: allLines.map(l => [l.fund, l.account, akunName(l.account), l.debit ? formatRp(l.debit) : '-', l.credit ? formatRp(l.credit) : '-'])
+        };
+      }
+
+      if (menu === 'LAPORAN' && tab === 'ekuitas') {
+        const items = [];
+        firstObjs.forEach((o, i) => {
+          const nom = Math.round(excelNum(pickField(o, ['nominal', 'nilai', 'jumlah'])));
+          if (nom <= 0) return;
+          const dt = excelCellToISO(pickField(o, ['tanggal', 'tgl'])) || dtDef;
+          if (isMonthLocked(dt)) { warnings.push(`Baris ${i + 2}: Bulan ${dt.slice(0,7)} dikunci.`); return; }
+          const fund = normalizeFundCodeExcel(pickField(o, ['unit_dana', 'sumber_dana', 'dana']));
+          const eqAcc = normalizeAccountCodeExcel(pickField(o, ['akun_ekuitas', 'akun', 'jenis_mutasi']), fund === 'MODAL_DESA' ? 'MODAL_DESA' : 'MODAL_DBM');
+          const arah = String(pickField(o, ['arah', 'jenis']) || 'TAMBAH').toUpperCase().includes('KURANG') ? 'KURANG' : 'TAMBAH';
+          const cbAcc = normalizeAccountCodeExcel(pickField(o, ['akun_kas_bank', 'kas_bank']), fund === 'MODAL_DESA' ? 'BANK_DESA' : 'BANK_DBM');
+          const refNo = String(pickField(o, ['no_bukti', 'no_ref']) || `EQ-IMP/${dt.slice(0,4)}/${String(i+1).padStart(3,'0')}`).trim();
+          const desc = String(pickField(o, ['keterangan', 'uraian']) || 'Import Excel Perubahan Ekuitas').trim();
+          items.push({ dt, refNo, fund, eqAcc, arah, cbAcc, nom, desc });
+        });
+        return {
+          ok: items.length > 0,
+          validCount: items.length,
+          data: items,
+          warnings,
+          summaryHtml: `Terbaca <b>${items.length} transaksi mutasi ekuitas</b> (Total: <b>${formatRp(items.reduce((s,x)=>s+x.nom,0))}</b>).`,
+          previewHeaders: ['Tgl', 'No Bukti', 'Unit', 'Akun Ekuitas', 'Arah', 'Kas/Bank', 'Nominal'],
+          previewRows: items.map(x => [x.dt, x.refNo, x.fund, x.eqAcc, x.arah, x.cbAcc, formatRp(x.nom)])
+        };
+      }
+
+      if (menu === 'LAPORAN' && tab === 'calk') {
+        const sBank = wb.SheetNames.find(n => /rekening|bank/i.test(n));
+        const sModal = wb.SheetNames.find(n => /modal_desa|modal\s*desa|rkp/i.test(n));
+        const sInfo = wb.SheetNames.find(n => /info|tambahan|calk/i.test(n));
+        const bankRows = sBank ? readSheetAsObjectsFlex(wb.Sheets[sBank]) : [];
+        const modalRows = sModal ? readSheetAsObjectsFlex(wb.Sheets[sModal]) : [];
+        const infoRows = sInfo ? readSheetAsObjectsFlex(wb.Sheets[sInfo]) : [];
+        const parsedBank = {}, parsedModal = [], parsedInfo = {};
+        bankRows.forEach(o => {
+          const u = normalizeAccountCodeExcel(pickField(o, ['unit_bank', 'unit', 'akun']));
+          const rek = String(pickField(o, ['no_rekening', 'rekening', 'rek']) || '').trim();
+          const saldo = Math.round(excelNum(pickField(o, ['saldo_referensi', 'saldo'])));
+          if (u === 'BANK_DBM') parsedBank.bankDbm = { rek, saldo };
+          else if (u === 'BANK_OPS') parsedBank.bankOps = { rek, saldo };
+          else if (u === 'BANK_DESA') parsedBank.bankLkd = { rek, saldo };
+        });
+        modalRows.forEach(o => {
+          const d = resolveCanonicalDesa(String(pickField(o, ['desa', 'nama_desa']) || '').trim());
+          const nom = Math.round(excelNum(pickField(o, ['nominal_penyertaan', 'nominal', 'nilai'])));
+          if (d && nom > 0) parsedModal.push({ desa: d, nominal: nom });
+        });
+        infoRows.forEach(o => {
+          const k = String(pickField(o, ['kode_pos', 'kode']) || '').trim().toUpperCase();
+          const v = Math.round(excelNum(pickField(o, ['nilai', 'nominal'])));
+          if (k) parsedInfo[k] = v;
+        });
+        const cnt = Object.keys(parsedBank).length + parsedModal.length + Object.keys(parsedInfo).length;
+        return {
+          ok: cnt > 0,
+          validCount: cnt,
+          data: { parsedBank, parsedModal, parsedInfo },
+          warnings,
+          summaryHtml: `Terbaca <b>${Object.keys(parsedBank).length} Rekening Bank</b> • <b>${parsedModal.length} Desa Penyerta Modal LKD</b> (${formatRp(parsedModal.reduce((s,x)=>s+x.nominal,0))}) • <b>${Object.keys(parsedInfo).length} Pos Info CaLK</b>.`,
+          previewHeaders: ['Bagian CaLK', 'Item', 'Nilai / No Rekening'],
+          previewRows: [
+            ...Object.entries(parsedBank).map(([k, v]) => ['Rekening Bank', k, `${v.rek || '-'} (${formatRp(v.saldo)})`]),
+            ...parsedModal.map(m => ['Modal Desa LKD', `Desa ${m.desa}`, formatRp(m.nominal)]),
+            ...Object.entries(parsedInfo).map(([k, v]) => ['Info CaLK', k, formatRp(v)])
+          ]
+        };
+      }
+
+      if (menu === 'LAPORAN' && tab === 'lpj_shu') {
+        const alloc = { modal: 0, pades: 0, sosial: 0, pengelola: 0, pengawas: 0 };
+        const dec = { ...(APP_STATE.settings.shuDecision || {}) };
+        let hits = 0;
+        firstObjs.forEach(o => {
+          const k = String(pickField(o, ['kode_pos', 'kode', 'pos']) || '').trim().toLowerCase();
+          const pct = Number(excelNum(pickField(o, ['persentase', 'pct', 'persen'])));
+          if (k in alloc) { alloc[k] = pct; hits++; }
+          const tb = pickField(o, ['tahun_buku', 'tahun']); if (tb) dec.tahunBuku = String(tb).trim();
+          const ba = pickField(o, ['no_ba_mad', 'no_berita_acara']); if (ba) dec.noBeritaAcara = String(ba).trim();
+          const tm = excelCellToISO(pickField(o, ['tgl_mad', 'tanggal_mad'])); if (tm) dec.tglMAD = tm;
+          const ct = pickField(o, ['catatan']); if (ct) dec.catatan = String(ct).trim();
+        });
+        const totPct = alloc.modal + alloc.pades + alloc.sosial + alloc.pengelola + alloc.pengawas;
+        if (Math.round(totPct * 100) !== 10000) warnings.push(`Total persentase alokasi SHU adalah ${totPct}% (wajib tepat 100%).`);
+        return {
+          ok: hits > 0 && Math.round(totPct * 100) === 10000,
+          validCount: hits,
+          data: { alloc, dec },
+          warnings,
+          summaryHtml: `Total Alokasi SHU: <b>${totPct}%</b> (Modal ${alloc.modal}% · PADes ${alloc.pades}% · Sosial ${alloc.sosial}% · Pengelola ${alloc.pengelola}% · Pengawas ${alloc.pengawas}%).`,
+          previewHeaders: ['Pos SHU', 'Persentase (%)'],
+          previewRows: Object.entries(alloc).map(([k, v]) => [k.toUpperCase(), v + '%'])
+        };
+      }
+
+      if (menu === 'LPP' && tab === 'desa') {
+        const parseLppObjSheet = (ws) => {
+          const objs = readSheetAsObjectsFlex(ws);
+          return objs.map(o => {
+            const desaRaw = String(pickField(o, ['desa', 'nama_desa']) || '').trim();
+            if (!desaRaw || /^(jumlah|total)/i.test(desaRaw)) return null;
+            return {
+              desa: resolveCanonicalDesa(desaRaw),
+              tglRealisasi: excelCellToISO(pickField(o, ['tgl_realisasi', 'tanggal_realisasi', 'tgl'])),
+              alokasi: Math.round(excelNum(pickField(o, ['alokasi', 'alokasi_pinjaman', 'alokasi_perguliran']))),
+              targetPokok: Math.round(excelNum(pickField(o, ['target_pokok']))),
+              targetJasa: Math.round(excelNum(pickField(o, ['target_jasa']))),
+              realPokokLalu: Math.round(excelNum(pickField(o, ['real_pokok_lalu', 'realisasi_pokok_lalu']))),
+              realJasaLalu: Math.round(excelNum(pickField(o, ['real_jasa_lalu', 'realisasi_jasa_lalu']))),
+              realPokokNov: Math.round(excelNum(pickField(o, ['real_pokok_bln_ini', 'realisasi_pokok_bln_ini', 'real_pokok_nov']))),
+              realJasaNov: Math.round(excelNum(pickField(o, ['real_jasa_bln_ini', 'realisasi_jasa_bln_ini', 'real_jasa_nov']))),
+              realPokokTotal: Math.round(excelNum(pickField(o, ['total_real_pokok', 'total_realisasi_pokok']))),
+              realJasaTotal: Math.round(excelNum(pickField(o, ['total_real_jasa', 'total_realisasi_jasa']))),
+              saldoPokok: Math.round(excelNum(pickField(o, ['saldo_pokok', 'saldo_pinjaman', 'saldo_pinjaman_baki_debet']))),
+              tunggakanPokok: Math.round(excelNum(pickField(o, ['tunggakan_pokok']))),
+              tunggakanJasa: Math.round(excelNum(pickField(o, ['tunggakan_jasa'])))
+            };
+          }).filter(Boolean);
+        };
+        const out = { lppDapm: [], lppSpp: [], lppUep: [], lppLkd: [] };
+        wb.SheetNames.forEach(sn => {
+          if (/petunjuk/i.test(sn)) return;
+          const rows = parseLppObjSheet(wb.Sheets[sn]);
+          if (!rows.length) return;
+          if (/spp/i.test(sn)) out.lppSpp = rows;
+          else if (/uep/i.test(sn)) out.lppUep = rows;
+          else if (/lkd/i.test(sn)) out.lppLkd = rows;
+          else if (/dbm|dapm|bumdesma|lpp/i.test(sn) || wb.SheetNames.length === 1) out.lppDapm = rows;
+        });
+        const totalRows = out.lppDapm.length + out.lppSpp.length + out.lppUep.length + out.lppLkd.length;
+        const sumS = (arr) => arr.reduce((s, r) => s + (r.saldoPokok || 0), 0);
+        const totAll = sumS(out.lppDapm) + sumS(out.lppSpp) + sumS(out.lppUep) + sumS(out.lppLkd);
+        const nerPiutang = computeAccounting('ALL', null, dtDef).totalPiutang;
+        return {
+          ok: totalRows > 0,
+          validCount: totalRows,
+          data: out,
+          warnings,
+          summaryHtml: `Terbaca <b>${totalRows} baris desa</b> (DBM ${formatRp(sumS(out.lppDapm))} • SPP ${formatRp(sumS(out.lppSpp))} • UEP ${formatRp(sumS(out.lppUep))} • LKD ${formatRp(sumS(out.lppLkd))}) • Total Saldo: <b>${formatRp(totAll)}</b> (Piutang Neraca: <b>${formatRp(nerPiutang)}</b>).`,
+          previewHeaders: ['Skema', 'Desa', 'Alokasi', 'Realisasi Pokok', 'Saldo Pokok', 'Tunggakan Pokok'],
+          previewRows: [
+            ...out.lppDapm.map(r => ['DBM', r.desa, formatRp(r.alokasi), formatRp(r.realPokokTotal), formatRp(r.saldoPokok), formatRp(r.tunggakanPokok)]),
+            ...out.lppSpp.map(r => ['SPP', r.desa, formatRp(r.alokasi), formatRp(r.realPokokTotal), formatRp(r.saldoPokok), formatRp(r.tunggakanPokok)]),
+            ...out.lppUep.map(r => ['UEP', r.desa, formatRp(r.alokasi), formatRp(r.realPokokTotal), formatRp(r.saldoPokok), formatRp(r.tunggakanPokok)]),
+            ...out.lppLkd.map(r => ['LKD', r.desa, formatRp(r.alokasi), formatRp(r.realPokokTotal), formatRp(r.saldoPokok), formatRp(r.tunggakanPokok)])
+          ]
+        };
+      }
+
+      if (menu === 'LPP' && tab === 'kelompok') {
+        const items = [];
+        firstObjs.forEach((o, i) => {
+          const nama = String(pickField(o, ['nama_kelompok_atau_debitur', 'nama_kelompok', 'kelompok', 'debitur']) || '').trim();
+          const sisa = Math.round(excelNum(pickField(o, ['sisa_pokok', 'baki_debet', 'saldo_pokok'])));
+          const plafon = Math.round(excelNum(pickField(o, ['plafon_awal', 'plafon']))) || sisa;
+          if (!nama || plafon <= 0) return;
+          const noSPK = String(pickField(o, ['no_spk', 'spk']) || `SPK-IMP/${dtDef.slice(0,4)}/${String(i+1).padStart(3,'0')}`).trim();
+          const desa = resolveCanonicalDesa(String(pickField(o, ['desa']) || DESA_SAMARANG[0] || 'Samarang'));
+          const skema = String(pickField(o, ['skema', 'jenis']) || 'KELOMPOK').toUpperCase().includes('PERORANGAN') ? 'PERORANGAN' : 'KELOMPOK';
+          const fund = normalizeFundCodeExcel(pickField(o, ['sumber_dana', 'dana']));
+          const tglCair = excelCellToISO(pickField(o, ['tgl_cair', 'tanggal_cair'])) || dtDef;
+          const tenor = Math.max(1, Math.round(excelNum(pickField(o, ['tenor_bln', 'tenor'])) || 12));
+          const jasa = Number(excelNum(pickField(o, ['jasa_persen_bln', 'jasa'])) || (APP_STATE.settings.jasaDefault ?? 1.5));
+          const lunasBln = Math.max(0, Math.round(excelNum(pickField(o, ['angsuran_terbayar_bln', 'angsuran_lunas']))));
+          const tjMemo = Math.max(0, Math.round(excelNum(pickField(o, ['tunggakan_jasa_memo']))));
+          const katRaw = String(pickField(o, ['kategori', 'status']) || 'BERJALAN').toUpperCase();
+          const kategori = katRaw.includes('RESCHED') ? 'RESCHEDULING' : (katRaw.includes('JATUH') ? 'JATUH_TEMPO' : (katRaw.includes('LUNAS') ? 'LUNAS' : 'BERJALAN'));
+          const ketua = String(pickField(o, ['nama_ketua', 'ketua']) || '').trim();
+          const hp = String(pickField(o, ['no_hp_wa', 'hp', 'wa']) || '').trim();
+          items.push({ noSPK, nama, desa, skema, fund, tglCair, plafon, tenor, jasa, lunasBln, sisa: kategori === 'LUNAS' ? 0 : (sisa || plafon), tjMemo, kategori, ketua, hp });
+        });
+        return {
+          ok: items.length > 0,
+          validCount: items.length,
+          data: items,
+          warnings,
+          summaryHtml: `Terbaca <b>${items.length} SPK kelompok/perorangan</b> • Total Sisa Pokok: <b>${formatRp(items.reduce((s,x)=>s+x.sisa,0))}</b> (Anti-duplikat berdasarkan No. SPK).`,
+          previewHeaders: ['No SPK', 'Kelompok/Debitur', 'Desa', 'Dana', 'Plafon', 'Sisa Pokok', 'Kategori'],
+          previewRows: items.map(x => [x.noSPK, x.nama, x.desa, x.fund, formatRp(x.plafon), formatRp(x.sisa), x.kategori])
+        };
+      }
+
+      if (menu === 'LPP' && tab === 'anggota') {
+        const items = [];
+        firstObjs.forEach((o, i) => {
+          const noSPK = String(pickField(o, ['no_spk', 'spk']) || '').trim();
+          const nama = String(pickField(o, ['nama_anggota', 'nama']) || '').trim();
+          if (!noSPK || !nama) return;
+          const loan = (APP_STATE.loans || []).find(l => String(l.noSPK || '').trim().toLowerCase() === noSPK.toLowerCase());
+          if (!loan) { warnings.push(`Baris ${i + 2}: No. SPK "${noSPK}" (${nama}) belum ada di aplikasi — impor dulu di LPP Per Kelompok.`); return; }
+          items.push({
+            loanId: loan.id, noSPK, nama,
+            nik: String(pickField(o, ['nik']) || '').trim(),
+            jabatan: String(pickField(o, ['jabatan']) || 'Anggota').trim(),
+            plafon: Math.round(excelNum(pickField(o, ['plafon_acc', 'plafon']))),
+            realPokok: Math.round(excelNum(pickField(o, ['pokok_terbayar_anggota', 'pokok_terbayar', 'real_pokok']))),
+            realJasa: Math.round(excelNum(pickField(o, ['jasa_terbayar_anggota', 'jasa_terbayar', 'real_jasa']))),
+            hp: String(pickField(o, ['no_hp_wa', 'hp', 'wa']) || '').trim()
+          });
+        });
+        return {
+          ok: items.length > 0,
+          validCount: items.length,
+          data: items,
+          warnings,
+          summaryHtml: `Terbaca <b>${items.length} rincian anggota</b> yang cocok dengan SPK aktif/lunas.`,
+          previewHeaders: ['No SPK', 'Nama Anggota', 'NIK', 'Plafon ACC', 'Pokok Bayar', 'Jasa Bayar'],
+          previewRows: items.map(x => [x.noSPK, x.nama, x.nik || '-', formatRp(x.plafon), formatRp(x.realPokok), formatRp(x.realJasa)])
+        };
+      }
+
+      if (menu === 'LPP' && tab === 'periodik') {
+        const items = [];
+        firstObjs.forEach((o, i) => {
+          const dt = excelCellToISO(pickField(o, ['tanggal', 'tgl'])) || dtDef;
+          const namaKlp = String(pickField(o, ['nama_kelompok', 'kelompok']) || '').trim();
+          const pokok = Math.round(excelNum(pickField(o, ['pokok'])));
+          const jasa = Math.round(excelNum(pickField(o, ['jasa'])));
+          const denda = Math.round(excelNum(pickField(o, ['denda'])));
+          const iptw = Math.round(excelNum(pickField(o, ['iptw'])));
+          if (!namaKlp || (pokok + jasa + denda) <= 0) return;
+          const desa = resolveCanonicalDesa(String(pickField(o, ['desa']) || DESA_SAMARANG[0] || 'Samarang'));
+          const fund = normalizeFundCodeExcel(pickField(o, ['sumber_dana', 'dana']));
+          const jenis = String(pickField(o, ['jenis']) || 'SETORAN').toUpperCase().includes('CAIR') ? 'PENCAIRAN' : 'SETORAN';
+          const metode = String(pickField(o, ['metode']) || 'TUNAI').toUpperCase().includes('TRANSFER') ? 'TRANSFER' : 'TUNAI';
+          const refNo = String(pickField(o, ['no_bukti', 'no_kuitansi', 'ref']) || `KWT-IMP/${dt.slice(0,4)}/${String(i+1).padStart(3,'0')}`).trim();
+          const ket = String(pickField(o, ['keterangan', 'penyetor']) || `Pengurus ${namaKlp}`).trim();
+          items.push({ dt, refNo, namaKlp, desa, fund, jenis, metode, pokok, jasa, denda, iptw, ket, total: Math.max(0, pokok + jasa + denda - iptw) });
+        });
+        return {
+          ok: items.length > 0,
+          validCount: items.length,
+          data: items,
+          warnings,
+          summaryHtml: `Terbaca <b>${items.length} transaksi periodik</b> • Total Pokok: <b>${formatRp(items.reduce((s,x)=>s+x.pokok,0))}</b> • Total Jasa: <b>${formatRp(items.reduce((s,x)=>s+x.jasa,0))}</b>.`,
+          previewHeaders: ['Tgl', 'No Bukti', 'Kelompok', 'Jenis', 'Pokok', 'Jasa', 'Netto'],
+          previewRows: items.map(x => [x.dt, x.refNo, x.namaKlp, x.jenis, formatRp(x.pokok), formatRp(x.jasa), formatRp(x.total)])
+        };
+      }
+
+      if (menu === 'LPP' && tab === 'kolek') {
+        const out = { kolDapm: [], kolSpp: [], kolUep: [], kolLkd: [], form84a: [] };
+        wb.SheetNames.forEach(sn => {
+          if (/petunjuk/i.test(sn)) return;
+          const objs = readSheetAsObjectsFlex(wb.Sheets[sn]);
+          if (/84\.?a/i.test(sn)) {
+            out.form84a = objs.map(o => {
+              const d = String(pickField(o, ['desa', 'nama_desa']) || '').trim();
+              if (!d || /^(jumlah|total)/i.test(d)) return null;
+              return {
+                desa: resolveCanonicalDesa(d),
+                awal: Math.round(excelNum(pickField(o, ['klp_awal', 'awal']))),
+                saatIni: Math.round(excelNum(pickField(o, ['klp_saat_ini', 'saat_ini']))),
+                anekaUsaha: Math.round(excelNum(pickField(o, ['aneka_usaha']))),
+                usahaBersama: Math.round(excelNum(pickField(o, ['usaha_bersama']))),
+                spp: Math.round(excelNum(pickField(o, ['spp']))),
+                pemula: Math.round(excelNum(pickField(o, ['pemula']))),
+                berkembang: Math.round(excelNum(pickField(o, ['berkembang']))),
+                matang: Math.round(excelNum(pickField(o, ['matang'])))
+              };
+            }).filter(Boolean);
+          } else {
+            const rows = objs.map(o => {
+              const d = String(pickField(o, ['desa', 'nama_desa']) || '').trim();
+              if (!d || /^(jumlah|total)/i.test(d)) return null;
+              const k1 = Math.round(excelNum(pickField(o, ['kol_i_lancar', 'kol_i', 'k1', 'lancar'])));
+              const k2 = Math.round(excelNum(pickField(o, ['kol_ii_dpk', 'kol_ii', 'k2', 'dpk'])));
+              const k3 = Math.round(excelNum(pickField(o, ['kol_iii_kurang_lancar', 'kol_iii', 'k3'])));
+              const k4 = Math.round(excelNum(pickField(o, ['kol_iv_diragukan', 'kol_iv', 'k4'])));
+              const k5 = Math.round(excelNum(pickField(o, ['kol_v_macet', 'kol_v', 'k5', 'macet'])));
+              const saldo = Math.round(excelNum(pickField(o, ['saldo_pinjaman', 'saldo']))) || (k1 + k2 + k3 + k4 + k5);
+              return { desa: resolveCanonicalDesa(d), saldo, k1, k2, k3, k4, k5 };
+            }).filter(Boolean);
+            if (!rows.length) return;
+            if (/spp/i.test(sn)) out.kolSpp = rows;
+            else if (/uep/i.test(sn)) out.kolUep = rows;
+            else if (/lkd/i.test(sn)) out.kolLkd = rows;
+            else out.kolDapm = rows;
+          }
+        });
+        const cnt = out.kolDapm.length + out.kolSpp.length + out.kolUep.length + out.kolLkd.length + out.form84a.length;
+        return {
+          ok: cnt > 0,
+          validCount: cnt,
+          data: out,
+          warnings,
+          summaryHtml: `Terbaca <b>${out.kolDapm.length + out.kolSpp.length + out.kolUep.length + out.kolLkd.length} baris Kolektibilitas I–V</b> &amp; <b>${out.form84a.length} desa Form 84.a</b>.`,
+          previewHeaders: ['Sheet', 'Desa', 'Saldo / Klp Saat Ini', 'Kol I / Aneka', 'Kol V / Matang'],
+          previewRows: [
+            ...out.kolDapm.map(r => ['KOL_DBM', r.desa, formatRp(r.saldo), formatRp(r.k1), formatRp(r.k5)]),
+            ...out.kolLkd.map(r => ['KOL_LKD', r.desa, formatRp(r.saldo), formatRp(r.k1), formatRp(r.k5)]),
+            ...out.form84a.map(r => ['Form_84a', r.desa, `${r.saatIni} Klp`, `${r.anekaUsaha} AU`, `${r.matang} Matang`])
+          ]
+        };
+      }
+
+      return { ok: false, validCount: 0, warnings: ['Format tidak dikenali.'], summaryHtml: '', previewHeaders: [], previewRows: [] };
+    }
+
+    function findOrCreateGroupForImport(nama, desa, fund = 'DBM', skema = 'KELOMPOK', ketuaNama = '', hp = '') {
+      const cleanNm = String(nama || '').trim();
+      const key = cleanNm.toLowerCase().replace(/^klp\.?\s*/i, '').replace(/[^a-z0-9]/g, '');
+      let g = (APP_STATE.groups || []).find(x => {
+        const xk = String(x.nama || '').toLowerCase().replace(/^klp\.?\s*/i, '').replace(/[^a-z0-9]/g, '');
+        return xk === key;
+      });
+      if (g) return g;
+      const defW = getDefaultWilayahParts();
+      const desaFix = resolveCanonicalDesa(desa) || DESA_SAMARANG[0] || 'Samarang';
+      if (desaFix && !DESA_SAMARANG.some(d => normDesaKey(d) === normDesaKey(desaFix))) {
+        APP_STATE.settings.daftarDesa.push(desaFix);
+        syncDesaListFromSettings();
+      }
+      const isPrg = skema === 'PERORANGAN';
+      const prefix = isPrg ? 'PRG-SMR-' : (fund === 'MODAL_DESA' ? 'LKD-SMR-' : 'DBM-SMR-');
+      const seq = String((APP_STATE.groups || []).length + 1).padStart(3, '0');
+      const makePerson = (tag, nm = '') => ({
+        noRegister: `${prefix}${seq}-${tag}`, nama: nm || (tag === 'KET' ? cleanNm : '-'), nik: '',
+        jenisKelamin: 'P', tempatLahir: defW.kabupaten, tglLahir: '', statusPerkawinan: 'Kawin',
+        namaPasangan: '-', nikPasangan: '', kampungJalan: '', rt: '', rw: '',
+        desaKtp: desaFix, kecamatanKtp: defW.kecamatan, kabupatenKtp: defW.kabupaten, provinsiKtp: defW.provinsi,
+        alamatKtp: `Desa ${desaFix}, Kec. ${defW.kecamatan}, Kab. ${defW.kabupaten}`, usaha: 'Usaha Produktif', hp: tag === 'KET' ? hp : ''
+      });
+      g = {
+        id: uid(isPrg ? 'GRP-PRG' : (fund === 'MODAL_DESA' ? 'GRP-LKD' : 'GRP-DBM')),
+        kode: `${prefix}${seq}`, nama: cleanNm, desa: desaFix,
+        jenisPinjaman: isPrg ? 'PERORANGAN' : 'KELOMPOK',
+        sumberDanaUtama: fund, kampungJalan: '', rt: '', rw: '',
+        kecamatan: defW.kecamatan, kabupaten: defW.kabupaten, provinsi: defW.provinsi,
+        alamat: `Desa ${desaFix}, Kec. ${defW.kecamatan}`,
+        pengurus: { ketua: makePerson('KET', ketuaNama || cleanNm), sekretaris: makePerson('SEK'), bendahara: makePerson('BEN') },
+        anggota: []
+      };
+      APP_STATE.groups.push(g);
+      return g;
+    }
+
+    function commitModuleExcelImport() {
+      const b = moduleExcelImportBuffer;
+      if (!b || !b.parsed || !b.parsed.ok) return;
+      const { menu, tab, meta, parsed, replaceMode, postJournal } = b;
+      let msg = '';
+
+      if (menu === 'LAPORAN' && (tab === 'buku_upk' || tab === 'aruskas')) {
+        const seen = new Set((APP_STATE.journals || []).map(j => `${j.date}|${j.refNo}|${(j.lines || []).reduce((s,l)=>s+(l.debit||0),0)}`));
+        let added = 0, skipped = 0;
+        parsed.data.forEach(x => {
+          const k = `${x.dt}|${x.refNo}|${x.nom}`;
+          if (seen.has(k)) { skipped++; return; }
+          seen.add(k);
+          let lines = [], type = 'OPERASIONAL';
+          if (x.jenis === 'MUTASI') {
+            type = 'MUTASI';
+            lines = [{ account: x.lawan, debit: x.nom, credit: 0 }, { account: x.cbAcc, debit: 0, credit: x.nom }];
+          } else if (x.jenis === 'MASUK') {
+            type = x.lawan.startsWith('MODAL') ? 'TAMBAH_MODAL' : 'PENDAPATAN_LAIN';
+            lines = [{ account: x.cbAcc, debit: x.nom, credit: 0 }, { account: x.lawan, debit: 0, credit: x.nom }];
+          } else {
+            type = x.lawan.startsWith('HUTANG') ? 'BAYAR_HUTANG' : (x.lawan === 'ASET_TETAP' ? 'ASET_TETAP' : 'OPERASIONAL');
+            lines = [{ account: x.lawan, debit: x.nom, credit: 0, ...(x.cat ? { category: x.cat } : {}) }, { account: x.cbAcc, debit: 0, credit: x.nom }];
+          }
+          addJournalEntry({ date: x.dt, refNo: x.refNo, fund: x.fund, type, category: x.cat, desc: x.desc, lines });
+          added++;
+        });
+        msg = `${added} transaksi ${meta.title} diposting ke jurnal double-entry${skipped ? ` (${skipped} duplikat dilewati)` : ''}.`;
+      } else if (menu === 'LAPORAN' && tab === 'inventaris') {
+        if (replaceMode) {
+          APP_STATE.assets = [...parsed.data];
+          msg = `Daftar Inventaris diganti dengan ${parsed.data.length} item baru.`;
+        } else {
+          const exMap = new Map((APP_STATE.assets || []).map(a => [(a.kode || '').toLowerCase(), a]));
+          let added = 0, upd = 0;
+          parsed.data.forEach(a => {
+            const k = (a.kode || '').toLowerCase();
+            if (exMap.has(k)) { Object.assign(exMap.get(k), a, { id: exMap.get(k).id }); upd++; }
+            else { APP_STATE.assets.push(a); exMap.set(k, a); added++; }
+          });
+          msg = `Inventaris: +${added} baru, ${upd} diperbarui.`;
+        }
+      } else if (menu === 'LAPORAN' && tab === 'titipan_angsuran') {
+        ensureV24Defaults();
+        const seen = new Set((APP_STATE.titipanLogs || []).map(t => `${t.date}|${t.refNo}|${t.masuk || t.keluar}`));
+        let added = 0;
+        parsed.data.forEach(x => {
+          const k = `${x.dt}|${x.refNo}|${x.nom}`;
+          if (seen.has(k)) return;
+          seen.add(k);
+          const g = findOrCreateGroupForImport(x.namaKlp, x.desa, x.fund);
+          APP_STATE.titipanLogs.push({
+            id: uid('TTP'), date: x.dt, refNo: x.refNo, groupId: g.id, groupNama: g.nama,
+            sumberDana: x.fund, metode: x.metode,
+            masuk: x.jenis === 'MASUK' ? x.nom : 0, keluar: x.jenis === 'KELUAR' ? x.nom : 0,
+            desc: x.desc, createdBy: currentUser?.displayName || 'Import Excel'
+          });
+          if (postJournal) {
+            const cbAcc = x.metode === 'TRANSFER'
+              ? (x.fund === 'MODAL_DESA' ? 'BANK_DESA' : 'BANK_DBM')
+              : (x.fund === 'MODAL_DESA' ? 'KAS_DESA' : 'KAS_DBM');
+            const lines = x.jenis === 'MASUK'
+              ? [{ account: cbAcc, debit: x.nom, credit: 0 }, { account: 'HUTANG_TITIPAN', debit: 0, credit: x.nom }]
+              : [{ account: 'HUTANG_TITIPAN', debit: x.nom, credit: 0 }, { account: cbAcc, debit: 0, credit: x.nom }];
+            addJournalEntry({ date: x.dt, refNo: x.refNo, fund: x.fund, type: 'TITIPAN', desc: `Titipan ${g.nama}: ${x.desc}`, lines });
+          }
+          added++;
+        });
+        msg = `${added} mutasi Titipan Kembalian diimpor${postJournal ? ' + jurnal Neraca' : ' (buku pembantu saja)'}.`;
+      } else if (menu === 'LAPORAN' && tab === 'lr') {
+        const { items, cutDt } = parsed.data;
+        // Hapus jurnal impor L/R sebelumnya agar re-import tidak menggandakan angka
+        APP_STATE.journals = (APP_STATE.journals || []).filter(j => !String(j.id || '').startsWith('JRN-IMP-LR-'));
+        ['DBM', 'MODAL_DESA'].forEach(u => {
+          const uItems = items.filter(x => x.fund === u);
+          if (!uItems.length) return;
+          const lines = [];
+          let pend = 0, beban = 0;
+          uItems.forEach(x => {
+            if (x.isBeban) { lines.push({ account: 'BEBAN_OPR', debit: x.nom, credit: 0, category: x.cat }); beban += x.nom; }
+            else { lines.push({ account: x.acc, debit: 0, credit: x.nom }); pend += x.nom; }
+          });
+          const surplus = pend - beban;
+          if (surplus > 0) lines.push({ account: 'CADANGAN_MODAL', debit: surplus, credit: 0 });
+          else if (surplus < 0) lines.push({ account: 'CADANGAN_MODAL', debit: 0, credit: Math.abs(surplus) });
+          APP_STATE.journals.push({
+            id: `JRN-IMP-LR-${u}-${Date.now().toString(36)}`,
+            date: cutDt, refNo: `IMP-LR/${cutDt.slice(0,4)}/${u === 'DBM' ? 'DBM' : 'LKD'}`,
+            fund: u, type: 'PENYESUAIAN', refId: '', category: '',
+            desc: `Import Akumulasi Laba Rugi YTD ${u} per ${cutDt} (Balance Rp 0)`,
+            lines
+          });
+        });
+        msg = `Akumulasi Laba Rugi YTD (${items.length} pos) berhasil diterapkan & seimbang ke Neraca!`;
+      } else if (menu === 'LAPORAN' && tab === 'neraca') {
+        const { byUnit, cutDt } = parsed.data;
+        const newSaldos = [];
+        ['DBM', 'MODAL_DESA'].forEach(u => {
+          if (!byUnit[u].lines.length) return;
+          newSaldos.push({
+            id: uid('JRN'), date: cutDt, refNo: `CUTOFF/${cutDt.slice(0,4)}/${u === 'DBM' ? 'DBM' : 'LKD'}`,
+            fund: u, type: 'SALDO_AWAL', refId: '', category: '',
+            desc: `Import Saldo Awal Neraca ${u} per ${cutDt} (Balance Rp 0)`,
+            lines: byUnit[u].lines
+          });
+        });
+        if (replaceMode) {
+          APP_STATE.journals = newSaldos;
+        } else {
+          const nonOpening = (APP_STATE.journals || []).filter(j => j.type !== 'SALDO_AWAL');
+          APP_STATE.journals = [...newSaldos, ...nonOpening];
+        }
+        APP_STATE.settings.isCleanReset = false;
+        reportFilter = { dateFrom: `${cutDt.slice(0,4)}-01-01`, dateTo: cutDt };
+        msg = `Saldo Awal Neraca per ${cutDt} berhasil diterapkan (Balance Rp 0)!`;
+      } else if (menu === 'LAPORAN' && tab === 'ekuitas') {
+        const seen = new Set((APP_STATE.journals || []).map(j => `${j.date}|${j.refNo}`));
+        let added = 0;
+        parsed.data.forEach(x => {
+          if (seen.has(`${x.dt}|${x.refNo}`)) return;
+          seen.add(`${x.dt}|${x.refNo}`);
+          const lines = x.arah === 'TAMBAH'
+            ? [{ account: x.cbAcc, debit: x.nom, credit: 0 }, { account: x.eqAcc, debit: 0, credit: x.nom }]
+            : [{ account: x.eqAcc, debit: x.nom, credit: 0 }, { account: x.cbAcc, debit: 0, credit: x.nom }];
+          addJournalEntry({ date: x.dt, refNo: x.refNo, fund: x.fund, type: 'TAMBAH_MODAL', desc: x.desc, lines });
+          added++;
+        });
+        msg = `${added} mutasi Perubahan Ekuitas diposting double-entry.`;
+      } else if (menu === 'LAPORAN' && tab === 'calk') {
+        const { parsedBank, parsedModal, parsedInfo } = parsed.data;
+        const rk = APP_STATE.excelRekap || {};
+        if (Object.keys(parsedBank).length) rk.rincianBank = { ...(rk.rincianBank || {}), ...parsedBank };
+        if (parsedModal.length) rk.modalDesaLkd = parsedModal;
+        if (Object.keys(parsedInfo).length) {
+          rk.rincianPinjamanDbm = {
+            uep: parsedInfo.PINJ_UEP ?? rk.rincianPinjamanDbm?.uep ?? 0,
+            spp: parsedInfo.PINJ_SPP ?? rk.rincianPinjamanDbm?.spp ?? 0,
+            bumdesma: parsedInfo.PINJ_BUMDESMA ?? rk.rincianPinjamanDbm?.bumdesma ?? 0,
+            total: (parsedInfo.PINJ_UEP || 0) + (parsedInfo.PINJ_SPP || 0) + (parsedInfo.PINJ_BUMDESMA || 0)
+          };
+          rk.rincianModalDbm = {
+            blmUep: parsedInfo.MODAL_BLM_UEP ?? rk.rincianModalDbm?.blmUep ?? 0,
+            blmSpp: parsedInfo.MODAL_BLM_SPP ?? rk.rincianModalDbm?.blmSpp ?? 0,
+            op2Persen: parsedInfo.MODAL_OP2 ?? rk.rincianModalDbm?.op2Persen ?? 0,
+            total: (parsedInfo.MODAL_BLM_UEP || 0) + (parsedInfo.MODAL_BLM_SPP || 0) + (parsedInfo.MODAL_OP2 || 0)
+          };
+          if (parsedInfo.BDD_PEROLEHAN !== undefined || parsedInfo.BDD_AMORTISASI !== undefined) {
+            const per = parsedInfo.BDD_PEROLEHAN ?? rk.biayaDibayarDimuka?.perolehan ?? 0;
+            const am = parsedInfo.BDD_AMORTISASI ?? rk.biayaDibayarDimuka?.akumAmortisasi ?? 0;
+            rk.biayaDibayarDimuka = { perolehan: per, akumAmortisasi: am, nilaiBuku: Math.max(0, per - am) };
+          }
+          if (parsedInfo.ST_PRASARANA !== undefined || parsedInfo.ST_PENDIDIKAN !== undefined) {
+            const pr = parsedInfo.ST_PRASARANA || 0, pd = parsedInfo.ST_PENDIDIKAN || 0, ks = parsedInfo.ST_KESEHATAN || 0, kl = parsedInfo.ST_KEGLAIN || 0, op = parsedInfo.ST_OPSDESA || 0;
+            rk.alokasiDesaSerahTerima = { prasarana: pr, pendidikan: pd, kesehatan: ks, kegLain: kl, opsDesa: op, total: pr + pd + ks + kl + op };
+          }
+        }
+        APP_STATE.excelRekap = rk;
+        msg = `Data CaLK (Rekening Bank, Modal Desa LKD & Info Tambahan) berhasil diperbarui!`;
+      } else if (menu === 'LAPORAN' && tab === 'lpj_shu') {
+        APP_STATE.settings.shuAlloc = { ...parsed.data.alloc };
+        APP_STATE.settings.shuDecision = { ...(APP_STATE.settings.shuDecision || {}), ...parsed.data.dec };
+        msg = `Alokasi SHU MAD (100%) & Data Berita Acara MAD berhasil diperbarui!`;
+      } else if (menu === 'LPP' && tab === 'desa') {
+        const out = parsed.data;
+        const rk = APP_STATE.excelRekap || {};
+        const allDesa = new Set([...(APP_STATE.settings.daftarDesa || [])]);
+        [...out.lppDapm, ...out.lppSpp, ...out.lppUep, ...out.lppLkd].forEach(r => {
+          if (r.desa && !Array.from(allDesa).some(ex => normDesaKey(ex) === normDesaKey(r.desa))) allDesa.add(r.desa);
+        });
+        APP_STATE.settings.daftarDesa = Array.from(allDesa);
+        syncDesaListFromSettings();
+        if (out.lppDapm.length) rk.lppDapm = out.lppDapm;
+        if (out.lppSpp.length) rk.lppSpp = out.lppSpp;
+        if (out.lppUep.length) rk.lppUep = out.lppUep;
+        if (out.lppLkd.length) rk.lppLkd = out.lppLkd;
+        rk.cutoffDate = reportFilter.dateTo || todayISO();
+        rk.periode = formatDateLongID(rk.cutoffDate);
+        APP_STATE.excelRekap = rk;
+        msg = `LPP Per Desa (${parsed.validCount} baris) & Daftar Desa berhasil dimigrasikan!`;
+      } else if (menu === 'LPP' && tab === 'kelompok') {
+        const existingSpk = new Set((APP_STATE.loans || []).map(l => String(l.noSPK || '').trim().toLowerCase()));
+        let added = 0, skipped = 0;
+        parsed.data.forEach(x => {
+          if (existingSpk.has(x.noSPK.toLowerCase())) { skipped++; return; }
+          existingSpk.add(x.noSPK.toLowerCase());
+          const g = findOrCreateGroupForImport(x.nama, x.desa, x.fund, x.skema, x.ketua, x.hp);
+          if (x.kategori === 'LUNAS') {
+            const jad = buildSchedule(x.tglCair, x.plafon, x.tenor, x.jasa).map(r => ({ ...r, terbayarPokok: r.pokok, terbayarJasa: r.jasa, status: 'LUNAS' }));
+            APP_STATE.loans.push({
+              id: uid('LN-MIG'), noProposal: `IMP-${x.noSPK}`, noBAV: `BAV-${x.noSPK}`, noSPK: x.noSPK,
+              groupId: g.id, jenisPinjaman: x.skema, tglPengajuan: x.tglCair, sumberDana: x.fund,
+              tenor: x.tenor, jasaPersen: x.jasa, plafonPengajuan: x.plafon, plafonDisetujui: x.plafon,
+              status: 'LUNAS', isMigratedLoan: true, migrasiKategori: 'LUNAS',
+              pencairan: { tglCair: x.tglCair, metode: 'TUNAI', akunBayar: x.fund === 'MODAL_DESA' ? 'KAS_DESA' : 'KAS_DBM' },
+              rincianAnggota: [{ nik: '', nama: x.ketua || g.nama, jabatan: 'Ketua', usaha: 'Usaha Produktif', pengajuan: x.plafon, disetujui: x.plafon }],
+              jadwal: jad
+            });
+          } else {
+            const rec = createMigratedLoanRecord({
+              groupId: g.id, sumberDana: x.fund, noSPK: x.noSPK, tglCair: x.tglCair,
+              plafonAwal: x.plafon, sisaPokokRiil: x.sisa, tunggakanJasaMemo: x.tjMemo,
+              jasaPersen: x.jasa, tenor: x.tenor, angsuranSudahLunas: x.lunasBln,
+              kategori: x.kategori, catatan: 'Import Excel LPP Per Kelompok'
+            });
+            rec.jenisPinjaman = x.skema;
+            APP_STATE.loans.push(rec);
+          }
+          added++;
+        });
+        msg = `${added} SPK kelompok/perorangan berhasil diimpor${skipped ? ` (${skipped} No. SPK duplikat dilewati)` : ''}.`;
+      } else if (menu === 'LPP' && tab === 'anggota') {
+        let upd = 0, added = 0;
+        parsed.data.forEach(x => {
+          const loan = (APP_STATE.loans || []).find(l => l.id === x.loanId);
+          if (!loan) return;
+          if (!Array.isArray(loan.rincianAnggota)) loan.rincianAnggota = [];
+          const hit = loan.rincianAnggota.find(r =>
+            (x.nik && r.nik && String(r.nik).trim() === x.nik) ||
+            (String(r.nama || '').trim().toLowerCase() === x.nama.toLowerCase())
+          );
+          if (hit) {
+            if (x.plafon > 0) hit.disetujui = x.plafon;
+            if (x.nik) hit.nik = x.nik;
+            hit.migrasiRealPokok = x.realPokok;
+            hit.migrasiRealJasa = x.realJasa;
+            hit.migrasiTglTerakhir = reportFilter.dateTo || todayISO();
+            upd++;
+          } else {
+            // Ganti stub kolektif jika ini anggota detail pertama
+            if (loan.rincianAnggota.length === 1 && /kolektif|migrasi/i.test(loan.rincianAnggota[0].nama || '')) {
+              loan.rincianAnggota = [];
+            }
+            loan.rincianAnggota.push({
+              nik: x.nik, nama: x.nama, namaPasangan: '-', jabatan: x.jabatan, usaha: 'Usaha Produktif',
+              pengajuan: x.plafon, disetujui: x.plafon,
+              migrasiRealPokok: x.realPokok, migrasiRealJasa: x.realJasa,
+              migrasiTglTerakhir: reportFilter.dateTo || todayISO()
+            });
+            added++;
+          }
+        });
+        msg = `Detail Anggota LPP: +${added} anggota ditambahkan, ${upd} diperbarui.`;
+      } else if (menu === 'LPP' && tab === 'periodik') {
+        const seen = new Set((APP_STATE.payments || []).map(p => `${p.tglSetor}|${p.noKuitansi}|${p.total}`));
+        let added = 0, skipped = 0;
+        parsed.data.forEach(x => {
+          const k = `${x.dt}|${x.refNo}|${x.total}`;
+          if (seen.has(k)) { skipped++; return; }
+          seen.add(k);
+          const g = findOrCreateGroupForImport(x.namaKlp, x.desa, x.fund);
+          const payId = uid('PAY-IMP');
+          const cbAcc = x.metode === 'TRANSFER'
+            ? (x.fund === 'MODAL_DESA' ? 'BANK_DESA' : 'BANK_DBM')
+            : (x.fund === 'MODAL_DESA' ? 'KAS_DESA' : 'KAS_DBM');
+          if (x.jenis === 'SETORAN') {
+            APP_STATE.payments.push({
+              id: payId, noKuitansi: x.refNo, loanId: `MIGRASI-${x.fund}-EX`, groupId: g.id,
+              noBAV: 'IMPORT-PERIODIK', noSPK: 'IMPORT-PERIODIK', sumberDana: x.fund,
+              tglSetor: x.dt, angsuranKe: 0, pokok: x.pokok, jasa: x.jasa, denda: x.denda,
+              iptw: x.iptw, lain: 0, total: x.total, metode: x.metode, akunTerima: cbAcc,
+              penyetor: x.ket, kasir: currentUser?.displayName || 'Import Excel'
+            });
+            if (postJournal) {
+              const lines = [{ account: cbAcc, debit: x.total, credit: 0 }];
+              if (x.iptw > 0) lines.push({ account: 'BEBAN_OPR', debit: x.iptw, credit: 0, category: 'IPTW (Insentif Pengembalian Tepat Waktu)' });
+              if (x.pokok > 0) lines.push({ account: x.fund === 'MODAL_DESA' ? 'PIUTANG_DESA' : 'PIUTANG_DBM', debit: 0, credit: x.pokok });
+              if (x.jasa > 0) lines.push({ account: x.fund === 'MODAL_DESA' ? 'PEND_JASA_DESA' : 'PEND_JASA_DBM', debit: 0, credit: x.jasa });
+              if (x.denda > 0) lines.push({ account: 'PEND_DENDA', debit: 0, credit: x.denda });
+              addJournalEntry({ date: x.dt, refNo: x.refNo, fund: x.fund, type: 'SETORAN_KASIR', refId: payId, desc: `Import Setoran — ${g.nama}`, lines });
+            }
+          } else if (postJournal && x.pokok > 0) {
+            addJournalEntry({
+              date: x.dt, refNo: x.refNo, fund: x.fund, type: 'PENCAIRAN',
+              desc: `Import Pencairan — ${g.nama}`,
+              lines: [
+                { account: x.fund === 'MODAL_DESA' ? 'PIUTANG_DESA' : 'PIUTANG_DBM', debit: x.pokok, credit: 0 },
+                { account: cbAcc, debit: 0, credit: x.pokok }
+              ]
+            });
+          }
+          added++;
+        });
+        msg = `${added} transaksi Rekap Periodik diimpor${postJournal ? ' + jurnal' : ' (riwayat LPP saja)'}${skipped ? `, ${skipped} duplikat dilewati` : ''}.`;
+      } else if (menu === 'LPP' && tab === 'kolek') {
+        const out = parsed.data;
+        const rk = APP_STATE.excelRekap || {};
+        if (out.kolDapm.length) rk.kolDapm = out.kolDapm;
+        if (out.kolSpp.length) rk.kolSpp = out.kolSpp;
+        if (out.kolUep.length) rk.kolUep = out.kolUep;
+        if (out.kolLkd.length) rk.kolLkd = out.kolLkd;
+        if (out.form84a.length) rk.form84a = out.form84a;
+        APP_STATE.excelRekap = rk;
+        msg = `Data Kolektibilitas I–V, CKPN & Form 84.a berhasil diperbarui!`;
+      }
+
+      logAudit(`Import Excel (${menu})`, meta.title, `File "${b.fileName}" — ${msg}`);
+      moduleExcelImportBuffer = null;
+      saveState();
+      closeModal();
+      showToast('✓ ' + msg);
+      renderSidebar();
+      renderCurrentPage();
+    }
+
+
+
+    // =========================================================================
+    // 26B. UNIVERSAL IMPORT READER: EXCEL (.xlsx/.xls) + CSV (.csv) + PDF (.pdf)
+    //      Mengonversi Excel, CSV (; / , / Tab), maupun PDF menjadi Workbook
+    //      standar agar seluruh fitur import (14 Modul + Smart UPK + Kelompok
+    //      + Migrasi Pinjaman + Mapper Bebas) bekerja seragam & akurat.
+    // =========================================================================
+    function parseCsvTextToAoa(rawText) {
+      let text = String(rawText || '');
+      if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1); // Strip UTF-8 BOM
+      text = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      const sampleLines = text.split('\n').filter(l => l.trim().length > 0).slice(0, 6);
+      // Deteksi otomatis pemisah kolom (; untuk Excel Indonesia, , standar, atau Tab)
+      const countDelim = (d) => sampleLines.reduce((sum, ln) => {
+        let inQ = false, c = 0;
+        for (let i = 0; i < ln.length; i++) {
+          if (ln[i] === '"') inQ = !inQ;
+          else if (!inQ && ln[i] === d) c++;
+        }
+        return sum + c;
+      }, 0);
+      const cntSemi = countDelim(';'), cntComma = countDelim(','), cntTab = countDelim('\t');
+      const delim = (cntTab > cntSemi && cntTab > cntComma) ? '\t' : (cntSemi >= cntComma && cntSemi > 0 ? ';' : ',');
+
+      const rows = [];
+      let row = [], cell = '', inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const nx = text[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && nx === '"') { cell += '"'; i++; }
+          else if (ch === '"') { inQuotes = false; }
+          else { cell += ch; }
+        } else {
+          if (ch === '"') { inQuotes = true; }
+          else if (ch === delim) { row.push(cell.trim()); cell = ''; }
+          else if (ch === '\n') {
+            row.push(cell.trim());
+            if (row.some(v => v !== '')) rows.push(row);
+            row = []; cell = '';
+          } else {
+            cell += ch;
+          }
+        }
+      }
+      if (cell.length > 0 || row.length > 0) {
+        row.push(cell.trim());
+        if (row.some(v => v !== '')) rows.push(row);
+      }
+      return { aoa: rows, delimiter: delim };
+    }
+
+    function detectPdfSectionTitle(pageText, fileName = '', fallbackName = 'PDF_Data') {
+      const hay = `${fileName} ${pageText.slice(0, 600)}`.toLowerCase();
+      if (/neraca\s*lkd/.test(hay)) return 'NERACA LKD';
+      if (/form\s*84\.?e|84\.e|neraca\s*micro|neraca\s*dbm|neraca\b/.test(hay)) return '84.E';
+      if (/laba\s*rugi\s*lkd|rugi\s*laba\s*lkd/.test(hay)) return 'LR LKD';
+      if (/laba\s*rugi|rugi\s*laba|84\.d/.test(hay)) return 'LR DBM';
+      if (/daftar\s*inventaris|daft\s*inventaris|penyusutan\s*aset/.test(hay)) return 'DAFT INVENTARIS';
+      if (/kolektibilitas.*lkd|kol\s*pinj\s*lkd/.test(hay)) return 'LAP KOL PINJ LKD';
+      if (/kolektibilitas.*spp|kol\s*pinj\s*spp/.test(hay)) return 'LAP KOL PINJ SPP';
+      if (/kolektibilitas.*uep|kol\s*pinj\s*uep/.test(hay)) return 'LAP KOL PINJ UEP';
+      if (/kolektibilitas|kol\s*pinj/.test(hay)) return 'LAP KOL PINJ DBM';
+      if (/form\s*84\.?a|perkembangan\s*kelompok/.test(hay)) return '84.a';
+      if (/lap\s*perk\s*pinj.*lkd|lpp.*lkd/.test(hay)) return 'LAP PERK PINJ LKD';
+      if (/lap\s*perk\s*pinj.*spp|lpp.*spp/.test(hay)) return 'LAP PERK PINJ SPP';
+      if (/lap\s*perk\s*pinj.*uep|lpp.*uep/.test(hay)) return 'LAP PERK PINJ UEP';
+      if (/lap\s*perk\s*pinj|perkembangan\s*perguliran|lpp\s*per\s*desa/.test(hay)) return 'LAP PERK PINJ DBM';
+      if (/buku\s*bank.*(ops|operasional)|bbh.*ops/.test(hay)) return 'BBH OPS';
+      if (/buku\s*bank.*lkd|bbh.*lkd/.test(hay)) return 'BBH LKD';
+      if (/buku\s*bank|bbh\b/.test(hay)) return 'BBH DBM';
+      if (/buku\s*kas.*(ops|operasional)|bkh.*ops/.test(hay)) return 'BKH OPS';
+      if (/buku\s*kas.*lkd|bkh.*lkd/.test(hay)) return 'BKH LKD';
+      if (/buku\s*kas|bkh\b/.test(hay)) return 'BKH DBM';
+      if (/titipan\s*kembalian|titipan\s*angsuran/.test(hay)) return 'Titipan_Kembalian';
+      if (/penyertaan\s*modal\s*desa|rkp\.?\s*dana\s*lkd/.test(hay)) return 'RKP DANA LKD';
+      if (/database\s*nasabah|daftar\s*kelompok|data\s*kelompok/.test(hay)) return 'Database_Kelompok';
+      return fallbackName;
+    }
+
+    async function extractPdfToWorkbook(arrayBuffer, fileName = 'dokumen.pdf', hintContext = '') {
+      if (typeof pdfjsLib === 'undefined') {
+        throw new Error('Library pembaca PDF (PDF.js) belum termuat. Pastikan koneksi internet aktif saat membuka halaman ini.');
+      }
+      if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+      let pdfDoc;
+      try {
+        pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
+      } catch (workerErr) {
+        pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer), disableWorker: true }).promise;
+      }
+
+      const pageCount = pdfDoc.numPages || 0;
+      const sectionBuckets = new Map();
+      const allRawLines = [];
+      let totalTextItems = 0;
+
+      for (let pNum = 1; pNum <= pageCount; pNum++) {
+        const page = await pdfDoc.getPage(pNum);
+        const tc = await page.getTextContent();
+        const rawItems = (tc.items || [])
+          .map(it => {
+            const str = String(it.str || '').replace(/\u00A0/g, ' ').trim();
+            if (!str) return null;
+            const tr = it.transform || [1, 0, 0, 1, 0, 0];
+            const x = Number(tr[4]) || 0;
+            const y = Number(tr[5]) || 0;
+            const h = Math.max(6, Math.abs(Number(tr[3]) || Number(it.height) || 10));
+            const w = Math.max(1, Number(it.width) || (str.length * h * 0.52));
+            return { str, x, y, w, h, endX: x + w };
+          })
+          .filter(Boolean);
+
+        totalTextItems += rawItems.length;
+        if (!rawItems.length) continue;
+
+        // 1. Kelompokkan teks ke baris visual berdasarkan koordinat Y
+        rawItems.sort((a, b) => (b.y - a.y) || (a.x - b.x));
+        const visualRows = [];
+        rawItems.forEach(it => {
+          const hit = visualRows.find(vr => Math.abs(vr.y - it.y) <= Math.max(3.4, it.h * 0.42));
+          if (hit) hit.items.push(it);
+          else visualRows.push({ y: it.y, items: [it] });
+        });
+        visualRows.sort((a, b) => b.y - a.y);
+
+        // 2. Gabungkan token kata yang berdekatan pada baris yang sama menjadi sel
+        const mergedRows = visualRows.map(vr => {
+          vr.items.sort((a, b) => a.x - b.x);
+          const cells = [];
+          vr.items.forEach(it => {
+            const prev = cells[cells.length - 1];
+            const gapThreshold = Math.max(8, it.h * 1.15);
+            if (prev && (it.x - prev.endX) <= gapThreshold) {
+              prev.text = (prev.text + ' ' + it.str).replace(/\s+/g, ' ').trim();
+              prev.endX = Math.max(prev.endX, it.endX);
+            } else {
+              cells.push({ x: it.x, endX: it.endX, text: it.str });
+            }
+          });
+          return cells;
+        });
+
+        // 3. Kumpulkan anchor kolom X dari baris tabel agar kolom kosong tetap sejajar
+        const xSamples = [];
+        mergedRows.forEach(cells => {
+          if (cells.length >= 3) cells.forEach(c => xSamples.push(c.x));
+        });
+        xSamples.sort((a, b) => a - b);
+        const colAnchors = [];
+        xSamples.forEach(x => {
+          const last = colAnchors[colAnchors.length - 1];
+          if (last === undefined || Math.abs(x - last.mean) > 22) {
+            colAnchors.push({ mean: x, sum: x, cnt: 1 });
+          } else {
+            last.sum += x; last.cnt++; last.mean = last.sum / last.cnt;
+          }
+        });
+
+        const pageAoa = mergedRows.map(cells => {
+          allRawLines.push(cells.map(c => c.text).join('  '));
+          if (colAnchors.length >= 3 && cells.length >= 2) {
+            const aligned = new Array(colAnchors.length).fill('');
+            cells.forEach(c => {
+              let bestIdx = 0, bestDist = Infinity;
+              for (let k = 0; k < colAnchors.length; k++) {
+                const dist = Math.abs(c.x - colAnchors[k].mean);
+                if (dist < bestDist) { bestDist = dist; bestIdx = k; }
+              }
+              aligned[bestIdx] = aligned[bestIdx] ? `${aligned[bestIdx]} ${c.text}` : c.text;
+            });
+            while (aligned.length > 0 && aligned[aligned.length - 1] === '') aligned.pop();
+            return aligned;
+          }
+          return cells.map(c => c.text);
+        }).filter(r => r.some(v => String(v || '').trim() !== ''));
+
+        const pageText = pageAoa.slice(0, 12).map(r => r.join(' ')).join(' ');
+        const sheetName = detectPdfSectionTitle(pageText, fileName, hintContext || 'PDF_Data');
+        if (!sectionBuckets.has(sheetName)) sectionBuckets.set(sheetName, []);
+        sectionBuckets.get(sheetName).push(...pageAoa);
+      }
+
+      if (totalTextItems === 0 || sectionBuckets.size === 0) {
+        throw new Error('PDF ini tidak memiliki teks yang dapat dibaca (kemungkinan hasil scan gambar). Gunakan file PDF digital, Excel (.xlsx/.xls), atau CSV (.csv).');
+      }
+
+      const wb = XLSX.utils.book_new();
+      sectionBuckets.forEach((aoa, sName) => {
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        XLSX.utils.book_append_sheet(wb, ws, String(sName).slice(0, 31));
+      });
+      wb._sourceType = 'PDF';
+      wb._pdfInfo = {
+        pageCount,
+        totalRows: allRawLines.length,
+        rawText: allRawLines.join('\n'),
+        sheetNames: [...wb.SheetNames]
+      };
+      return wb;
+    }
+
+    async function readUniversalImportWorkbook(file, hintContext = '') {
+      if (!file) throw new Error('File belum dipilih.');
+      if (typeof XLSX === 'undefined') {
+        throw new Error('Library pembaca spreadsheet (SheetJS) belum termuat. Periksa koneksi internet lalu muat ulang halaman.');
+      }
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      if (ext === 'pdf') {
+        const ab = await file.arrayBuffer();
+        return await extractPdfToWorkbook(ab, file.name, hintContext);
+      }
+      if (ext === 'csv' || ext === 'txt') {
+        const txt = await file.text();
+        const { aoa, delimiter } = parseCsvTextToAoa(txt);
+        if (!aoa.length) throw new Error('File CSV kosong atau tidak memiliki baris data.');
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        XLSX.utils.book_append_sheet(wb, ws, (hintContext || 'CSV_Data').slice(0, 31));
+        wb._sourceType = 'CSV';
+        wb._csvDelimiter = delimiter;
+        return wb;
+      }
+      const ab = await file.arrayBuffer();
+      const wb = XLSX.read(new Uint8Array(ab), { type: 'array', cellDates: false });
+      wb._sourceType = 'EXCEL';
+      return wb;
+    }
 
     // --- BOOT APLIKASI DI AKHIR SCRIPT (BEBAS TEMPORAL DEAD ZONE) ---
     if (document.readyState === 'loading') {
