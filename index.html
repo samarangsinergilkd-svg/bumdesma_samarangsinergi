@@ -1014,6 +1014,11 @@
           <button id="btn-login-submit" type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm shadow-emerald-600/20 transition flex items-center justify-center gap-2">
             <i data-lucide="log-in" class="w-4 h-4"></i> Masuk ke Aplikasi
           </button>
+          <div id="login-error-box" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-[11px] font-semibold leading-relaxed"></div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[10.5px] text-slate-500">
+            <span>Mode lokal bawaan: <code class="font-mono font-bold text-slate-700">direktur</code> / <code class="font-mono font-bold text-slate-700">1234</code></span>
+            <button type="button" onclick="resetStuckLoginSession()" class="text-rose-700 hover:text-rose-900 font-bold underline" title="Bersihkan sesi login/token lokal yang nyangkut tanpa menghapus data Cloud">Reset Sesi Login</button>
+          </div>
         </form>
 
         <!-- Pengaturan Koneksi Server Cloud langsung di Halaman Login (Untuk Perangkat Baru tanpa supabase-config.js) -->
@@ -5834,15 +5839,46 @@
       const lastEmail = localStorage.getItem('bumdesma_last_login_email') || '';
       const userInp = document.getElementById('login-user');
       if (userInp && !userInp.value && lastEmail) userInp.value = lastEmail;
-      syncLoginScreenCloudBox();
-      syncDesaListFromSettings();
-      syncLogoEverywhere();
-      if (typeof updateCloudStatusUI === 'function') updateCloudStatusUI();
+      try { syncLoginScreenCloudBox(); } catch (e) { console.warn('syncLoginScreenCloudBox warn:', e); }
+      try { syncDesaListFromSettings(); } catch (e) { console.warn('syncDesaListFromSettings warn:', e); }
+      try { syncLogoEverywhere(); } catch (e) { console.warn('syncLogoEverywhere warn:', e); }
+      try { if (typeof updateCloudStatusUI === 'function') updateCloudStatusUI(); } catch (e) { console.warn('updateCloudStatusUI warn:', e); }
       refreshIcons();
+    }
+
+    function showLoginInlineError(msg) {
+      const box = document.getElementById('login-error-box');
+      if (!box) return;
+      if (!msg) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+      box.innerHTML = `⛔ ${msg}`;
+      box.classList.remove('hidden');
+    }
+
+    function resetStuckLoginSession() {
+      try {
+        localStorage.removeItem(SSO_AUTO_RESUME_KEY);
+        localStorage.removeItem(SUPABASE_AUTH_KEY);
+      } catch (_) {}
+      showLoginInlineError('');
+      try {
+        if (!APP_STATE || !Array.isArray(APP_STATE.users) || APP_STATE.users.length === 0) {
+          localStorage.removeItem(STORAGE_KEY);
+          loadState();
+        }
+        renderLoginScreen();
+      } catch (e) {
+        console.error(e);
+      }
+      showToast('Sesi login & token Auth lokal dibersihkan. Silakan login ulang dengan Email Cloud atau username lokal (direktur / 1234).', 'info');
     }
 
     async function handleLoginSubmit(e) {
       e.preventDefault();
+      showLoginInlineError('');
       if (!APP_STATE || !Array.isArray(APP_STATE.users) || APP_STATE.users.length === 0) {
         loadState();
       }
@@ -5864,7 +5900,9 @@
           }
           const det = document.getElementById('login-cloud-setup-details');
           if (det) det.open = true;
-          showToast('Koneksi Server Cloud belum diatur di perangkat ini. Isi Project URL & Anon Key pada panel Koneksi Server Cloud di bawah.', 'warning');
+          const msg1 = 'Koneksi Server Cloud belum diatur di perangkat ini. Isi Project URL & Anon Key di panel "Koneksi Server Cloud" di bawah, atau login mode lokal dengan username <b>direktur</b> (password <b>1234</b>).';
+          showLoginInlineError(msg1);
+          showToast('Koneksi Server Cloud belum diatur di perangkat ini.', 'warning');
           return;
         }
 
@@ -5884,6 +5922,8 @@
                 return;
               }
             }
+            const msg2 = 'Login Email Cloud gagal: <b>' + (authRes.error || 'Email atau password salah') + '</b>. Pastikan email & password sesuai akun Supabase Auth Anda, atau gunakan username lokal (tanpa @) untuk mode offline.';
+            showLoginInlineError(msg2);
             showToast('Login Email Cloud gagal: ' + (authRes.error || 'Email atau password salah'), 'error');
             return;
           }
@@ -5912,7 +5952,9 @@
 
           if (!membership || !membership.is_active) {
             await signOutSupabaseAuth(true);
-            showToast(`Email "${uname}" belum didaftarkan atau dinonaktifkan oleh Direktur di menu Anggota & Peran RLS.`, 'error');
+            const msg3 = `Email "${uname}" belum didaftarkan atau dinonaktifkan oleh Direktur di menu Anggota & Peran RLS.`;
+            showLoginInlineError(msg3);
+            showToast(msg3, 'error');
             return;
           }
 
@@ -5935,7 +5977,9 @@
       // JALUR 2: LOGIN USERNAME LOKAL (MODE OFFLINE / KOMPATIBILITAS LAMA)
       const found = (APP_STATE.users || []).find(u => String(u.username || '').trim().toLowerCase() === uname && verifyPasswordV30(pass, u.password));
       if (!found) {
-        showToast('Email / Username atau Password salah! Untuk 1x login Cloud gunakan email (mis. direktur@bumdesma.id).', 'error');
+        const msg4 = 'Username atau Password lokal salah! Cek huruf besar/kecil password, atau buka <b>Akses Cepat Akun Pengurus</b> di bawah. Untuk login Cloud gunakan email lengkap (mis. <code>direktur@bumdesma.id</code>).';
+        showLoginInlineError(msg4);
+        showToast('Email / Username atau Password salah!', 'error');
         return;
       }
       loginSuccess(found);
@@ -22675,29 +22719,31 @@
 
     async function initApp() {
       try {
-        applySavedTheme();
-        applySavedFontSize();
+        try { applySavedTheme(); } catch (e) { console.warn('Theme init warn:', e); }
+        try { applySavedFontSize(); } catch (e) { console.warn('FontSize init warn:', e); }
         loadState();
         renderLoginScreen();
         const resumed = (typeof tryAutoResumeCloudSSO === 'function') ? await tryAutoResumeCloudSSO() : false;
         if (typeof startCloudRealtimeWatcher === 'function') {
-          startCloudRealtimeWatcher();
+          try { startCloudRealtimeWatcher(); } catch (e) { console.warn('Cloud watcher warn:', e); }
         }
         if (!resumed && typeof updateCloudStatusUI === 'function') {
-          updateCloudStatusUI();
+          try { updateCloudStatusUI(); } catch (e) { console.warn('Cloud UI warn:', e); }
         }
       } catch (err) {
         console.error('Init error:', err);
-        APP_STATE = createSimulationState();
-        renderLoginScreen();
+        try {
+          APP_STATE = createSimulationState();
+          ensureV24Defaults();
+          renderLoginScreen();
+        } catch (err2) {
+          console.error('Fallback init error:', err2);
+          showLoginInlineError('Terjadi kendala inisialisasi lokal: ' + (err?.message || err) + '. Klik "Reset Sesi Lokal" di bawah untuk memulihkan.');
+        }
       }
     }
 
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', initApp);
-    } else {
-      initApp();
-    }
+    // [Boot dipindahkan ke paling bawah <script> agar bebas Temporal Dead Zone]
   
 
 
@@ -31444,6 +31490,12 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
     });
 
 
+    // --- BOOT APLIKASI DI AKHIR SCRIPT (BEBAS TEMPORAL DEAD ZONE) ---
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
   </script>
 </body>
 </html>
