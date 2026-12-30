@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#059669" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>BUMDesma Samarang Sinergi LKD — Sistem Keuangan, RBAC & Pinjaman Kelompok</title>
@@ -1034,11 +1035,11 @@
             <p class="text-[10.5px] text-slate-500">Isi 1 kali di perangkat baru agar login <b>Email Cloud</b> langsung aktif. (Atau pasang file <code class="font-mono font-bold">supabase-config.js</code> di Vercel agar semua HP/Laptop otomatis terhubung.)</p>
             <div>
               <label class="block font-semibold text-slate-600 mb-0.5">Supabase Project URL</label>
-              <input id="login-sb-url" name="sb_url" type="url" required placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full px-3 py-1.5 rounded-lg border font-mono text-[11px]" />
+              <input id="login-sb-url" name="sb_url" type="url" autocomplete="off" required placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full px-3 py-1.5 rounded-lg border font-mono text-[11px]" />
             </div>
             <div>
               <label class="block font-semibold text-slate-600 mb-0.5">Supabase Anon Public Key</label>
-              <input id="login-sb-key" name="sb_key" type="password" required placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full px-3 py-1.5 rounded-lg border font-mono text-[11px]" />
+              <input id="login-sb-key" name="sb_key" type="password" autocomplete="new-password" required placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full px-3 py-1.5 rounded-lg border font-mono text-[11px]" />
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-end">
               <div>
@@ -5887,6 +5888,16 @@
       const pass = (document.getElementById('login-pass')?.value || '').trim();
       const btn = document.getElementById('btn-login-submit');
       const origBtnHtml = btn ? btn.innerHTML : '';
+
+      // Deteksi salah tempel / autofill URL Supabase ke kolom Email Login
+      if (/^https?:\/\//i.test(rawInput) || /\.supabase\.co/i.test(rawInput)) {
+        const det = document.getElementById('login-cloud-setup-details');
+        if (det) det.open = true;
+        const msgUrl = 'Anda mengisi <b>Project URL Supabase</b> di kolom Email Login! Kosongkan kolom ini lalu masukkan <b>Email Cloud</b> (contoh: <code>direktur@bumdesma.id</code>) atau username lokal <b>direktur</b> (password <b>1234</b>). URL &amp; Anon Key Supabase ditempatkan di panel <b>Koneksi Server Cloud (Supabase)</b> di bawah.';
+        showLoginInlineError(msgUrl);
+        showToast('URL Supabase tidak boleh diisi di kolom Email Login!', 'warning');
+        return;
+      }
 
       // JALUR 1: SINGLE SIGN-ON (1x LOGIN LANGSUNG PAKAI EMAIL SUPABASE AUTH!)
       if (uname.includes('@')) {
@@ -13244,7 +13255,7 @@
                 <div><label class="text-slate-500 font-semibold block mb-1">Uraian</label><input name="desc" required placeholder="Contoh: Penyertaan Modal Desa / Bunga Bank BRI..." class="w-full px-3 py-2 rounded-xl border" /></div>
                 <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition">Simpan Transaksi</button>
               </form>
-            ` : `
+            ` : oprActiveTab === 'jurnal_umum' ? `
               <form id="form-jurnal-umum" onsubmit="submitJurnalPenyesuaian(event)" class="space-y-3">
                 <div class="flex items-center justify-between gap-2">
                   <h3 class="font-bold text-slate-900 text-sm">Jurnal Penyesuaian Umum (Memorial)</h3>
