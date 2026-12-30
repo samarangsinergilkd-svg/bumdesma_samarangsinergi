@@ -1295,6 +1295,7 @@
       'Rapat / Musyawarah Antar Desa (MAD)',
       'Penyusutan Inventaris',
       'IPTW (Insentif Pengembalian Tepat Waktu)',
+      'Beban Penghapusan Piutang / Mudharat',
       'Biaya Operasional Lainnya (TPM/Piket/Lain)',
       'Pajak Bunga Bank',
       'Biaya Administrasi Bank',
@@ -1606,6 +1607,7 @@
         'BERKAS_SIAP_CAIR': ['Berkas Siap Cair', 'bg-amber-100 text-amber-900 border-amber-300'],
         'AKTIF': ['Aktif Bergulir', 'bg-emerald-100 text-emerald-800 border-emerald-200'],
         'LUNAS': ['Lunas', 'bg-slate-200 text-slate-800 border-slate-300'],
+        'HAPUS_BUKU': ['Hapus Buku (Mudharat)', 'bg-rose-950 text-rose-100 border-rose-800'],
         'DITOLAK': ['Ditolak Verifikasi', 'bg-rose-100 text-rose-800 border-rose-200']
       };
       const [lbl, cls] = map[s] || [s, 'bg-slate-100 text-slate-700'];
@@ -2108,7 +2110,7 @@
 
       const deltaMap = {};
       DESA_SAMARANG.forEach(d => {
-        deltaMap[d] = { dbmCair: 0, dbmPokok: 0, dbmJasa: 0, dbmIptw: 0, lkdCair: 0, lkdPokok: 0, lkdJasa: 0, lkdIptw: 0 };
+        deltaMap[d] = { dbmCair: 0, dbmPokok: 0, dbmJasa: 0, dbmIptw: 0, dbmHapus: 0, lkdCair: 0, lkdPokok: 0, lkdJasa: 0, lkdIptw: 0, lkdHapus: 0 };
       });
       const findDesaByGroupId = (gid) => {
         const g = (APP_STATE.groups || []).find(x => x.id === gid);
@@ -2124,7 +2126,7 @@
         const isBaseMigration = String(j.id || '').startsWith('JRN-MIG-') || j.type === 'SALDO_AWAL';
         if (isBaseMigration) return;
         // Setiap pencairan & setoran baru di web (termasuk potong titipan & backdate) langsung sinkron ke LPP 13 Desa!
-        if (j.date <= cutoff && !['PENCAIRAN', 'SETORAN_KASIR'].includes(j.type)) return;
+        if (j.date <= cutoff && !['PENCAIRAN', 'SETORAN_KASIR', 'HAPUS_BUKU'].includes(j.type)) return;
         if (j.type === 'PENCAIRAN') {
           const loan = (APP_STATE.loans || []).find(l => l.id === j.refId);
           const desa = findDesaByGroupId(loan?.groupId);
@@ -2141,6 +2143,13 @@
           const iptwAmt = (j.lines || []).filter(l => l.account === 'BEBAN_OPR' && /iptw/i.test(l.category || j.category || '')).reduce((s, l) => s + (Number(l.debit) || 0), 0);
           if (j.fund === 'DBM') { deltaMap[desa].dbmPokok += pok; deltaMap[desa].dbmJasa += jas; deltaMap[desa].dbmIptw += iptwAmt; }
           else if (j.fund === 'MODAL_DESA') { deltaMap[desa].lkdPokok += pok; deltaMap[desa].lkdJasa += jas; deltaMap[desa].lkdIptw += iptwAmt; }
+        } else if (j.type === 'HAPUS_BUKU') {
+          const wo = (APP_STATE.writeOffs || []).find(w => w.id === j.refId);
+          const desa = findDesaByGroupId(wo?.groupId);
+          if (!deltaMap[desa]) deltaMap[desa] = { dbmCair: 0, dbmPokok: 0, dbmJasa: 0, dbmIptw: 0, dbmHapus: 0, lkdCair: 0, lkdPokok: 0, lkdJasa: 0, lkdIptw: 0, lkdHapus: 0 };
+          const hps = (j.lines || []).filter(l => l.account === 'PIUTANG_DBM' || l.account === 'PIUTANG_DESA').reduce((s, l) => s + (Number(l.credit) || 0), 0);
+          if (j.fund === 'DBM') deltaMap[desa].dbmHapus = (deltaMap[desa].dbmHapus || 0) + hps;
+          else if (j.fund === 'MODAL_DESA') deltaMap[desa].lkdHapus = (deltaMap[desa].lkdHapus || 0) + hps;
         }
       });
 
@@ -2153,9 +2162,9 @@
         const f84 = (rk.form84a || []).find(x => normDesaKey(x.desa) === dk) || { saatIni: 0 };
         const dt = deltaMap[d];
 
-        const saldoDapmLive = dp.saldoPokok + dt.dbmCair - dt.dbmPokok;
+        const saldoDapmLive = dp.saldoPokok + dt.dbmCair - dt.dbmPokok - (dt.dbmHapus || 0);
         const saldoDBM = saldoDapmLive + sp.saldoPokok + ue.saldoPokok;
-        const saldoLKD = lk.saldoPokok + dt.lkdCair - dt.lkdPokok;
+        const saldoLKD = lk.saldoPokok + dt.lkdCair - dt.lkdPokok - (dt.lkdHapus || 0);
         const saldoTampil = (showDBM ? saldoDBM : 0) + (showLKD ? saldoLKD : 0);
         const novPTampil = (showDBM ? (dp.realPokokNov + dt.dbmPokok) : 0) + (showLKD ? (lk.realPokokNov + dt.lkdPokok) : 0);
         const novJTampil = (showDBM ? (dp.realJasaNov + dt.dbmJasa) : 0) + (showLKD ? (lk.realJasaNov + dt.lkdJasa) : 0);
@@ -2649,6 +2658,9 @@
       }
       if (!Array.isArray(APP_STATE.titipanLogs)) {
         APP_STATE.titipanLogs = [];
+      }
+      if (!Array.isArray(APP_STATE.writeOffs)) {
+        APP_STATE.writeOffs = [];
       }
       if (!APP_STATE.settings.digitalSign || typeof APP_STATE.settings.digitalSign !== 'object') {
         APP_STATE.settings.digitalSign = {
@@ -3215,8 +3227,9 @@
             if (l.status === 'AKTIF' && an && l.plafonDisetujui > 0) {
               sisaEst = Math.round((pDisetujui / l.plafonDisetujui) * an.sisaPokok);
             }
-            const isPast = l.status === 'LUNAS' || l.status === 'DITOLAK';
-            const isOngoing = ['DIAJUKAN', 'DISETUJUI_VERIFIKASI', 'BERKAS_SIAP_CAIR', 'AKTIF'].includes(l.status);
+            const isHapusBuku = l.status === 'HAPUS_BUKU' || !!r.statusHapusBuku || (Number(r.hapusBukuPokok) || 0) > 0;
+            const isPast = l.status === 'LUNAS' || l.status === 'DITOLAK' || l.status === 'HAPUS_BUKU';
+            const isOngoing = ['DIAJUKAN', 'DISETUJUI_VERIFIKASI', 'BERKAS_SIAP_CAIR', 'AKTIF'].includes(l.status) && !r.statusHapusBuku;
             records.push({
               loanId: l.id,
               noProposal: l.noProposal,
@@ -3231,7 +3244,9 @@
               tenor: l.tenor,
               jasaPersen: l.jasaPersen,
               status: l.status,
-              kolek: l.status === 'AKTIF' ? (an?.kolek || 'Lancar') : (l.status === 'LUNAS' ? 'Lunas' : '-'),
+              kolek: isHapusBuku ? 'Hapus Buku (Mudharat)' : (l.status === 'AKTIF' ? (an?.kolek || 'Lancar') : (l.status === 'LUNAS' ? 'Lunas' : '-')),
+              isHapusBuku,
+              hapusBukuPokok: Number(r.hapusBukuPokok) || 0,
               pengajuan: pPengajuan,
               disetujui: pDisetujui,
               sisaPokokEst: sisaEst,
@@ -3247,6 +3262,7 @@
 
       const pastRecords = records.filter(r => r.isPast);
       const lunasRecords = records.filter(r => r.status === 'LUNAS');
+      const hapusBukuRecords = records.filter(r => r.isHapusBuku);
       const ongoingRecords = records.filter(r => r.isOngoing);
       const aktifRecords = records.filter(r => r.status === 'AKTIF');
       const diajukanRecords = records.filter(r => ['DIAJUKAN', 'DISETUJUI_VERIFIKASI', 'BERKAS_SIAP_CAIR'].includes(r.status));
@@ -3267,6 +3283,7 @@
         records,
         pastRecords,
         lunasRecords,
+        hapusBukuRecords,
         ongoingRecords,
         aktifRecords,
         diajukanRecords,
@@ -6030,11 +6047,13 @@
     // =========================================================================
     function analyzeLoan(loan) {
       const today = todayISO();
-      let sisaPokok = 0, terbayarPokok = 0, terbayarJasa = 0, bulanMenunggak = 0, nextDue = null;
+      let sisaPokok = 0, terbayarPokok = 0, terbayarJasa = 0, terhapusPokok = 0, bulanMenunggak = 0, nextDue = null;
       (loan.jadwal || []).forEach(r => {
-        const sp = Math.max(0, r.pokok - (r.terbayarPokok || 0));
-        const sj = Math.max(0, r.jasa - (r.terbayarJasa || 0));
-        sisaPokok += sp; terbayarPokok += (r.terbayarPokok || 0); terbayarJasa += (r.terbayarJasa || 0);
+        const hp = Number(r.terhapusPokok) || 0;
+        const hj = Number(r.terhapusJasa) || 0;
+        const sp = Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0) - hp);
+        const sj = Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0) - hj);
+        sisaPokok += sp; terbayarPokok += (r.terbayarPokok || 0); terbayarJasa += (r.terbayarJasa || 0); terhapusPokok += hp;
         if (!nextDue && (sp > 0 || sj > 0)) nextDue = r;
         if (r.tglJatuhTempo < today && (sp > 0 || sj > 0)) bulanMenunggak++;
       });
@@ -6043,7 +6062,7 @@
       else if (bulanMenunggak >= 4 && bulanMenunggak <= 6) { kolek = 'Diragukan (Kolek 3)'; badge = 'bg-orange-100 text-orange-800 border-orange-200'; }
       else if (bulanMenunggak > 6) { kolek = 'Macet (Kolek 4)'; badge = 'bg-rose-100 text-rose-800 border-rose-200'; }
       const hariTerlambat = nextDue && nextDue.tglJatuhTempo < today ? daysDiff(nextDue.tglJatuhTempo, today) : 0;
-      return { sisaPokok, terbayarPokok, terbayarJasa, bulanMenunggak, kolek, badge, nextDue, hariTerlambat };
+      return { sisaPokok, terbayarPokok, terbayarJasa, terhapusPokok, bulanMenunggak, kolek, badge, nextDue, hariTerlambat };
     }
 
     function renderSidebar() {
@@ -8431,6 +8450,51 @@
       el.focus();
     }
 
+    // --- HELPER VERIFIKASI PER PRIBADI ANGGOTA ---
+    function setMemberVerifPresetScore(idx, val) {
+      for (let k = 1; k <= 5; k++) {
+        const el = document.querySelector(`#form-verif .vm-c${k}[data-idx="${idx}"]`);
+        if (el) el.value = val;
+      }
+      calcVerifLive();
+    }
+
+    function applyMemberPlafonQuick(idx, mode) {
+      const inp = document.querySelector(`#form-verif .v-acc[data-idx="${idx}"]`);
+      if (!inp) return;
+      const pengajuan = Number(inp.dataset.pengajuan) || 0;
+      let nextVal = pengajuan;
+      if (mode === 'SESUAI') nextVal = pengajuan;
+      else if (mode === 'KURANG_10') nextVal = Math.round((pengajuan * 0.90) / 50000) * 50000;
+      else if (mode === 'KURANG_25') nextVal = Math.round((pengajuan * 0.75) / 50000) * 50000;
+      else if (mode === 'TAMBAH_10') nextVal = Math.round((pengajuan * 1.10) / 50000) * 50000;
+      else if (mode === 'TAMBAH_25') nextVal = Math.round((pengajuan * 1.25) / 50000) * 50000;
+      else if (mode === 'TOLAK') nextVal = 0;
+
+      inp.value = formatRibuan(Math.max(0, nextVal));
+      const asrChk = document.querySelector(`#form-verif .v-asr-chk[data-idx="${idx}"]`);
+      if (asrChk) {
+        if (nextVal <= 0) asrChk.checked = false;
+        else if (asrChk.dataset.overage !== '1') asrChk.checked = true;
+      }
+      calcVerifLive();
+    }
+
+    function setAllMembersVerifAction(mode) {
+      document.querySelectorAll('#form-verif .v-acc').forEach(inp => {
+        applyMemberPlafonQuick(Number(inp.dataset.idx), mode);
+      });
+    }
+
+    function getMemberDecisionMeta(pengajuan, disetujui) {
+      const p = Math.round(Number(pengajuan) || 0);
+      const d = Math.round(Number(disetujui) || 0);
+      if (d <= 0) return { code: 'DITOLAK', label: 'TIDAK DI-ACC (Ditolak)', cls: 'bg-rose-100 text-rose-800 border-rose-300', rowCls: 'bg-rose-50/55 border-rose-200' };
+      if (d === p) return { code: 'ACC_SESUAI', label: 'ACC Sesuai Pengajuan', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300', rowCls: 'bg-white border-slate-200' };
+      if (d < p) return { code: 'ACC_KURANG', label: `ACC Dikurangi (−${formatRp(p - d)})`, cls: 'bg-amber-100 text-amber-900 border-amber-300', rowCls: 'bg-amber-50/35 border-amber-200' };
+      return { code: 'ACC_TAMBAH', label: `ACC Ditambah (+${formatRp(d - p)})`, cls: 'bg-blue-100 text-blue-800 border-blue-300', rowCls: 'bg-blue-50/35 border-blue-200' };
+    }
+
     function openVerifModal(loanId, scheduleId = '') {
       const l = APP_STATE.loans.find(x => x.id === loanId);
       if (!l) return;
@@ -8440,20 +8504,24 @@
       const defaultVerifikator = sch?.petugasVerifikasi || currentUser.displayName;
       const defaultKetuaTV = APP_STATE.settings.pejabat?.ketuaTV || currentUser.displayName;
       const allUsers = APP_STATE.users || [];
+      const isPrgVerif = isPeroranganLoan(l, g);
+      const aspekList = getVerifAspekList(isPrgVerif);
+      const refDate = sch?.tglVerifikasi || todayISO();
 
       const body = `
         <form id="form-verif" class="space-y-4 text-xs">
           <div class="p-3 rounded-xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div class="text-[10px] text-amber-300 font-bold uppercase">Identitas Petugas Pemroses Verifikasi</div>
-              <div class="font-bold text-sm mt-0.5">${currentUser.displayName} <span class="text-xs font-normal text-slate-300">(${currentUser.jabatanLabel || getRoleMeta(currentUser.role).label} • @${currentUser.username})</span></div>
+              <div class="text-[10px] text-amber-300 font-bold uppercase">Verifikasi Kelayakan Per Pribadi Anggota — ${isPrgVerif ? 'Pinjaman Perorangan' : 'Pinjaman Kelompok'}</div>
+              <div class="font-bold text-sm mt-0.5">${g?.nama || '-'} <span class="text-xs font-normal text-slate-300">(Desa ${g?.desa || '-'} • ${l.noProposal})</span></div>
             </div>
-            <div class="text-right text-[11px] text-emerald-300 font-semibold">Nama verifikator tercatat otomatis di BAV &amp; Arsip</div>
+            <div class="text-right text-[11px] text-emerald-300 font-semibold">Petugas: <b>${currentUser.displayName}</b> • Penilaian &amp; ACC ditetapkan per pribadi anggota</div>
           </div>
 
+          <!-- IDENTITAS BAV & PETUGAS -->
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 rounded-xl bg-purple-50/70 border border-purple-200">
             <div><label class="font-semibold text-slate-600">No. BAV *</label><input name="noBAV" value="${nextBAV}" required class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-mono font-bold mt-0.5" /></div>
-            <div><label class="font-semibold text-slate-600">Tanggal Verifikasi *</label><input type="date" name="tglVerif" value="${sch?.tglVerifikasi || todayISO()}" required class="w-full px-2.5 py-1.5 rounded-lg border bg-white mt-0.5" /></div>
+            <div><label class="font-semibold text-slate-600">Tanggal Verifikasi *</label><input type="date" name="tglVerif" value="${refDate}" required class="w-full px-2.5 py-1.5 rounded-lg border bg-white mt-0.5" /></div>
             <div>
               <label class="font-bold text-purple-900">Nama yang Memverifikasi *</label>
               <input name="verifikator" list="dl-verif-petugas" value="${defaultVerifikator}" required class="w-full px-2.5 py-1.5 rounded-lg border border-purple-400 bg-white font-bold text-purple-950 mt-0.5" />
@@ -8464,11 +8532,11 @@
             <div><label class="font-semibold text-slate-600">Ketua Tim Verifikasi (TTD BAV) *</label><input name="tim" value="${defaultKetuaTV}" required class="w-full px-2.5 py-1.5 rounded-lg border bg-white mt-0.5" /></div>
           </div>
 
-          <!-- PENYESUAIAN TENOR & JASA OLEH TIM VERIFIKASI (FLEKSIBEL 1-60 BLN) -->
+          <!-- REKOMENDASI TENOR & JASA -->
           <div class="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
             <div>
               <div class="font-bold text-emerald-950 text-[11px] uppercase">Rekomendasi Lama Tempo (Tenor) &amp; Jasa</div>
-              <div class="text-[10px] text-emerald-800">Usulan awal: <b>${l.tenor} Bulan</b> (${l.jasaPersen}%/bln). Tim Verifikasi dapat menyesuaikan tenor bebas (1, 2, 3... s/d 60 bln).</div>
+              <div class="text-[10px] text-emerald-800">Usulan awal: <b>${l.tenor} Bulan</b> (${l.jasaPersen}%/bln). Tim Verifikasi dapat menyesuaikan tenor bebas (1–60 bln).</div>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               ${[3, 6, 10, 12, 18, 24].map(m => `<button type="button" onclick="const el=document.querySelector('#form-verif [name=v_tenor]'); if(el){el.value=${m}; const j=document.querySelector('#form-verif [name=v_jasa]'); if(j) j.value=getJasaForTenor(${m});}" class="px-2 py-1 rounded-lg bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-[10px]">${m} Bln</button>`).join('')}
@@ -8479,59 +8547,35 @@
             </div>
           </div>
 
-          <!-- 5 ASPEK PENILAIAN KELAYAKAN LAPANGAN (BAHASA INDONESIA + STUDI KASUS KELOMPOK / PERORANGAN) -->
-          ${(() => {
-            const isPrgVerif = isPeroranganLoan(l, g);
-            const aspekList = getVerifAspekList(isPrgVerif);
-            return `
-              <div class="p-3.5 rounded-xl bg-slate-50 border space-y-2.5">
-                <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-                  <div>
-                    <span class="font-extrabold text-slate-900 uppercase">Penilaian Kelayakan Lapangan ${isPrgVerif ? 'Pinjaman Perorangan' : 'Pinjaman Kelompok'} (5 Aspek • Skor 0–100)</span>
-                    <div class="text-[10.5px] text-slate-500">Pilih tombol cepat (<b>Baik 90 / Cukup 78 / Waspada 60</b>) atau ketik nilai langsung sesuai hasil wawancara &amp; cek usaha di lapangan.</div>
-                  </div>
-                  <div class="text-right">
-                    <div class="text-[10px] text-slate-500 uppercase font-bold">Skor Rata-Rata</div>
-                    <div><b id="v-avg-skor" class="text-purple-700 text-base">85</b><span class="text-slate-500">/100</span> <span id="v-avg-badge" class="ml-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Sangat Layak</span></div>
-                  </div>
+          <!-- PANDUAN RINGKAS 5 ASPEK PENILAIAN PRIBADI ANGGOTA (BAHASA INDONESIA + STUDI KASUS) -->
+          <details class="rounded-xl border border-slate-200 bg-slate-50/80 overflow-hidden" open>
+            <summary class="px-3.5 py-2 cursor-pointer flex items-center justify-between gap-2 font-extrabold text-slate-800 text-[11px] uppercase select-none hover:bg-slate-100">
+              <span>Panduan 5 Aspek Penilaian Pribadi Anggota (A1 s/d A5 — ${isPrgVerif ? 'Perorangan' : 'Kelompok'})</span>
+              <span class="text-[10px] font-semibold text-purple-700">Klik untuk buka/tutup panduan</span>
+            </summary>
+            <div class="p-3 pt-2 border-t bg-white grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 text-[10px]">
+              ${aspekList.map(asp => `
+                <div class="p-2 rounded-lg bg-slate-50 border border-slate-200/90 space-y-0.5">
+                  <div class="font-extrabold text-purple-900">A${asp.no}. ${asp.short}</div>
+                  <div class="text-slate-600 leading-snug">${asp.pertanyaan}</div>
+                  <div class="text-amber-800 font-semibold pt-0.5">⚠️ ${asp.studiKasus}</div>
                 </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                  ${aspekList.map((asp, i) => `
-                    <div class="p-2.5 rounded-xl bg-white border ${asp.key === 'c4' && isPrgVerif ? 'border-blue-300 bg-blue-50/20' : 'border-slate-200'} ${i === 4 ? 'md:col-span-2' : ''} space-y-1.5">
-                      <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                          <div class="font-extrabold text-slate-900 text-[11.5px]">${asp.title}</div>
-                          <div class="text-[10.5px] text-slate-600 leading-snug mt-0.5">${asp.pertanyaan}</div>
-                        </div>
-                        <input type="number" min="0" max="100" name="${asp.key}" value="${l.verifikasi?.skor5C?.[asp.key] ?? asp.defVal}" oninput="calcVerifLive()" class="v-c w-16 shrink-0 px-2 py-1.5 rounded-xl border-2 border-purple-300 bg-purple-50/40 font-extrabold text-purple-900 text-center text-sm" />
-                      </div>
-                      <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-100">
-                        <div class="text-[10px] text-amber-800 flex-1 min-w-[180px]"><b>⚠️ ${asp.studiKasus}</b></div>
-                        <div class="inline-flex gap-1 shrink-0">
-                          <button type="button" onclick="setVerifAspekScore('${asp.key}', 90)" class="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">Baik (90)</button>
-                          <button type="button" onclick="setVerifAspekScore('${asp.key}', 78)" class="px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold">Cukup (78)</button>
-                          <button type="button" onclick="setVerifAspekScore('${asp.key}', 60)" class="px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-[10px] font-bold">Waspada (60)</button>
-                        </div>
-                      </div>
-                    </div>
-                  `).join('')}
-                </div>
-              </div>
-            `;
-          })()}
+              `).join('')}
+            </div>
+          </details>
 
           ${(() => {
-            if (!isPeroranganLoan(l, g)) return '';
+            if (!isPrgVerif) return '';
             const ag = l.agunan || g?.agunan || { jenis: 'Tanpa Agunan', noBukti: '', atasNama: '', nilaiTaksiran: 0, keterangan: '' };
             const pj = l.penjamin || g?.penjamin || { nama: g?.pengurus?.ketua?.namaPasangan || '-', hubungan: 'Suami / Istri' };
             return `
               <div class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span class="font-bold text-blue-950 uppercase">Verifikasi Khusus Pinjaman Perorangan: Penjamin &amp; Agunan (Collateral)</span>
+                    <span class="font-bold text-blue-950 uppercase">Verifikasi Khusus Pinjaman Perorangan: Penjamin &amp; Agunan</span>
                     <div class="text-[10px] text-blue-800">Penjamin: <b>${pj.nama || '-'}</b> (${pj.hubungan || 'Pasangan'}) • Pastikan fisik &amp; bukti kepemilikan agunan sesuai.</div>
                   </div>
-                  <div id="v-agunan-cov" class="px-2.5 py-1 rounded-full bg-white border border-blue-300 text-[11px] font-extrabold text-blue-900">Coverage: -</div>
+                  <div id="v-agunan-cov" class="px-2.5 py-1 rounded-full bg-white border border-blue-300 text-[11px] font-extrabold text-blue-900">Rasio Agunan: -</div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
                   <div class="sm:col-span-3"><label class="text-[10px] text-slate-600 font-semibold">Jenis Agunan</label><input name="v_agunanJenis" value="${escapeHtmlAttr(ag.jenis || '')}" class="w-full px-2.5 py-1.5 rounded-lg border bg-white font-semibold" /></div>
@@ -8547,66 +8591,143 @@
             `;
           })()}
 
-          <div>
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-              <div>
-                <span class="font-bold text-slate-800 uppercase">Verifikasi Kelayakan, Plafon &amp; Centang ACC Asuransi Per Anggota</span>
-                <div class="text-[10px] text-slate-500">Batas usia maksimal asuransi: <b>${APP_STATE.insurance?.maxUsiaAsuransi ?? 60} tahun</b>. Anggota melebihi batas usia otomatis tidak dicentang (bisa disesuaikan).</div>
-              </div>
-              <div class="text-right">
-                <div>Total Disetujui: <b id="v-tot-acc" class="text-emerald-700 text-sm">${formatRp(l.plafonPengajuan)}</b></div>
-                <div class="text-[10px] text-indigo-800">ACC Asuransi: <b id="v-asr-cnt">0</b> org • Plafon Terlindungi: <b id="v-asr-plafon">Rp 0</b> (Premi: <b id="v-asr-premi">Rp 0</b>)</div>
+          <!-- BAR RINGKASAN HASIL VERIFIKASI PER PRIBADI ANGGOTA (LIVE) -->
+          <div class="p-3.5 rounded-2xl bg-gradient-to-r from-purple-950 via-slate-900 to-emerald-950 text-white grid grid-cols-2 lg:grid-cols-5 gap-2.5 items-center">
+            <div>
+              <div class="text-[10px] text-slate-300 uppercase font-bold">Total Pengajuan</div>
+              <div class="text-sm font-extrabold tabular-nums">${formatRp(l.plafonPengajuan)}</div>
+              <div class="text-[10px] text-slate-300">${(l.rincianAnggota || []).length} Anggota Diajukan</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-emerald-300 uppercase font-bold">Total Plafon Di-ACC</div>
+              <div id="v-tot-acc" class="text-base font-extrabold text-amber-300 tabular-nums">${formatRp(l.plafonPengajuan)}</div>
+              <div id="v-diff-pengajuan" class="text-[10px] text-emerald-200 font-semibold">Sesuai Pengajuan</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-sky-300 uppercase font-bold">Hasil Keputusan Anggota</div>
+              <div class="text-xs font-extrabold mt-0.5"><span id="v-cnt-acc" class="text-emerald-300">0</span> Di-ACC • <span id="v-cnt-tolak" class="text-rose-300">0</span> Ditolak</div>
+              <div id="v-breakdown-keputusan" class="text-[9.5px] text-slate-300">Sesuai: 0 • Kurang: 0 • Tambah: 0</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-purple-300 uppercase font-bold">Rata2 Skor ACC</div>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <b id="v-avg-skor" class="text-base text-white">85</b><span class="text-slate-400">/100</span>
+                <span id="v-avg-badge" class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 text-[9.5px] font-bold">Sangat Layak</span>
               </div>
             </div>
-            <div class="overflow-x-auto border rounded-xl">
-              <table class="w-full text-[11px] text-left">
-                <thead class="bg-slate-100 border-b">
-                  <tr>
-                    <th class="p-2">Nama, NIK &amp; Pasangan</th>
-                    <th class="p-2 text-center">Usia (KTP)</th>
-                    <th class="p-2">Riwayat Lunas</th>
-                    <th class="p-2 text-right">Pengajuan</th>
-                    <th class="p-2 text-right">Plafon Disetujui (Rp)</th>
-                    <th class="p-2 text-center">ACC Asuransi</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y">
-                  ${(l.rincianAnggota || []).map((r, idx) => {
-                    const h = getMemberLoanHistory(r.nik, r.nama);
-                    const stAsr = resolveMemberInsuranceStatus(r, g, sch?.tglVerifikasi || todayISO());
-                    return `<tr class="${stAsr.isOverAge ? 'bg-rose-50/40' : ''}">
-                      <td class="p-2">
-                        <b>${r.nama}</b> (${r.jabatan})
-                        <div class="font-mono text-[10px] text-slate-500">NIK: ${r.nik || '-'} • Psgn: ${r.namaPasangan || '-'}</div>
-                      </td>
-                      <td class="p-2 text-center whitespace-nowrap">
-                        ${stAsr.usia !== null
-                          ? `<span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${stAsr.isOverAge ? 'bg-rose-100 text-rose-800 border border-rose-300' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}">${stAsr.usia} th${stAsr.isOverAge ? ' (>'+stAsr.maxUsia+')' : ''}</span>`
-                          : '<span class="text-[10px] text-slate-400">Belum diisi</span>'}
-                      </td>
-                      <td class="p-2">
-                        ${h.lunasRecords.length > 0 ? `<span class="text-blue-700 font-semibold">${formatRp(h.pinjamanTerakhirLunas)} (${h.lunasRecords.length}x)</span>` : '<span class="text-slate-400">Anggota Baru</span>'}
-                      </td>
-                      <td class="p-2 text-right font-semibold">${formatRp(r.pengajuan)}</td>
-                      <td class="p-2 text-right">
-                        <input type="text" inputmode="numeric" value="${formatRibuan(r.disetujui || r.pengajuan)}" data-idx="${idx}" oninput="calcVerifLive()" class="rp-input tabular-nums v-acc w-28 text-right px-2 py-1 border rounded-lg font-bold text-emerald-700 bg-white" />
-                      </td>
-                      <td class="p-2 text-center">
-                        <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border cursor-pointer select-none ${stAsr.ikutAsuransi ? 'bg-indigo-50 border-indigo-300 text-indigo-900' : 'bg-slate-50 border-slate-300 text-slate-500'}">
-                          <input type="checkbox" data-idx="${idx}" data-overage="${stAsr.isOverAge ? '1' : '0'}" data-usia="${stAsr.usia ?? ''}" ${stAsr.ikutAsuransi ? 'checked' : ''} onchange="calcVerifLive()" class="v-asr-chk w-3.5 h-3.5 accent-indigo-700 cursor-pointer" />
-                          <span class="text-[10px] font-bold">${stAsr.ikutAsuransi ? 'ACC' : 'Tidak'}</span>
-                        </label>
-                      </td>
-                    </tr>`;
-                  }).join('')}
-                </tbody>
-              </table>
+            <div>
+              <div class="text-[10px] text-indigo-300 uppercase font-bold">ACC Asuransi (Maks ${APP_STATE.insurance?.maxUsiaAsuransi ?? 60} th)</div>
+              <div class="text-xs font-bold mt-0.5"><b id="v-asr-cnt">0</b> org • <b id="v-asr-plafon">Rp 0</b></div>
+              <div class="text-[10px] text-amber-300">Premi: <b id="v-asr-premi">Rp 0</b></div>
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- DAFTAR KARTU PENILAIAN PER PRIBADI ANGGOTA -->
+          <div class="space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="font-extrabold text-slate-900 uppercase">Penilaian &amp; Penetapan Plafon Per Pribadi Anggota (${(l.rincianAnggota || []).length} Orang)</span>
+                <div class="text-[10px] text-slate-500">Setiap anggota bisa ditetapkan <b>ACC Sesuai</b>, <b>Dikurangi</b>, <b>Ditambah</b>, atau <b>Tidak Di-ACC (Rp 0)</b>. Anggota yang ditolak otomatis tidak ikut pencairan, jadwal SPK &amp; asuransi.</div>
+              </div>
+              <div class="flex flex-wrap gap-1 text-[10px] font-bold">
+                <button type="button" onclick="setAllMembersVerifAction('SESUAI')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200">✓ Semua Sesuai Pengajuan</button>
+              </div>
+            </div>
+
+            <div class="space-y-2.5 max-h-[430px] overflow-y-auto pr-1">
+              ${(l.rincianAnggota || []).map((r, idx) => {
+                const h = getMemberLoanHistory(r.nik, r.nama);
+                const stAsr = resolveMemberInsuranceStatus(r, g, refDate);
+                const vp = r.verifPribadi || null;
+                const sc = vp?.skor || { c1: 86, c2: 85, c3: 84, c4: 85, c5: 85 };
+                const initAcc = (typeof r.disetujui === 'number' && (l.verifikasi || vp)) ? r.disetujui : r.pengajuan;
+                const meta = getMemberDecisionMeta(r.pengajuan, initAcc);
+                const hasHapusBuku = (h.hapusBukuRecords || []).length > 0;
+
+                return `
+                  <div id="vm-card-${idx}" class="p-3 rounded-2xl border-2 transition ${meta.rowCls} space-y-2.5">
+                    <!-- Header Identitas Anggota & Status Keputusan -->
+                    <div class="flex flex-wrap items-start justify-between gap-2 pb-2 border-b border-slate-200/80">
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          <span class="w-5 h-5 rounded-full bg-slate-900 text-white text-[10px] font-extrabold inline-flex items-center justify-center">${idx + 1}</span>
+                          <b class="text-slate-900 text-[12.5px]">${escapeHtmlAttr(r.nama)}</b>
+                          <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[9.5px] font-bold">${escapeHtmlAttr(r.jabatan || 'Anggota')}</span>
+                          ${stAsr.usia !== null
+                            ? `<span class="px-1.5 py-0.5 rounded-full font-bold text-[9.5px] ${stAsr.isOverAge ? 'bg-rose-100 text-rose-800 border border-rose-300' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}">${stAsr.usia} th${stAsr.isOverAge ? ' (>'+stAsr.maxUsia+')' : ''}</span>`
+                            : '<span class="text-[9.5px] text-slate-400">Usia KTP -</span>'}
+                          ${h.lunasRecords.length > 0
+                            ? `<span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 text-[9.5px] font-bold">Lunas ${h.lunasRecords.length}x (Terakhir ${formatRp(h.pinjamanTerakhirLunas)})</span>`
+                            : '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[9.5px] font-semibold">Anggota Baru</span>'}
+                          ${hasHapusBuku ? `<span class="px-1.5 py-0.5 rounded bg-rose-700 text-white text-[9.5px] font-extrabold">⚠ Pernah Hapus Buku (Mudharat)</span>` : ''}
+                        </div>
+                        <div class="font-mono text-[10px] text-slate-500 mt-0.5">NIK: ${r.nik || '-'} • Psgn: ${escapeHtmlAttr(r.namaPasangan || '-')} • Usaha: ${escapeHtmlAttr(r.usaha || '-')}</div>
+                      </div>
+                      <div class="flex items-center gap-2 shrink-0">
+                        <span id="vm-status-badge-${idx}" class="px-2.5 py-1 rounded-full border text-[10px] font-extrabold ${meta.cls}">${meta.label}</span>
+                        <span class="px-2 py-1 rounded-lg bg-purple-50 border border-purple-200 text-purple-900 font-extrabold text-[10.5px]">Skor: <b id="vm-avg-${idx}">85</b></span>
+                      </div>
+                    </div>
+
+                    <!-- Baris 1: Penilaian 5 Aspek Pribadi Anggota -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-center">
+                      <div class="lg:col-span-9 grid grid-cols-5 gap-1.5">
+                        ${aspekList.map(asp => `
+                          <div class="p-1.5 rounded-lg bg-slate-50 border border-slate-200/80 text-center">
+                            <label class="block text-[9px] font-bold text-slate-600 truncate" title="${escapeHtmlAttr(asp.title + ' — ' + asp.pertanyaan)}">A${asp.no}. ${asp.short}</label>
+                            <input type="number" min="0" max="100" data-idx="${idx}" value="${sc[asp.key] ?? asp.defVal}" oninput="calcVerifLive()" class="vm-${asp.key} w-full mt-0.5 px-1 py-1 rounded border bg-white font-extrabold text-purple-900 text-center text-xs tabular-nums" />
+                          </div>
+                        `).join('')}
+                      </div>
+                      <div class="lg:col-span-3 flex flex-wrap lg:flex-col gap-1 justify-end">
+                        <div class="text-[9.5px] font-bold text-slate-500 hidden lg:block">Isi Cepat Skor Pribadi:</div>
+                        <div class="flex gap-1">
+                          <button type="button" onclick="setMemberVerifPresetScore(${idx}, 90)" class="flex-1 px-1.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[9.5px] font-bold">Baik 90</button>
+                          <button type="button" onclick="setMemberVerifPresetScore(${idx}, 78)" class="flex-1 px-1.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[9.5px] font-bold">Cukup 78</button>
+                          <button type="button" onclick="setMemberVerifPresetScore(${idx}, 60)" class="flex-1 px-1.5 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-[9.5px] font-bold">Waspada 60</button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Baris 2: Penetapan Plafon Pribadi (Sesuai / Kurangi / Tambah / Tolak) + Asuransi + Catatan Pribadi -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-end pt-1">
+                      <div class="lg:col-span-2">
+                        <div class="text-[9.5px] font-bold text-slate-500 uppercase">Pengajuan</div>
+                        <div class="font-extrabold text-slate-800 text-xs py-1.5 tabular-nums">${formatRp(r.pengajuan)}</div>
+                      </div>
+                      <div class="lg:col-span-4 space-y-1">
+                        <div class="flex items-center justify-between">
+                          <label class="text-[9.5px] font-bold text-emerald-900 uppercase">Plafon Disetujui (Rp)</label>
+                          <div class="inline-flex gap-1">
+                            <button type="button" onclick="applyMemberPlafonQuick(${idx}, 'SESUAI')" class="px-1.5 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-[9px] font-bold">Sesuai</button>
+                            <button type="button" onclick="applyMemberPlafonQuick(${idx}, 'KURANG_25')" class="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[9px] font-bold">-25%</button>
+                            <button type="button" onclick="applyMemberPlafonQuick(${idx}, 'TAMBAH_10')" class="px-1.5 py-0.5 rounded bg-blue-100 hover:bg-blue-200 text-blue-900 text-[9px] font-bold">+10%</button>
+                            <button type="button" onclick="applyMemberPlafonQuick(${idx}, 'TOLAK')" class="px-1.5 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white text-[9px] font-bold">Tolak (0)</button>
+                          </div>
+                        </div>
+                        <input type="text" inputmode="numeric" value="${formatRibuan(initAcc)}" data-idx="${idx}" data-pengajuan="${Number(r.pengajuan) || 0}" oninput="calcVerifLive()" class="rp-input tabular-nums v-acc w-full text-right px-2.5 py-1.5 border-2 border-emerald-400 rounded-xl font-extrabold text-emerald-800 bg-white text-xs" />
+                      </div>
+                      <div class="lg:col-span-2">
+                        <label class="text-[9.5px] font-bold text-indigo-800 uppercase block mb-1">ACC Asuransi</label>
+                        <label class="w-full inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl border cursor-pointer select-none ${initAcc > 0 && stAsr.ikutAsuransi ? 'bg-indigo-50 border-indigo-300 text-indigo-900' : 'bg-slate-50 border-slate-300 text-slate-500'}">
+                          <input type="checkbox" data-idx="${idx}" data-overage="${stAsr.isOverAge ? '1' : '0'}" data-usia="${stAsr.usia ?? ''}" ${initAcc > 0 && stAsr.ikutAsuransi ? 'checked' : ''} onchange="calcVerifLive()" class="v-asr-chk w-3.5 h-3.5 accent-indigo-700 cursor-pointer" />
+                          <span class="text-[10px] font-bold">${initAcc > 0 && stAsr.ikutAsuransi ? 'ACC' : 'Tidak'}</span>
+                        </label>
+                      </div>
+                      <div class="lg:col-span-4">
+                        <label class="text-[9.5px] font-bold text-slate-600 uppercase block mb-1">Catatan Verifikasi Pribadi</label>
+                        <input type="text" data-idx="${idx}" value="${escapeHtmlAttr(vp?.catatan || '')}" placeholder="Contoh: Usaha lancar / plafon dikurangi / ditolak krn..." class="vm-note w-full px-2.5 py-1.5 rounded-xl border bg-white text-[11px]" />
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div>
-              <label class="font-semibold text-slate-600">Rekomendasi Tim Verifikasi</label>
+              <label class="font-semibold text-slate-600">Rekomendasi Keseluruhan Tim Verifikasi</label>
               <select name="rekomendasi" class="w-full px-3 py-2 rounded-xl border bg-white font-semibold mt-0.5">
                 <option value="Sangat Layak">Sangat Layak</option>
                 <option value="Layak">Layak</option>
@@ -8615,17 +8736,16 @@
               </select>
             </div>
             ${(() => {
-              const isPrgCat = isPeroranganLoan(l, g);
-              const chips = isPrgCat ? VERIF_STUDI_KASUS_PRG : VERIF_STUDI_KASUS_KLP;
-              const defTxt = isPrgCat
-                ? 'Kelayakan usaha, data KTP, persetujuan pasangan/penjamin, dan fisik agunan telah diverifikasi langsung di lapangan.'
-                : 'Kelayakan usaha, data KTP, dan kekompakan tanggung renteng kelompok telah diverifikasi langsung di lapangan.';
+              const chips = isPrgVerif ? VERIF_STUDI_KASUS_PRG : VERIF_STUDI_KASUS_KLP;
+              const defTxt = isPrgVerif
+                ? 'Kelayakan usaha pribadi, data KTP, persetujuan pasangan/penjamin, dan fisik agunan telah diverifikasi langsung di lapangan.'
+                : 'Penilaian kelayakan usaha, data KTP, dan kemampuan bayar telah diverifikasi langsung per pribadi anggota di lapangan.';
               return `
                 <div>
-                  <label class="font-semibold text-slate-600">Catatan &amp; Temuan Survey Lapangan (Klik Contoh Studi Kasus ↓)</label>
-                  <textarea name="catatan" rows="2" required class="w-full px-3 py-2 rounded-xl border mt-0.5">${defTxt}</textarea>
+                  <label class="font-semibold text-slate-600">Catatan Umum Survey Lapangan (Klik Contoh Studi Kasus ↓)</label>
+                  <textarea name="catatan" rows="2" required class="w-full px-3 py-2 rounded-xl border mt-0.5">${escapeHtmlAttr(l.verifikasi?.catatan || defTxt)}</textarea>
                   <div class="flex flex-wrap gap-1 mt-1.5">
-                    ${chips.map((txt, idx) => `<button type="button" onclick="appendVerifCatatanStudiKasus(${isPrgCat}, ${idx})" class="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-purple-100 text-slate-700 hover:text-purple-900 border text-[9.5px] font-semibold text-left transition">+ Kasus ${idx+1}: ${txt.slice(0, 42)}…</button>`).join('')}
+                    ${chips.map((txt, idx) => `<button type="button" onclick="appendVerifCatatanStudiKasus(${isPrgVerif}, ${idx})" class="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-purple-100 text-slate-700 hover:text-purple-900 border text-[9.5px] font-semibold text-left transition">+ Kasus ${idx+1}: ${txt.slice(0, 42)}…</button>`).join('')}
                   </div>
                 </div>
               `;
@@ -8634,50 +8754,96 @@
         </form>
       `;
       openModal(
-        `Proses Verifikasi 5C & Kelayakan Anggota — ${g?.nama || ''}`,
+        `Verifikasi Kelayakan Per Pribadi Anggota — ${g?.nama || ''}`,
         body,
         `
           <button onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Batal</button>
-          <button onclick="submitVerifikasi('${loanId}', 'DITOLAK')" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Tolak Proposal</button>
-          <button onclick="submitVerifikasi('${loanId}', 'DISETUJUI_VERIFIKASI')" class="px-4 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold">Setujui & Terbitkan BAV</button>
+          <button onclick="submitVerifikasi('${loanId}', 'DITOLAK')" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Tolak Seluruh Proposal</button>
+          <button onclick="submitVerifikasi('${loanId}', 'DISETUJUI_VERIFIKASI')" class="px-4 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-extrabold shadow-sm">Simpan Penilaian Pribadi &amp; Terbitkan BAV</button>
         `,
-        'max-w-4xl'
+        'max-w-5xl'
       );
       calcVerifLive();
     }
 
     function calcVerifLive() {
-      let sumC = 0, cntC = 0;
-      document.querySelectorAll('#form-verif .v-c').forEach(i => { sumC += Number(i.value) || 0; cntC++; });
-      const avg = cntC ? Math.round(sumC / cntC) : 0;
-      const avgEl = document.getElementById('v-avg-skor');
-      if (avgEl) avgEl.textContent = avg;
-      const badgeEl = document.getElementById('v-avg-badge');
-      const rekSel = document.querySelector('#form-verif select[name="rekomendasi"]');
-      let lbl = 'Tidak Layak', cls = 'bg-rose-100 text-rose-800';
-      if (avg >= 85) { lbl = 'Sangat Layak'; cls = 'bg-emerald-100 text-emerald-800'; }
-      else if (avg >= 75) { lbl = 'Layak'; cls = 'bg-blue-100 text-blue-800'; }
-      else if (avg >= 65) { lbl = 'Layak Bersyarat'; cls = 'bg-amber-100 text-amber-900'; }
-      if (badgeEl) { badgeEl.textContent = lbl; badgeEl.className = `ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${cls}`; }
-      if (rekSel) rekSel.value = lbl;
+      let totPengajuan = 0, totAcc = 0, totAsrPlafon = 0, asrCnt = 0;
+      let accCount = 0, accSesuai = 0, accKurang = 0, accTambah = 0, ditolakCount = 0;
+      let sumAvgAcc = 0, sumAvgAll = 0, totalMembers = 0;
 
-      let totAcc = 0, totAsrPlafon = 0, asrCnt = 0;
-      document.querySelectorAll('#form-verif .v-acc').forEach(i => {
-        const idx = i.dataset.idx;
-        const val = parseRpInput(i.value);
+      document.querySelectorAll('#form-verif .v-acc').forEach(inp => {
+        totalMembers++;
+        const idx = inp.dataset.idx;
+        const pengajuan = Number(inp.dataset.pengajuan) || 0;
+        const val = parseRpInput(inp.value);
+        totPengajuan += pengajuan;
         totAcc += val;
+
+        const cVals = [1, 2, 3, 4, 5].map(k => Math.max(0, Math.min(100, Number(document.querySelector(`#form-verif .vm-c${k}[data-idx="${idx}"]`)?.value) || 0)));
+        const mAvg = Math.round(cVals.reduce((s, x) => s + x, 0) / 5);
+        const mAvgEl = document.getElementById(`vm-avg-${idx}`);
+        if (mAvgEl) mAvgEl.textContent = mAvg;
+        sumAvgAll += mAvg;
+
+        const meta = getMemberDecisionMeta(pengajuan, val);
+        const badgeEl = document.getElementById(`vm-status-badge-${idx}`);
+        const cardEl = document.getElementById(`vm-card-${idx}`);
+        if (badgeEl) {
+          badgeEl.textContent = meta.label;
+          badgeEl.className = `px-2.5 py-1 rounded-full border text-[10px] font-extrabold ${meta.cls}`;
+        }
+        if (cardEl) {
+          cardEl.className = `p-3 rounded-2xl border-2 transition ${meta.rowCls} space-y-2.5`;
+        }
+
+        if (meta.code === 'DITOLAK') {
+          ditolakCount++;
+        } else {
+          accCount++;
+          sumAvgAcc += mAvg;
+          if (meta.code === 'ACC_SESUAI') accSesuai++;
+          else if (meta.code === 'ACC_KURANG') accKurang++;
+          else if (meta.code === 'ACC_TAMBAH') accTambah++;
+        }
+
         const chk = document.querySelector(`#form-verif .v-asr-chk[data-idx="${idx}"]`);
         if (chk) {
+          if (val <= 0 && chk.checked) chk.checked = false;
+          chk.disabled = val <= 0;
           const lblSpan = chk.parentElement?.querySelector('span');
-          if (lblSpan) lblSpan.textContent = chk.checked ? 'ACC' : 'Tidak';
+          if (lblSpan) lblSpan.textContent = (chk.checked && val > 0) ? 'ACC' : 'Tidak';
           if (chk.parentElement) {
-            chk.parentElement.className = `inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border cursor-pointer select-none ${chk.checked ? 'bg-indigo-50 border-indigo-300 text-indigo-900' : 'bg-slate-50 border-slate-300 text-slate-500'}`;
+            chk.parentElement.className = `w-full inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl border cursor-pointer select-none ${(chk.checked && val > 0) ? 'bg-indigo-50 border-indigo-300 text-indigo-900' : 'bg-slate-50 border-slate-300 text-slate-500'}`;
           }
           if (chk.checked && val > 0) { totAsrPlafon += val; asrCnt++; }
         }
       });
+
+      const avg = accCount > 0 ? Math.round(sumAvgAcc / accCount) : (totalMembers > 0 ? Math.round(sumAvgAll / totalMembers) : 0);
+      const avgEl = document.getElementById('v-avg-skor');
+      if (avgEl) avgEl.textContent = avg;
+      const badgeEl = document.getElementById('v-avg-badge');
+      const rekSel = document.querySelector('#form-verif select[name="rekomendasi"]');
+      let lbl = 'Tidak Layak', cls = 'bg-rose-500/25 text-rose-200';
+      if (accCount === 0) { lbl = 'Tidak Layak'; cls = 'bg-rose-500/25 text-rose-200'; }
+      else if (avg >= 85) { lbl = 'Sangat Layak'; cls = 'bg-emerald-500/25 text-emerald-200'; }
+      else if (avg >= 75) { lbl = 'Layak'; cls = 'bg-blue-500/25 text-blue-200'; }
+      else if (avg >= 65) { lbl = 'Layak Bersyarat'; cls = 'bg-amber-500/25 text-amber-200'; }
+      if (badgeEl) { badgeEl.textContent = lbl; badgeEl.className = `px-2 py-0.5 rounded-full text-[9.5px] font-bold ${cls}`; }
+      if (rekSel) rekSel.value = lbl;
+
       const totEl = document.getElementById('v-tot-acc');
       if (totEl) totEl.textContent = formatRp(totAcc);
+      const diffEl = document.getElementById('v-diff-pengajuan');
+      if (diffEl) {
+        const diff = totAcc - totPengajuan;
+        diffEl.textContent = diff === 0 ? 'Sesuai total pengajuan' : (diff > 0 ? `Bertambah +${formatRp(diff)} dari pengajuan` : `Berkurang ${formatRp(diff)} dari pengajuan`);
+      }
+      if (document.getElementById('v-cnt-acc')) document.getElementById('v-cnt-acc').textContent = accCount;
+      if (document.getElementById('v-cnt-tolak')) document.getElementById('v-cnt-tolak').textContent = ditolakCount;
+      if (document.getElementById('v-breakdown-keputusan')) {
+        document.getElementById('v-breakdown-keputusan').textContent = `Sesuai: ${accSesuai} • Kurang: ${accKurang} • Tambah: ${accTambah}`;
+      }
       const cntEl = document.getElementById('v-asr-cnt');
       const plfEl = document.getElementById('v-asr-plafon');
       const prmEl = document.getElementById('v-asr-premi');
@@ -8692,8 +8858,8 @@
         if (totAcc > 0 && agVal > 0) {
           const pct = Math.round((agVal / totAcc) * 100);
           const statusTxt = pct >= 120 ? 'AMAN' : pct >= 100 ? 'CUKUP' : 'DI BAWAH PLAFON';
-          const cls = pct >= 120 ? 'bg-emerald-100 border-emerald-300 text-emerald-900' : pct >= 100 ? 'bg-amber-100 border-amber-300 text-amber-900' : 'bg-rose-100 border-rose-300 text-rose-900';
-          agCovEl.className = `px-2.5 py-1 rounded-full border text-[11px] font-extrabold ${cls}`;
+          const aCls = pct >= 120 ? 'bg-emerald-100 border-emerald-300 text-emerald-900' : pct >= 100 ? 'bg-amber-100 border-amber-300 text-amber-900' : 'bg-rose-100 border-rose-300 text-rose-900';
+          agCovEl.className = `px-2.5 py-1 rounded-full border text-[11px] font-extrabold ${aCls}`;
           agCovEl.textContent = `Rasio Agunan: ${pct}% (${statusTxt})`;
         } else {
           agCovEl.className = 'px-2.5 py-1 rounded-full bg-slate-100 border border-slate-300 text-[11px] font-bold text-slate-600';
@@ -8711,40 +8877,86 @@
       const g = APP_STATE.groups.find(x => x.id === loan.groupId);
       if (!loan) return;
 
-      const c1 = Number(fd.get('c1')) || 0;
-      const c2 = Number(fd.get('c2')) || 0;
-      const c3 = Number(fd.get('c3')) || 0;
-      const c4 = Number(fd.get('c4')) || 0;
-      const c5 = Number(fd.get('c5')) || 0;
-      const rataSkor = Math.round((c1 + c2 + c3 + c4 + c5) / 5);
-
       let totalAcc = 0;
+      let accCount = 0, accSesuai = 0, accKurang = 0, accTambah = 0, ditolakCount = 0;
+      const sumAccC = { c1: 0, c2: 0, c3: 0, c4: 0, c5: 0 };
+      const sumAllC = { c1: 0, c2: 0, c3: 0, c4: 0, c5: 0 };
+      let totalMems = 0;
       const maxUsiaAsr = Number(APP_STATE.insurance?.maxUsiaAsuransi ?? 60);
+
       document.querySelectorAll('#form-verif .v-acc').forEach(inp => {
+        totalMems++;
         const idx = Number(inp.dataset.idx);
-        const val = decision === 'DITOLAK' ? 0 : parseRpInput(inp.value);
+        const rec = loan.rincianAnggota[idx];
+        const pengajuan = Number(rec?.pengajuan ?? inp.dataset.pengajuan) || 0;
+        const val = decision === 'DITOLAK' ? 0 : Math.max(0, parseRpInput(inp.value));
         const chk = document.querySelector(`#form-verif .v-asr-chk[data-idx="${idx}"]`);
-        if (loan.rincianAnggota[idx]) {
-          loan.rincianAnggota[idx].disetujui = val;
+        const noteEl = document.querySelector(`#form-verif .vm-note[data-idx="${idx}"]`);
+
+        const mSkor = {};
+        let mSum = 0;
+        [1, 2, 3, 4, 5].forEach(k => {
+          const v = Math.max(0, Math.min(100, Number(document.querySelector(`#form-verif .vm-c${k}[data-idx="${idx}"]`)?.value) || 0));
+          mSkor[`c${k}`] = v;
+          mSum += v;
+          sumAllC[`c${k}`] += v;
+        });
+        const mRata = Math.round(mSum / 5);
+        const meta = getMemberDecisionMeta(pengajuan, val);
+
+        if (meta.code === 'DITOLAK') {
+          ditolakCount++;
+        } else {
+          accCount++;
+          [1, 2, 3, 4, 5].forEach(k => { sumAccC[`c${k}`] += mSkor[`c${k}`]; });
+          if (meta.code === 'ACC_SESUAI') accSesuai++;
+          else if (meta.code === 'ACC_KURANG') accKurang++;
+          else if (meta.code === 'ACC_TAMBAH') accTambah++;
+        }
+
+        if (rec) {
+          rec.disetujui = val;
+          rec.verifPribadi = {
+            skor: mSkor,
+            rataSkor: mRata,
+            keputusan: meta.code,
+            keputusanLabel: meta.label,
+            selisih: val - pengajuan,
+            catatan: (noteEl?.value || '').trim()
+          };
           if (chk) {
-            loan.rincianAnggota[idx].ikutAsuransi = decision === 'DITOLAK' ? false : !!chk.checked;
-            if (!chk.checked) {
+            const ikut = (decision === 'DITOLAK' || val <= 0) ? false : !!chk.checked;
+            rec.ikutAsuransi = ikut;
+            if (!ikut) {
               const usiaAttr = chk.dataset.usia;
-              loan.rincianAnggota[idx].alasanNonAsuransi = chk.dataset.overage === '1'
-                ? `Usia ${usiaAttr} th melebihi batas maks. ${maxUsiaAsr} th`
-                : 'Tidak diikutkan asuransi saat verifikasi';
+              rec.alasanNonAsuransi = val <= 0
+                ? 'Pinjaman pribadi tidak di-ACC saat verifikasi'
+                : (chk.dataset.overage === '1'
+                  ? `Usia ${usiaAttr} th melebihi batas maks. ${maxUsiaAsr} th`
+                  : 'Tidak diikutkan asuransi saat verifikasi');
             } else {
-              loan.rincianAnggota[idx].alasanNonAsuransi = '';
+              rec.alasanNonAsuransi = '';
             }
           }
         }
         totalAcc += val;
       });
 
-      if (decision === 'DISETUJUI_VERIFIKASI' && totalAcc <= 0) {
-        showToast('Total plafon disetujui harus lebih dari Rp 0!', 'error');
+      if (decision === 'DISETUJUI_VERIFIKASI' && (totalAcc <= 0 || accCount <= 0)) {
+        showToast('Minimal 1 anggota harus di-ACC (> Rp 0), atau klik Tolak Seluruh Proposal!', 'error');
         return;
       }
+
+      const denom = accCount > 0 ? accCount : Math.max(1, totalMems);
+      const srcC = accCount > 0 ? sumAccC : sumAllC;
+      const skor5C = {
+        c1: Math.round(srcC.c1 / denom),
+        c2: Math.round(srcC.c2 / denom),
+        c3: Math.round(srcC.c3 / denom),
+        c4: Math.round(srcC.c4 / denom),
+        c5: Math.round(srcC.c5 / denom)
+      };
+      const rataSkor = Math.round((skor5C.c1 + skor5C.c2 + skor5C.c3 + skor5C.c4 + skor5C.c5) / 5);
 
       const verifikatorNama = (fd.get('verifikator') || currentUser.displayName || '').trim();
       const ketuaTimNama = (fd.get('tim') || APP_STATE.settings.pejabat?.ketuaTV || verifikatorNama).trim();
@@ -8758,13 +8970,15 @@
       loan.status = decision;
       loan.verifikasi = {
         tgl: fd.get('tglVerif'),
+        modePenilaian: 'PER_PRIBADI_ANGGOTA',
         verifikator: verifikatorNama,
         verifikatorRole: currentUser?.jabatanLabel || getRoleMeta(currentUser?.role).label,
         verifikatorUsername: currentUser?.username || '',
         verifiedAt: nowTimestamp(),
         tim: ketuaTimNama,
-        skor5C: { c1, c2, c3, c4, c5 },
+        skor5C,
         rataSkor,
+        ringkasanAnggota: { totalDiajukan: totalMems, accCount, accSesuai, accKurang, accTambah, ditolakCount },
         rekomendasi: decision === 'DITOLAK' ? 'Tidak Layak' : fd.get('rekomendasi'),
         catatan: fd.get('catatan').trim()
       };
@@ -8790,9 +9004,12 @@
         }
       });
 
-      logAudit('Verifikasi 5C', decision === 'DITOLAK' ? 'Tolak Proposal' : 'Terbitkan BAV', `${loan.noBAV} (${g?.nama}) — Diverifikasi oleh: ${verifikatorNama}, Skor ${rataSkor}/100, Acc ${formatRp(loan.plafonDisetujui)}`);
+      const ringkasanTxt = `${accCount}/${totalMems} org ACC (${accSesuai} sesuai, ${accKurang} kurang, ${accTambah} tambah, ${ditolakCount} ditolak)`;
+      logAudit('Verifikasi Pribadi Anggota', decision === 'DITOLAK' ? 'Tolak Proposal' : 'Terbitkan BAV', `${loan.noBAV} (${g?.nama}) — Verifikator: ${verifikatorNama} | ${ringkasanTxt} | Total Acc ${formatRp(loan.plafonDisetujui)}`);
       saveState(); closeModal();
-      showToast(decision === 'DITOLAK' ? `Proposal ditolak (Verifikator: ${verifikatorNama}).` : `BAV ${loan.noBAV} terbit oleh ${verifikatorNama}! Siap dijadwalkan pencairan oleh Manager Operasional.`);
+      showToast(decision === 'DITOLAK'
+        ? `Proposal ditolak (Verifikator: ${verifikatorNama}).`
+        : `✓ BAV ${loan.noBAV} terbit! ${ringkasanTxt} — Total Acc ${formatRp(loan.plafonDisetujui)}.`);
       renderSidebar(); renderCurrentPage();
       triggerAutoWaEvent('hasilVerif', { loanId: loan.id, decision });
     }
@@ -9790,8 +10007,8 @@
       const grp = loan ? APP_STATE.groups.find(g => g.id === loan.groupId) : null;
       const an = loan ? analyzeLoan(loan) : null;
       const nextRow = an?.nextDue;
-      const defPokok = nextRow ? Math.max(0, nextRow.pokok - (nextRow.terbayarPokok || 0)) : 0;
-      const defJasa = nextRow ? Math.max(0, nextRow.jasa - (nextRow.terbayarJasa || 0)) : 0;
+      const defPokok = nextRow ? Math.max(0, nextRow.pokok - (nextRow.terbayarPokok || 0) - (nextRow.terhapusPokok || 0)) : 0;
+      const defJasa = nextRow ? Math.max(0, nextRow.jasa - (nextRow.terbayarJasa || 0) - (nextRow.terhapusJasa || 0)) : 0;
       const defDenda = an && an.hariTerlambat > 0 ? Math.round((defPokok + defJasa) * (APP_STATE.settings.dendaPerHariPersen / 100) * an.hariTerlambat) : 0;
 
       if (!legacyGroups.some(g => g.id === kasirState.selectedLegacyGroupId)) kasirState.selectedLegacyGroupId = legacyGroups[0]?.id || legacyGroupsAll[0]?.id || '';
@@ -10815,7 +11032,7 @@
 
       let rj = jasa;
       (loan.jadwal || []).forEach(r => {
-        const sisaJ = Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0));
+        const sisaJ = Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0) - (r.terhapusJasa || 0));
         if (rj > 0 && sisaJ > 0) {
           const pj = Math.min(rj, sisaJ);
           r.terbayarJasa = (r.terbayarJasa || 0) + pj;
@@ -10825,11 +11042,11 @@
 
       let rp = pokok;
       const tglSetor = fd.get('tglSetor') || todayISO();
-      const tunggakanRows = (loan.jadwal || []).filter(r => r.tglJatuhTempo <= tglSetor && Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0)) > 0);
-      const berjalanRows = (loan.jadwal || []).filter(r => r.tglJatuhTempo > tglSetor && Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0)) > 0);
+      const tunggakanRows = (loan.jadwal || []).filter(r => r.tglJatuhTempo <= tglSetor && Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0) - (r.terhapusPokok || 0)) > 0);
+      const berjalanRows = (loan.jadwal || []).filter(r => r.tglJatuhTempo > tglSetor && Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0) - (r.terhapusPokok || 0)) > 0);
 
       [...tunggakanRows, ...berjalanRows].forEach(r => {
-        const sisaP = Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0));
+        const sisaP = Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0) - (r.terhapusPokok || 0));
         if (rp > 0 && sisaP > 0) {
           const pp = Math.min(rp, sisaP);
           r.terbayarPokok = (r.terbayarPokok || 0) + pp;
@@ -10838,11 +11055,11 @@
       });
 
       (loan.jadwal || []).forEach(r => {
-        const sisaP = Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0));
-        const sisaJ = Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0));
+        const sisaP = Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0) - (r.terhapusPokok || 0));
+        const sisaJ = Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0) - (r.terhapusJasa || 0));
         r.status = (sisaP === 0 && sisaJ === 0) ? 'LUNAS' : 'BELUM';
       });
-      if (loan.jadwal.reduce((s, r) => s + (r.pokok - r.terbayarPokok), 0) <= 0) {
+      if (loan.jadwal.reduce((s, r) => s + Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0) - (r.terhapusPokok || 0)), 0) <= 0) {
         loan.status = 'LUNAS';
         if (isPeroranganLoan(loan, grp)) {
           if (loan.agunan && loan.agunan.status !== 'DIKEMBALIKAN') loan.agunan.status = 'SIAP_DIKEMBALIKAN';
@@ -11096,6 +11313,7 @@
                           <button type="button" onclick="previewKartuSetoranModal('${l.id}')" class="px-2 py-1 rounded-lg bg-amber-100 text-amber-900 font-semibold border border-amber-300 text-[11px]">Kartu</button>
                           <button type="button" onclick="openSuratPeringatanModal('${l.id}')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px]">SP 1–3</button>
                           ${canRestructure ? `<button type="button" onclick="openRestrukturModal('${l.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-[11px]">Restruktur</button>` : ''}
+                          ${currentUser?.role === 'direktur' ? `<button type="button" onclick="openHapusBukuModal('${l.id}')" title="Penghapusan Pinjaman (Hapus Buku / Mudharat — Khusus Direktur)" class="px-2 py-1 rounded-lg bg-rose-950 hover:bg-black text-rose-100 font-bold text-[10.5px]">Hapus Buku</button>` : ''}
                           ${canKasir ? `<button type="button" onclick="navigate('kasir','${l.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px]">Setor</button>` : ''}
                         </td>
                       </tr>`;
@@ -12880,7 +13098,7 @@
     // =========================================================================
     function renderOperasional(el) {
       const accAll = computeAccounting('ALL');
-      const list = APP_STATE.journals.filter(j => ['OPERASIONAL', 'BAYAR_HUTANG', 'MUTASI', 'TAMBAH_MODAL', 'PENDAPATAN_LAIN', 'ASET_TETAP', 'PENYESUAIAN', 'CKPN'].includes(j.type) && (globalFundFilter === 'ALL' || j.fund === globalFundFilter));
+      const list = APP_STATE.journals.filter(j => ['OPERASIONAL', 'BAYAR_HUTANG', 'MUTASI', 'TAMBAH_MODAL', 'PENDAPATAN_LAIN', 'ASET_TETAP', 'PENYESUAIAN', 'CKPN', 'HAPUS_BUKU', 'PEMULIHAN_HAPUS_BUKU'].includes(j.type) && (globalFundFilter === 'ALL' || j.fund === globalFundFilter));
 
       el.innerHTML = `
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5 text-xs">
@@ -12914,9 +13132,10 @@
                 ['hutang', '2. Bayar Hutang RTM/Klp'],
                 ['mutasi', '3. Mutasi Kas ↔ Bank'],
                 ['modal', '4. Modal & Jasa Giro'],
-                ['jurnal_umum', '5. Jurnal Penyesuaian (Memorial)']
+                ['jurnal_umum', '5. Jurnal Penyesuaian'],
+                ['hapus_buku', `6. Hapus Buku (${(APP_STATE.writeOffs || []).length})`]
               ].map(([id, lbl]) => `
-                <button type="button" onclick="oprActiveTab='${id}'; renderCurrentPage()" class="${id==='jurnal_umum'?'col-span-2 sm:col-span-2 xl:col-span-2':''} px-2.5 py-2 rounded-lg font-bold transition text-[11px] ${oprActiveTab===id?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-800'}">${lbl}</button>
+                <button type="button" onclick="oprActiveTab='${id}'; renderCurrentPage()" class="px-2.5 py-2 rounded-lg font-bold transition text-[11px] ${oprActiveTab===id ? (id==='hapus_buku' ? 'bg-rose-950 text-white shadow-sm' : 'bg-white text-slate-900 shadow-sm') : (id==='hapus_buku' ? 'text-rose-800 hover:bg-rose-50' : 'text-slate-500 hover:text-slate-800')}">${lbl}</button>
               `).join('')}
             </div>
 
@@ -13012,7 +13231,7 @@
                 </div>
                 <button type="submit" id="btn-submit-mem" class="w-full py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-bold transition">Posting Jurnal Penyesuaian (Balance)</button>
               </form>
-            `}
+            ` : renderHapusBukuPanelHTML()}
           </div>
 
           <div class="xl:col-span-7 bg-white rounded-2xl border shadow-sm overflow-hidden flex flex-col">
@@ -13040,6 +13259,620 @@
           </div>
         </div>
       `;
+    }
+
+    // =========================================================================
+    // 14B. ENGINE PENGHAPUSAN PINJAMAN (HAPUS BUKU / MUDHARAT — KHUSUS DIREKTUR)
+    //      • 3 Opsi Sumber Pembebanan (Laba Rugi, Cadangan Modal/MAD, Hutang RTM)
+    //      • Mendukung Hapus Buku Per Anggota (Sebagian) & Penuh (1 SPK / Eksisting)
+    //      • 100% Sinkron Neraca, Laba Rugi, BKU (Netral Kas), LPP 13 Desa, CaLK & Audit 6-Titik
+    // =========================================================================
+    const WRITE_OFF_MUDHARAT_CATEGORIES = [
+      'Sakit Menahun / Cacat Tetap (Tidak Mampu Bekerja)',
+      'Meninggal Dunia (Non-Asuransi & Ahli Waris Tidak Mampu)',
+      'Bencana Alam / Kebakaran / Kehilangan Total Aset Usaha',
+      'Usaha Bangkrut Total / Kemiskinan Ekstrem (Mudharat)',
+      'Keadaan Kahar Lainnya (Force Majeure — Keputusan MAD)'
+    ];
+
+    function isDirekturOnly(user = currentUser) {
+      return !!user && user.role === 'direktur';
+    }
+
+    function getWriteOffSourceLabel(code) {
+      return ({
+        'BEBAN_OPR': 'Beban Penghapusan Piutang (Laba Rugi)',
+        'CADANGAN_MODAL': 'Potong Cadangan Modal / Surplus Ditahan (MAD)',
+        'HUTANG_RTM': 'Subsidi Hutang Dana Sosial / RTM'
+      }[code] || code);
+    }
+
+    function renderHapusBukuPanelHTML() {
+      ensureV24Defaults();
+      const isDir = isDirekturOnly();
+      const wos = [...(APP_STATE.writeOffs || [])]
+        .filter(w => globalFundFilter === 'ALL' || w.sumberDana === globalFundFilter)
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const totPokokHapus = wos.reduce((s, w) => s + (Number(w.pokokHapus) || 0), 0);
+      const totPulih = wos.reduce((s, w) => s + (Number(w.totalPulih) || 0), 0);
+
+      return `
+        <div class="space-y-3.5">
+          <div class="p-3.5 rounded-xl bg-rose-950 text-white space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-[10px] font-extrabold uppercase text-amber-300">Penghapusan Pinjaman (Hapus Buku / Mudharat)</div>
+                <h3 class="font-extrabold text-sm mt-0.5">Khusus Kewenangan Direktur BUMDesma</h3>
+              </div>
+              <span class="px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-bold">${wos.length} BA</span>
+            </div>
+            <p class="text-[10.5px] text-rose-100 leading-relaxed">Digunakan apabila peminjam mengalami musibah/mudharat sehingga tidak mampu membayar. Tanpa mengubah Kas/Bank (BKU), langsung menjurnal seimbang ke Neraca, Laba Rugi/Cadangan/RTM, LPP 13 Desa &amp; CaLK (<b>6/6 Sinkron Balance Rp 0</b>).</p>
+            <div class="grid grid-cols-2 gap-2 pt-1 tabular-nums text-[11px]">
+              <div class="p-2 rounded-lg bg-white/10"><div class="text-[9.5px] text-rose-200">Total Pokok Hapus Buku</div><b class="text-amber-300">${formatRp(totPokokHapus)}</b></div>
+              <div class="p-2 rounded-lg bg-white/10"><div class="text-[9.5px] text-emerald-200">Total Pemulihan (Recovery)</div><b class="text-emerald-300">${formatRp(totPulih)}</b></div>
+            </div>
+            ${isDir ? `
+              <button type="button" onclick="openHapusBukuModal()" class="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs shadow transition flex items-center justify-center gap-1.5">
+                <i data-lucide="file-x-2" class="w-4 h-4"></i> + Proses Penghapusan Pinjaman Baru (Direktur)
+              </button>
+            ` : `
+              <div class="p-2 rounded-lg bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[10.5px] font-semibold">
+                🔒 Eksekusi penghapusan pinjaman hanya dapat dilakukan oleh akun <b>Direktur</b>. Anda dapat melihat arsip &amp; mencetak Berita Acara di bawah ini.
+              </div>
+            `}
+          </div>
+
+          <div class="border rounded-xl overflow-hidden bg-white">
+            <div class="px-3 py-2 bg-slate-50 border-b font-bold text-slate-800 flex items-center justify-between text-[11px]">
+              <span>Arsip Berita Acara Hapus Buku (${wos.length})</span>
+              <span class="text-[10px] text-slate-500">Extra-Comptable</span>
+            </div>
+            <div class="divide-y max-h-72 overflow-y-auto">
+              ${wos.length === 0 ? '<div class="p-5 text-center text-slate-400 text-[11px]">Belum ada data penghapusan pinjaman (hapus buku).</div>' :
+                wos.map(w => `
+                  <div class="p-3 space-y-1.5 text-[11px] hover:bg-rose-50/30">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0">
+                        <b class="text-slate-900">${escapeHtmlAttr(w.groupNama)}</b> ${fundBadge(w.sumberDana)}
+                        <div class="font-mono text-[9.5px] text-slate-500">${escapeHtmlAttr(w.noBA)} • ${formatDateID(w.date)}</div>
+                        ${w.memberNama ? `<div class="text-[10px] font-bold text-rose-800">Anggota: ${escapeHtmlAttr(w.memberNama)}</div>` : '<div class="text-[10px] text-slate-500">Hapus Buku Penuh</div>'}
+                      </div>
+                      <div class="text-right shrink-0 tabular-nums">
+                        <b class="text-rose-800">${formatRp(w.pokokHapus)}</b>
+                        ${w.totalPulih > 0 ? `<div class="text-[9.5px] font-bold text-emerald-700">Pulih: +${formatRp(w.totalPulih)}</div>` : ''}
+                      </div>
+                    </div>
+                    <div class="text-[10px] text-slate-600">${escapeHtmlAttr(w.kategoriMudharat)} • <b>${getWriteOffSourceLabel(w.sumberPembebanan)}</b></div>
+                    <div class="flex flex-wrap gap-1 pt-0.5">
+                      <button type="button" onclick="printBeritaAcaraHapusBukuA4('${w.id}')" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold">Cetak BA A4</button>
+                      ${isDir ? `<button type="button" onclick="openPemulihanHapusBukuModal('${w.id}')" class="px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-[10px] font-bold">+ Pemulihan</button>` : ''}
+                      ${isDir && (Number(w.totalPulih) || 0) <= 0 ? `<button type="button" onclick="voidHapusBuku('${w.id}')" class="px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 text-[10px] font-bold ml-auto">Batalkan / Void</button>` : ''}
+                    </div>
+                  </div>
+                `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openHapusBukuModal(preLoanId = '', preGroupId = '') {
+      if (!isDirekturOnly()) {
+        showToast('⛔ Akses ditolak! Penghapusan Pinjaman (Hapus Buku) khusus kewenangan Direktur.', 'error');
+        return;
+      }
+      ensureV24Defaults();
+      const accAll = computeAccounting('ALL');
+      const activeLoans = (APP_STATE.loans || []).filter(l => l.status === 'AKTIF' && analyzeLoan(l).sisaPokok > 0);
+      const defMode = preLoanId ? 'SPK' : (activeLoans.length > 0 ? 'SPK' : 'LEGACY');
+      const defLoanId = (preLoanId && activeLoans.some(l => l.id === preLoanId)) ? preLoanId : (activeLoans[0]?.id || '');
+      const nextNoBA = getNextJournalRefNo('BA-HPS', todayISO());
+
+      const body = `
+        <form id="form-hapus-buku" onsubmit="executeHapusBuku(event)" class="space-y-4 text-xs">
+          <div class="p-3.5 rounded-2xl bg-rose-950 text-white flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-[10px] font-extrabold uppercase text-amber-300">Otorisasi Khusus Direktur • Standar Akuntansi Hapus Buku</div>
+              <div class="text-sm font-extrabold mt-0.5">Formulir Penghapusan Pinjaman Karena Musibah / Mudharat</div>
+              <div class="text-[10.5px] text-rose-200 mt-0.5">Kas/Bank (BKU) tidak berubah. Piutang Neraca, LPP 13 Desa, LPP Anggota &amp; CaLK tersinkron 100% Balance Rp 0.</div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 font-extrabold text-[10px]">Direktur: ${escapeHtmlAttr(currentUser.displayName)}</span>
+          </div>
+
+          <!-- 1. PILIH TARGET PINJAMAN -->
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 p-3.5 rounded-xl bg-slate-50 border">
+            <div class="sm:col-span-4">
+              <label class="font-bold text-slate-700 block mb-1">Jenis Target Pinjaman *</label>
+              <select id="wo-target-mode" name="targetMode" onchange="onChangeHapusBukuMode(this.value)" class="w-full px-3 py-2 rounded-xl border bg-white font-bold">
+                <option value="SPK" ${defMode==='SPK'?'selected':''}>Pinjaman SPK Aktif (${activeLoans.length})</option>
+                <option value="LEGACY" ${defMode==='LEGACY'?'selected':''}>Portofolio Eksisting / Lama (Non-SPK)</option>
+              </select>
+            </div>
+
+            <div id="wo-spk-wrap" class="sm:col-span-8 ${defMode==='SPK'?'':'hidden'}">
+              <label class="font-bold text-slate-700 block mb-1">Pilih SPK Aktif *</label>
+              <select id="wo-loan-id" name="loanId" onchange="onChangeHapusBukuLoan(this.value)" class="w-full px-3 py-2 rounded-xl border bg-white font-bold">
+                ${activeLoans.length === 0 ? '<option value="">-- Tidak ada SPK Aktif --</option>' : activeLoans.map(l => {
+                  const g = APP_STATE.groups.find(x => x.id === l.groupId);
+                  const an = analyzeLoan(l);
+                  return `<option value="${l.id}" ${l.id===defLoanId?'selected':''}>${g?.nama || '-'} (Ds. ${g?.desa || '-'}) — ${l.noSPK || l.noBAV} | Sisa ${formatRp(an.sisaPokok)}</option>`;
+                }).join('')}
+              </select>
+            </div>
+
+            <div id="wo-legacy-wrap" class="sm:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-2 ${defMode==='LEGACY'?'':'hidden'}">
+              <div>
+                <label class="font-bold text-slate-700 block mb-1">Pilih Kelompok / Nasabah *</label>
+                <select name="legacyGroupId" class="w-full px-3 py-2 rounded-xl border bg-white font-bold">
+                  ${APP_STATE.groups.map(g => `<option value="${g.id}" ${g.id===preGroupId?'selected':''}>${g.nama} — Ds. ${g.desa}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="font-bold text-slate-700 block mb-1">Unit Sumber Dana *</label>
+                <select id="wo-legacy-fund" name="legacyFund" onchange="recalcHapusBukuPreview()" class="w-full px-3 py-2 rounded-xl border bg-white font-bold">
+                  <option value="DBM">Unit DBM (Piutang: ${formatRp(accAll.bal.PIUTANG_DBM)})</option>
+                  <option value="MODAL_DESA">Unit Dana LKD (Piutang: ${formatRp(accAll.bal.PIUTANG_DESA)})</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. LINGKUP PENGHAPUSAN (PER ANGGOTA / PENUH 1 SPK) -->
+          <div id="wo-member-scope-box" class="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200 space-y-2 ${defMode==='SPK'?'':'hidden'}"></div>
+
+          <!-- 3. NOMINAL, SUMBER PEMBEBANAN & DASAR KEPUTUSAN -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="font-bold text-rose-900 block mb-1">Nominal Pokok Dihapus Buku (Rp) *</label>
+              <input type="text" inputmode="numeric" id="wo-pokok" name="pokokHapus" value="0" required oninput="recalcHapusBukuPreview()" class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border-2 border-rose-400 bg-white font-extrabold text-rose-800 text-right text-sm" />
+              <div id="wo-max-hint" class="text-[10px] text-slate-500 mt-0.5">Maksimal sesuai sisa pokok berjalan.</div>
+            </div>
+            <div>
+              <label class="font-bold text-slate-700 block mb-1">Memo Jasa &amp; Denda Dibebaskan (Off-Balance / Rp)</label>
+              <input type="text" inputmode="numeric" id="wo-jasa-memo" name="jasaDihapusMemo" value="0" oninput="recalcHapusBukuPreview()" class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border bg-white font-bold text-amber-800 text-right" />
+              <div class="text-[10px] text-slate-500 mt-0.5">Dicatat sebagai memo pembebasan (tidak mendistorsi Laba Rugi karena asas kas).</div>
+            </div>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-indigo-50/50 border border-indigo-200 space-y-2">
+            <label class="font-extrabold text-indigo-950 block uppercase text-[11px]">Sumber Pembebanan Akuntansi (Pilih 1 dari 3 Opsi — 100% Balance) *</label>
+            <select id="wo-sumber" name="sumberPembebanan" onchange="recalcHapusBukuPreview()" class="w-full px-3 py-2 rounded-xl border border-indigo-300 bg-white font-bold text-slate-900">
+              <option value="BEBAN_OPR" selected>1. Beban Penghapusan Piutang / Mudharat — Masuk Laba Rugi (Standar Akuntansi)</option>
+              <option value="CADANGAN_MODAL">2. Potong Cadangan Modal / Surplus Ditahan — Keputusan MAD (Saldo: ${formatRp(accAll.bal.CADANGAN_MODAL)})</option>
+              <option value="HUTANG_RTM">3. Subsidi dari Hutang Dana Sosial / RTM — Kemanusiaan (Saldo Tersedia: ${formatRp(accAll.bal.HUTANG_RTM)})</option>
+            </select>
+            <div id="wo-journal-preview" class="p-2.5 rounded-xl bg-white border text-[11px] space-y-1"></div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div><label class="font-semibold text-slate-600 block mb-1">Tanggal Penghapusan *</label><input type="date" name="date" value="${todayISO()}" required class="w-full px-3 py-2 rounded-xl border bg-white font-semibold" /></div>
+            <div><label class="font-semibold text-slate-600 block mb-1">No. Berita Acara / SK *</label><input name="noBA" value="${nextNoBA}" required class="w-full px-3 py-2 rounded-xl border bg-white font-mono font-bold" /></div>
+            <div>
+              <label class="font-semibold text-slate-600 block mb-1">Dasar Keputusan *</label>
+              <select name="dasarKeputusan" class="w-full px-3 py-2 rounded-xl border bg-white font-semibold">
+                <option value="Rapat Pengurus Inti & Badan Pengawas">Rapat Pengurus Inti &amp; Badan Pengawas</option>
+                <option value="Keputusan Musyawarah Antar Desa (MAD)">Keputusan Musyawarah Antar Desa (MAD)</option>
+                <option value="Rekomendasi Kepala Desa & Tim Verifikasi">Rekomendasi Kepala Desa &amp; Tim Verifikasi</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="font-semibold text-slate-600 block mb-1">Kategori Sebab Mudharat *</label>
+              <select name="kategoriMudharat" class="w-full px-3 py-2 rounded-xl border bg-white font-semibold">
+                ${WRITE_OFF_MUDHARAT_CATEGORIES.map(c => `<option>${c}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="font-semibold text-slate-600 block mb-1">Uraian Kronologi &amp; Verifikasi Lapangan *</label>
+              <textarea name="uraian" rows="2" required placeholder="Jelaskan kondisi riil ketidakmampuan bayar / mudharat hasil kunjungan lapangan..." class="w-full px-3 py-2 rounded-xl border bg-white"></textarea>
+            </div>
+          </div>
+        </form>
+      `;
+
+      openModal(
+        '<i data-lucide="file-x-2" class="w-4 h-4 text-rose-400"></i> Penghapusan Pinjaman (Hapus Buku / Mudharat — Khusus Direktur)',
+        body,
+        `
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Batal</button>
+          <button type="button" id="wo-submit-btn" onclick="document.getElementById('form-hapus-buku')?.requestSubmit()" class="px-5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-extrabold shadow-sm">Eksekusi Hapus Buku &amp; Cetak BA (A4)</button>
+        `,
+        'max-w-3xl'
+      );
+      if (defMode === 'SPK' && defLoanId) onChangeHapusBukuLoan(defLoanId);
+      else recalcHapusBukuPreview();
+    }
+
+    function onChangeHapusBukuMode(mode) {
+      const spkWrap = document.getElementById('wo-spk-wrap');
+      const legWrap = document.getElementById('wo-legacy-wrap');
+      const memBox = document.getElementById('wo-member-scope-box');
+      if (spkWrap) spkWrap.classList.toggle('hidden', mode !== 'SPK');
+      if (legWrap) legWrap.classList.toggle('hidden', mode !== 'LEGACY');
+      if (memBox) memBox.classList.toggle('hidden', mode !== 'SPK');
+      if (mode === 'SPK') {
+        const lid = document.getElementById('wo-loan-id')?.value || '';
+        if (lid) onChangeHapusBukuLoan(lid);
+      } else {
+        const hint = document.getElementById('wo-max-hint');
+        if (hint) hint.textContent = 'Pastikan nominal tidak melebihi saldo Piutang unit dana terkait di Neraca.';
+        recalcHapusBukuPreview();
+      }
+    }
+
+    function onChangeHapusBukuLoan(loanId) {
+      const box = document.getElementById('wo-member-scope-box');
+      const l = APP_STATE.loans.find(x => x.id === loanId);
+      if (!l || !box) return;
+      const an = analyzeLoan(l);
+      const sisaJasaAll = (l.jadwal || []).reduce((s, r) => s + Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0) - (r.terhapusJasa || 0)), 0);
+      const activeMems = (l.rincianAnggota || [])
+        .map((r, idx) => ({ r, idx }))
+        .filter(x => (Number(x.r.disetujui) || 0) > 0 && !x.r.statusHapusBuku);
+      const totPlaf = activeMems.reduce((s, x) => s + (Number(x.r.disetujui) || 0), 0) || Number(l.plafonDisetujui) || 1;
+
+      box.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="font-extrabold text-amber-950 text-[11px] uppercase">Pilih Lingkup Penghapusan SPK ${l.noSPK || l.noBAV}</div>
+            <div class="text-[10px] text-amber-800">Sisa Pokok SPK: <b>${formatRp(an.sisaPokok)}</b> • Sisa Jasa Jadwal: <b>${formatRp(sisaJasaAll)}</b> (${an.kolek})</div>
+          </div>
+          <select id="wo-member-idx" name="memberIdx" onchange="onSelectHapusBukuMember('${l.id}', this.value)" class="px-3 py-1.5 rounded-xl border border-amber-300 bg-white font-bold text-xs">
+            <option value="FULL">Hapus Buku Penuh 1 SPK (${formatRp(an.sisaPokok)})</option>
+            ${activeMems.map(({ r, idx }) => {
+              const estSisa = Math.min(an.sisaPokok, Math.round(((Number(r.disetujui) || 0) / totPlaf) * an.sisaPokok));
+              return `<option value="${idx}">Per Anggota: ${escapeHtmlAttr(r.nama)} (Est. Sisa ${formatRp(estSisa)})</option>`;
+            }).join('')}
+          </select>
+        </div>
+      `;
+      const pEl = document.getElementById('wo-pokok');
+      const jEl = document.getElementById('wo-jasa-memo');
+      const hint = document.getElementById('wo-max-hint');
+      if (pEl) pEl.value = formatRibuan(an.sisaPokok);
+      if (jEl) jEl.value = formatRibuan(sisaJasaAll);
+      if (hint) hint.textContent = `Maksimal sisa pokok SPK ini: ${formatRp(an.sisaPokok)}.`;
+      recalcHapusBukuPreview();
+    }
+
+    function onSelectHapusBukuMember(loanId, val) {
+      const l = APP_STATE.loans.find(x => x.id === loanId);
+      if (!l) return;
+      const an = analyzeLoan(l);
+      const sisaJasaAll = (l.jadwal || []).reduce((s, r) => s + Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0) - (r.terhapusJasa || 0)), 0);
+      const pEl = document.getElementById('wo-pokok');
+      const jEl = document.getElementById('wo-jasa-memo');
+      if (val === 'FULL') {
+        if (pEl) pEl.value = formatRibuan(an.sisaPokok);
+        if (jEl) jEl.value = formatRibuan(sisaJasaAll);
+      } else {
+        const idx = Number(val);
+        const rec = l.rincianAnggota?.[idx];
+        const activeMems = (l.rincianAnggota || []).filter(x => (Number(x.disetujui) || 0) > 0 && !x.statusHapusBuku);
+        const totPlaf = activeMems.reduce((s, x) => s + (Number(x.disetujui) || 0), 0) || Number(l.plafonDisetujui) || 1;
+        const prop = (Number(rec?.disetujui) || 0) / totPlaf;
+        const estP = Math.min(an.sisaPokok, Math.round(prop * an.sisaPokok));
+        const estJ = Math.min(sisaJasaAll, Math.round(prop * sisaJasaAll));
+        if (pEl) pEl.value = formatRibuan(estP);
+        if (jEl) jEl.value = formatRibuan(estJ);
+      }
+      recalcHapusBukuPreview();
+    }
+
+    function recalcHapusBukuPreview() {
+      const prev = document.getElementById('wo-journal-preview');
+      const btn = document.getElementById('wo-submit-btn');
+      if (!prev) return;
+      const mode = document.getElementById('wo-target-mode')?.value || 'SPK';
+      const l = mode === 'SPK' ? APP_STATE.loans.find(x => x.id === document.getElementById('wo-loan-id')?.value) : null;
+      const fund = mode === 'SPK' ? (l?.sumberDana || 'DBM') : (document.getElementById('wo-legacy-fund')?.value || 'DBM');
+      const sumber = document.getElementById('wo-sumber')?.value || 'BEBAN_OPR';
+      const nom = parseRpInput(document.getElementById('wo-pokok')?.value);
+      const accAll = computeAccounting('ALL');
+
+      let warn = '';
+      if (nom <= 0) warn = 'Masukkan nominal pokok penghapusan > Rp 0.';
+      else if (mode === 'SPK' && l && nom > analyzeLoan(l).sisaPokok) warn = `Nominal melebihi sisa pokok SPK (${formatRp(analyzeLoan(l).sisaPokok)})!`;
+      else if (sumber === 'HUTANG_RTM' && nom > accAll.bal.HUTANG_RTM) warn = `Saldo Hutang Dana Sosial/RTM (${formatRp(accAll.bal.HUTANG_RTM)}) tidak mencukupi! Pilih Beban Laba Rugi atau Cadangan Modal.`;
+      else if (fund === 'DBM' && nom > accAll.bal.PIUTANG_DBM) warn = `Nominal melebihi total Piutang DBM di Neraca (${formatRp(accAll.bal.PIUTANG_DBM)})!`;
+      else if (fund === 'MODAL_DESA' && nom > accAll.bal.PIUTANG_DESA) warn = `Nominal melebihi total Piutang LKD di Neraca (${formatRp(accAll.bal.PIUTANG_DESA)})!`;
+
+      const drLabel = getWriteOffSourceLabel(sumber);
+      const crLabel = fund === 'DBM' ? 'Piutang Pinjaman DBM (1.3.1)' : 'Piutang Pinjaman Dana LKD (1.3.2)';
+      prev.innerHTML = `
+        <div class="font-bold text-slate-700">Live Preview Jurnal Double-Entry (Kas/Bank BKU Tidak Berubah):</div>
+        <div class="flex justify-between text-rose-800"><span>(Debit) ${drLabel}</span><b class="tabular-nums">${formatRp(nom)}</b></div>
+        <div class="flex justify-between text-slate-700 pl-3"><span>(Kredit) ${crLabel}</span><b class="tabular-nums">${formatRp(nom)}</b></div>
+        ${warn ? `<div class="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 font-bold mt-1">⛔ ${warn}</div>` : `<div class="text-emerald-700 font-bold text-[10.5px]">✓ Neraca Balance Rp 0 • Piutang Neraca = LPP 13 Desa (6/6 Sinkron)</div>`}
+      `;
+      if (btn) btn.disabled = !!warn;
+    }
+
+    function executeHapusBuku(e) {
+      if (e) e.preventDefault();
+      if (!isDirekturOnly()) { showToast('⛔ Khusus kewenangan Direktur!', 'error'); return; }
+      ensureV24Defaults();
+      const f = document.getElementById('form-hapus-buku');
+      if (!f || !f.reportValidity()) return;
+      const fd = new FormData(f);
+      const date = fd.get('date') || todayISO();
+      if (guardPeriodLock(date, 'Penghapusan Pinjaman (Hapus Buku)')) return;
+
+      const targetMode = fd.get('targetMode') || 'SPK';
+      const sumberPembebanan = fd.get('sumberPembebanan') || 'BEBAN_OPR';
+      const pokokHapus = parseRpInput(fd.get('pokokHapus'));
+      const jasaDihapusMemo = parseRpInput(fd.get('jasaDihapusMemo'));
+      const noBA = (fd.get('noBA') || '').trim();
+      const dasarKeputusan = fd.get('dasarKeputusan') || 'Rapat Pengurus Inti & Badan Pengawas';
+      const kategoriMudharat = fd.get('kategoriMudharat') || WRITE_OFF_MUDHARAT_CATEGORIES[0];
+      const uraian = (fd.get('uraian') || '').trim();
+
+      if (pokokHapus <= 0) { showToast('Nominal pokok yang dihapus harus lebih dari Rp 0!', 'error'); return; }
+
+      const accAll = computeAccounting('ALL');
+      if (sumberPembebanan === 'HUTANG_RTM' && pokokHapus > accAll.bal.HUTANG_RTM) {
+        showToast(`Saldo Hutang Dana Sosial/RTM (${formatRp(accAll.bal.HUTANG_RTM)}) tidak cukup!`, 'error');
+        return;
+      }
+
+      let loan = null, grp = null, sumberDana = 'DBM', memberIdx = null, memberNama = '', memberNik = '';
+      let prevSnapshot = null;
+
+      if (targetMode === 'SPK') {
+        loan = APP_STATE.loans.find(x => x.id === fd.get('loanId'));
+        if (!loan) { showToast('SPK tidak ditemukan!', 'error'); return; }
+        grp = APP_STATE.groups.find(x => x.id === loan.groupId);
+        sumberDana = loan.sumberDana;
+        const an = analyzeLoan(loan);
+        if (pokokHapus > an.sisaPokok) { showToast(`Nominal melebihi sisa pokok SPK (${formatRp(an.sisaPokok)})!`, 'error'); return; }
+
+        // Simpan snapshot mendalam agar Void / Pembatalan bisa memulihkan 100% utuh
+        prevSnapshot = {
+          status: loan.status,
+          jadwal: JSON.parse(JSON.stringify(loan.jadwal || [])),
+          rincianAnggota: JSON.parse(JSON.stringify(loan.rincianAnggota || []))
+        };
+
+        const rawMIdx = fd.get('memberIdx');
+        if (rawMIdx && rawMIdx !== 'FULL') {
+          memberIdx = Number(rawMIdx);
+          const mRec = loan.rincianAnggota?.[memberIdx];
+          if (mRec) {
+            memberNama = mRec.nama || '';
+            memberNik = mRec.nik || '';
+            mRec.hapusBukuPokok = (Number(mRec.hapusBukuPokok) || 0) + pokokHapus;
+            mRec.statusHapusBuku = true;
+            mRec.tglHapusBuku = date;
+            mRec.alasanHapusBuku = `${kategoriMudharat}: ${uraian}`;
+          }
+        } else {
+          // Penuh 1 SPK: tandai seluruh anggota aktif sebagai hapus buku
+          (loan.rincianAnggota || []).forEach(r => {
+            if ((Number(r.disetujui) || 0) > 0 && !r.statusHapusBuku) {
+              r.statusHapusBuku = true;
+              r.tglHapusBuku = date;
+              r.alasanHapusBuku = `${kategoriMudharat}: ${uraian}`;
+            }
+          });
+        }
+
+        // Kurangi jadwal angsuran yang masih tersisa (proporsional jika sebagian, penuh jika lunas hapus)
+        const unpaidRows = (loan.jadwal || []).filter(r => Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0) - (r.terhapusPokok || 0)) > 0);
+        if (pokokHapus >= an.sisaPokok) {
+          (loan.jadwal || []).forEach(r => {
+            const sp = Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0) - (r.terhapusPokok || 0));
+            const sj = Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0) - (r.terhapusJasa || 0));
+            if (sp > 0) r.terhapusPokok = (Number(r.terhapusPokok) || 0) + sp;
+            if (sj > 0) r.terhapusJasa = (Number(r.terhapusJasa) || 0) + sj;
+            if (sp > 0 || sj > 0) r.status = 'HAPUS_BUKU';
+          });
+          loan.status = 'HAPUS_BUKU';
+        } else if (unpaidRows.length > 0) {
+          // Kurangi secara proporsional pada baris-baris yang belum terbayar agar cicilan bulanan anggota tersisa ikut turun adil!
+          let remP = pokokHapus;
+          const totalUnpaidP = unpaidRows.reduce((s, r) => s + Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0) - (r.terhapusPokok || 0)), 0) || 1;
+          unpaidRows.forEach((r, i) => {
+            const sp = Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0) - (r.terhapusPokok || 0));
+            const cutP = i === unpaidRows.length - 1 ? Math.min(sp, remP) : Math.min(sp, Math.round((sp / totalUnpaidP) * pokokHapus));
+            if (cutP > 0) { r.terhapusPokok = (Number(r.terhapusPokok) || 0) + cutP; remP -= cutP; }
+          });
+          if (remP > 0) {
+            for (const r of unpaidRows) {
+              const sp = Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0) - (r.terhapusPokok || 0));
+              const add = Math.min(sp, remP);
+              if (add > 0) { r.terhapusPokok = (Number(r.terhapusPokok) || 0) + add; remP -= add; }
+              if (remP <= 0) break;
+            }
+          }
+          if (jasaDihapusMemo > 0) {
+            let remJ = jasaDihapusMemo;
+            const unpaidJRows = (loan.jadwal || []).filter(r => Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0) - (r.terhapusJasa || 0)) > 0);
+            const totUnpaidJ = unpaidJRows.reduce((s, r) => s + Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0) - (r.terhapusJasa || 0)), 0) || 1;
+            unpaidJRows.forEach((r, i) => {
+              const sj = Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0) - (r.terhapusJasa || 0));
+              const cutJ = i === unpaidJRows.length - 1 ? Math.min(sj, remJ) : Math.min(sj, Math.round((sj / totUnpaidJ) * jasaDihapusMemo));
+              if (cutJ > 0) { r.terhapusJasa = (Number(r.terhapusJasa) || 0) + cutJ; remJ -= cutJ; }
+            });
+          }
+          if (analyzeLoan(loan).sisaPokok <= 0) loan.status = 'HAPUS_BUKU';
+        }
+      } else {
+        grp = APP_STATE.groups.find(x => x.id === fd.get('legacyGroupId'));
+        sumberDana = fd.get('legacyFund') || 'DBM';
+        if (sumberDana === 'DBM' && pokokHapus > accAll.bal.PIUTANG_DBM) { showToast('Nominal melebihi saldo Piutang DBM!', 'error'); return; }
+        if (sumberDana === 'MODAL_DESA' && pokokHapus > accAll.bal.PIUTANG_DESA) { showToast('Nominal melebihi saldo Piutang LKD!', 'error'); return; }
+      }
+
+      const woId = uid('WO');
+      const piutAcc = sumberDana === 'DBM' ? 'PIUTANG_DBM' : 'PIUTANG_DESA';
+      const drLine = sumberPembebanan === 'BEBAN_OPR'
+        ? { account: 'BEBAN_OPR', debit: pokokHapus, credit: 0, category: 'Beban Penghapusan Piutang / Mudharat' }
+        : { account: sumberPembebanan, debit: pokokHapus, credit: 0 };
+
+      const woRec = {
+        id: woId,
+        date,
+        noBA,
+        targetMode,
+        loanId: loan ? loan.id : '',
+        noSPK: loan ? (loan.noSPK || loan.noBAV || '-') : 'PORTOFOLIO-EKSISTING',
+        groupId: grp?.id || '',
+        groupNama: grp?.nama || '-',
+        desa: grp?.desa || '-',
+        sumberDana,
+        memberIdx,
+        memberNama,
+        memberNik,
+        pokokHapus,
+        jasaDihapusMemo,
+        sumberPembebanan,
+        dasarKeputusan,
+        kategoriMudharat,
+        uraian,
+        disetujuiOleh: currentUser.displayName,
+        createdAt: nowTimestamp(),
+        totalPulih: 0,
+        recoveries: [],
+        prevSnapshot
+      };
+      APP_STATE.writeOffs.push(woRec);
+
+      addJournalEntry({
+        date,
+        refNo: noBA,
+        fund: sumberDana,
+        type: 'HAPUS_BUKU',
+        refId: woId,
+        category: sumberPembebanan === 'BEBAN_OPR' ? 'Beban Penghapusan Piutang / Mudharat' : getWriteOffSourceLabel(sumberPembebanan),
+        desc: `Penghapusan Pinjaman (Hapus Buku / Mudharat) — ${grp?.nama || '-'}${memberNama ? ' [Anggota: ' + memberNama + ']' : ''} (${kategoriMudharat})`,
+        lines: [drLine, { account: piutAcc, debit: 0, credit: pokokHapus }]
+      });
+
+      logAudit('Penghapusan Pinjaman', 'Eksekusi Hapus Buku', `${noBA} — ${grp?.nama || '-'}${memberNama ? ' (' + memberNama + ')' : ''} Pokok ${formatRp(pokokHapus)} via ${getWriteOffSourceLabel(sumberPembebanan)} oleh Direktur ${currentUser.displayName}`);
+      saveState();
+      closeModal();
+      showToast(`✓ Penghapusan pinjaman ${formatRp(pokokHapus)} berhasil diposting! Neraca, LPP & CaLK 100% Balance & Sinkron.`);
+      renderSidebar();
+      renderCurrentPage();
+      printBeritaAcaraHapusBukuA4(woId);
+    }
+
+    function openPemulihanHapusBukuModal(woId) {
+      if (!isDirekturOnly()) { showToast('⛔ Khusus kewenangan Direktur!', 'error'); return; }
+      const w = (APP_STATE.writeOffs || []).find(x => x.id === woId);
+      if (!w) return;
+      const sisaExtra = Math.max(0, (Number(w.pokokHapus) || 0) - (Number(w.totalPulih) || 0));
+      const body = `
+        <form id="form-recovery-wo" onsubmit="executePemulihanHapusBuku(event, '${woId}')" class="space-y-3 text-xs">
+          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950">
+            <b>Pemulihan Piutang Hapus Buku (Recovery)</b> — ${escapeHtmlAttr(w.groupNama)}${w.memberNama ? ` (${escapeHtmlAttr(w.memberNama)})` : ''} • No. BA: <b>${w.noBA}</b><br/>
+            Pokok Hapus Buku: <b>${formatRp(w.pokokHapus)}</b> • Sudah Pulih: <b>${formatRp(w.totalPulih || 0)}</b> • Sisa Catatan Extra-Comptable: <b>${formatRp(sisaExtra)}</b><br/>
+            <span class="text-[10.5px]">Jurnal otomatis: <b>Debit Kas/Bank (Masuk BKU/Bank) / Kredit Pendapatan Lain-Lain (Pemulihan Hapus Buku)</b>.</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="font-semibold text-slate-600 block mb-1">Tanggal Terima Setoran *</label><input type="date" name="date" value="${todayISO()}" required class="w-full px-3 py-2 rounded-xl border" /></div>
+            <div><label class="font-semibold text-slate-600 block mb-1">Metode Penerimaan *</label><select name="metode" class="w-full px-3 py-2 rounded-xl border bg-white font-bold"><option value="TUNAI">Kas Tunai (BKU)</option><option value="BANK">Transfer Bank</option></select></div>
+            <div><label class="font-semibold text-slate-600 block mb-1">Nominal Pemulihan (Rp) *</label><input type="text" inputmode="numeric" name="nominal" value="${formatRibuan(sisaExtra)}" required class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border font-extrabold text-emerald-800 text-right" /></div>
+            <div><label class="font-semibold text-slate-600 block mb-1">Penyetor / Ahli Waris *</label><input name="penyetor" value="${escapeHtmlAttr(w.memberNama || w.groupNama)}" required class="w-full px-3 py-2 rounded-xl border" /></div>
+          </div>
+          <div><label class="font-semibold text-slate-600 block mb-1">Keterangan *</label><input name="ket" value="Setoran sukarela pemulihan piutang hapus buku (${w.noBA})" required class="w-full px-3 py-2 rounded-xl border" /></div>
+        </form>
+      `;
+      openModal(
+        'Pemulihan Piutang Hapus Buku (Recovery — Khusus Direktur)',
+        body,
+        `<button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Batal</button>
+         <button type="button" onclick="document.getElementById('form-recovery-wo')?.requestSubmit()" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold">Simpan Pemulihan &amp; Masuk BKU</button>`,
+        'max-w-xl'
+      );
+    }
+
+    function executePemulihanHapusBuku(e, woId) {
+      if (e) e.preventDefault();
+      if (!isDirekturOnly()) return;
+      const w = (APP_STATE.writeOffs || []).find(x => x.id === woId);
+      if (!w) return;
+      const fd = new FormData(document.getElementById('form-recovery-wo'));
+      const date = fd.get('date') || todayISO();
+      if (guardPeriodLock(date, 'Pemulihan Hapus Buku')) return;
+      const nom = parseRpInput(fd.get('nominal'));
+      if (nom <= 0) { showToast('Nominal pemulihan harus > Rp 0!', 'error'); return; }
+      const metode = fd.get('metode') || 'TUNAI';
+      const accTerima = metode === 'TUNAI'
+        ? (w.sumberDana === 'DBM' ? 'KAS_DBM' : 'KAS_DESA')
+        : (w.sumberDana === 'DBM' ? 'BANK_DBM' : 'BANK_DESA');
+      const refNo = getNextJournalRefNo('RCV', date);
+      const recId = uid('RCV');
+
+      w.recoveries = w.recoveries || [];
+      w.recoveries.push({ id: recId, date, refNo, nominal: nom, metode, penyetor: (fd.get('penyetor') || '').trim(), ket: (fd.get('ket') || '').trim() });
+      w.totalPulih = (Number(w.totalPulih) || 0) + nom;
+
+      addJournalEntry({
+        date, refNo, fund: w.sumberDana, type: 'PEMULIHAN_HAPUS_BUKU', refId: recId,
+        desc: `Pemulihan Piutang Hapus Buku (${w.noBA}) — ${w.groupNama}${w.memberNama ? ' [' + w.memberNama + ']' : ''}: ${fd.get('ket')}`,
+        lines: [{ account: accTerima, debit: nom, credit: 0 }, { account: 'PEND_LAIN', debit: 0, credit: nom }]
+      });
+      logAudit('Pemulihan Hapus Buku', 'Terima Recovery', `${refNo} (${w.groupNama}) +${formatRp(nom)} (${metode}) masuk Pendapatan Lain-lain`);
+      saveState(); closeModal();
+      showToast(`✓ Pemulihan piutang ${formatRp(nom)} berhasil dicatat & masuk BKU/Bank + Laba Rugi!`);
+      renderCurrentPage();
+    }
+
+    function voidHapusBuku(woId) {
+      if (!isDirekturOnly()) { showToast('⛔ Khusus kewenangan Direktur!', 'error'); return; }
+      const w = (APP_STATE.writeOffs || []).find(x => x.id === woId);
+      if (!w) return;
+      if ((Number(w.totalPulih) || 0) > 0) { showToast('Tidak bisa membatalkan Hapus Buku yang sudah memiliki setoran pemulihan!', 'error'); return; }
+      if (guardPeriodLock(w.date, 'Pembatalan Hapus Buku')) return;
+      askConfirm(
+        'Batalkan / Void Penghapusan Pinjaman?',
+        `Berita Acara ${w.noBA} (${w.groupNama} — ${formatRp(w.pokokHapus)}) akan dibatalkan atomik, jadwal pinjaman dikembalikan ke kondisi sebelumnya, dan jurnal penghapusan dihapus (Neraca tetap Balance 100%).`,
+        () => {
+          if (w.loanId && w.prevSnapshot) {
+            const loan = APP_STATE.loans.find(x => x.id === w.loanId);
+            if (loan) {
+              loan.status = w.prevSnapshot.status;
+              loan.jadwal = JSON.parse(JSON.stringify(w.prevSnapshot.jadwal || []));
+              loan.rincianAnggota = JSON.parse(JSON.stringify(w.prevSnapshot.rincianAnggota || []));
+            }
+          }
+          APP_STATE.writeOffs = (APP_STATE.writeOffs || []).filter(x => x.id !== woId);
+          APP_STATE.journals = (APP_STATE.journals || []).filter(j => !(j.type === 'HAPUS_BUKU' && j.refId === woId));
+          logAudit('Penghapusan Pinjaman', 'VOID Hapus Buku', `Membatalkan ${w.noBA} (${w.groupNama}) sebesar ${formatRp(w.pokokHapus)} — saldo piutang dipulihkan`);
+          saveState();
+          showToast(`Penghapusan pinjaman ${w.noBA} berhasil dibatalkan & saldo dikembalikan!`, 'warning');
+          renderSidebar();
+          renderCurrentPage();
+        }
+      );
+    }
+
+    function printBeritaAcaraHapusBukuA4(woId) {
+      const w = (APP_STATE.writeOffs || []).find(x => x.id === woId);
+      if (!w) return;
+      const p = APP_STATE.settings.pejabat || {};
+      const html = `
+        <p style="text-align:justify;margin-bottom:8px;">Pada hari ini <b>${formatHariID(w.date)}</b>, tanggal <b>${formatDateLongID(w.date)}</b>, berdasarkan hasil pemeriksaan lapangan dan <b>${w.dasarKeputusan}</b>, dengan ini ditetapkan <b>Penghapusan Buku (Write-Off) Piutang Pinjaman Karena Musibah / Mudharat</b> dengan rincian sebagai berikut:</p>
+        <table class="print-table" style="font-size:10.5px;">
+          <tr><th style="width:32%;">Nomor Berita Acara / SK</th><td><b>${w.noBA}</b></td><th>Tanggal Efektif</th><td>${formatDateLongID(w.date)}</td></tr>
+          <tr><th>Kelompok / Nasabah</th><td><b>${w.groupNama}</b> (Desa ${w.desa})</td><th>Unit Dana</th><td>${fundLabel(w.sumberDana)}</td></tr>
+          <tr><th>No. SPK / Referensi</th><td>${w.noSPK || '-'}</td><th>Lingkup Hapus Buku</th><td><b>${w.memberNama ? `Per Anggota: ${w.memberNama} (NIK: ${w.memberNik || '-'})` : 'Hapus Buku Penuh'}</b></td></tr>
+          <tr><th>Kategori Mudharat</th><td colspan="3"><b>${w.kategoriMudharat}</b></td></tr>
+          <tr><th>Nominal Pokok Dihapus Buku</th><td><b style="font-size:12px;color:#9f1239;">${formatRp(w.pokokHapus)}</b><br/><i>(${terbilangRupiah(w.pokokHapus)})</i></td><th>Memo Jasa Dibebaskan</th><td>${formatRp(w.jasaDihapusMemo || 0)}<br/><span style="font-size:9px;">(Off-Balance / Asas Kas)</span></td></tr>
+          <tr><th>Sumber Pembebanan Akuntansi</th><td colspan="3"><b>${getWriteOffSourceLabel(w.sumberPembebanan)}</b> (Jurnal: Debit ${getWriteOffSourceLabel(w.sumberPembebanan)} / Kredit Piutang ${w.sumberDana} — Kas/Bank BKU Rp 0)</td></tr>
+          <tr><th>Kronologi &amp; Pertimbangan</th><td colspan="3">${nl2brSafe(w.uraian)}</td></tr>
+        </table>
+        <p style="text-align:justify;margin-top:8px;">Penghapusan ini bersifat <b>Hapus Buku (Extra-Comptable)</b> guna menyajikan laporan posisi keuangan (Neraca) dan Laporan Perkembangan Perguliran (LPP) secara wajar sesuai standar akuntansi BUMDesma LKD (Kepmendesa PDTT No. 136/2022). Apabila di kemudian hari peminjam atau ahli waris memiliki kemampuan dan menyetor secara sukarela, penerimaan tersebut akan dibukukan sebagai <b>Pendapatan Pemulihan Piutang Hapus Buku</b>.</p>
+      `;
+      printA4('BERITA ACARA PENGHAPUSAN PINJAMAN (HAPUS BUKU / MUDHARAT)', html, [
+        { top: 'Mengetahui,', role: 'Badan Penasehat / BKAD', name: p.badanPenasehat || '-' },
+        { top: 'Diperiksa Oleh,', role: 'Badan Pengawas', name: p.badanPengawas || '-' },
+        { top: 'Diverifikasi Keuangan,', role: 'Manager Keuangan', name: p.managerKeuangan || '-' },
+        { top: getCityNameFromSettings() + ', ' + formatDateLongID(w.date), role: 'Direktur BUMDesma', name: w.disetujuiOleh || p.direktur || '-' }
+      ], { orientation: 'portrait', style: 'formal' });
     }
 
     function submitOperasional(e) {
@@ -13870,6 +14703,35 @@
                   </tbody>
                   <tfoot class="bg-slate-50 font-bold border-t">
                     <tr><td class="p-2">Total Portofolio Web (Kelompok + Perorangan)</td><td class="p-2 text-center">${subLed.klp.jmlNasabah + subLed.prg.jmlNasabah}</td><td class="p-2 text-center">${subLed.totalAktif}</td><td class="p-2 text-right tabular-nums">${formatRp(subLed.totalSisa)}</td><td class="p-2 text-right tabular-nums">${formatRp(subLed.prg.totalTaksiranAgunan)}</td></tr>
+                  </tfoot>
+                </table>
+              </div>
+            `;
+          })()}
+          ${(() => {
+            const wos = (APP_STATE.writeOffs || []).filter(w => (globalFundFilter === 'ALL' || w.sumberDana === globalFundFilter) && (!reportFilter.dateTo || w.date <= reportFilter.dateTo));
+            if (wos.length === 0) return '';
+            const totHps = wos.reduce((s, w) => s + (Number(w.pokokHapus) || 0), 0);
+            const totJasaMemo = wos.reduce((s, w) => s + (Number(w.jasaDihapusMemo) || 0), 0);
+            const totPulih = wos.reduce((s, w) => s + (Number(w.totalPulih) || 0), 0);
+            return `
+              <div class="p-4 rounded-xl border border-rose-200 bg-rose-50/30">
+                <div class="font-bold text-rose-950 mb-2">5B. Pengungkapan Penghapusan Pinjaman (Hapus Buku / Mudharat — Extra-Comptable)</div>
+                <table class="w-full text-xs border-collapse bg-white">
+                  <thead class="bg-slate-100 uppercase border-y">
+                    <tr><th class="p-2 text-left">Tgl &amp; No. BA</th><th class="p-2 text-left">Kelompok / Anggota</th><th class="p-2 text-left">Sebab Mudharat &amp; Beban</th><th class="p-2 text-right">Pokok Hapus Buku</th><th class="p-2 text-right">Pemulihan (Recovery)</th></tr>
+                  </thead>
+                  <tbody class="divide-y">
+                    ${wos.map(w => `<tr>
+                      <td class="p-2 font-mono text-[10.5px]">${formatDateID(w.date)}<br/>${w.noBA}</td>
+                      <td class="p-2"><b>${w.groupNama}</b>${w.memberNama ? `<div class="text-[10px] text-rose-800">Anggota: ${w.memberNama}</div>` : '<div class="text-[10px] text-slate-500">Hapus Buku Penuh</div>'}</td>
+                      <td class="p-2">${w.kategoriMudharat}<div class="text-[10px] text-slate-500">Sumber: ${getWriteOffSourceLabel(w.sumberPembebanan)}</div></td>
+                      <td class="p-2 text-right font-bold text-rose-800 tabular-nums">${formatRp(w.pokokHapus)}</td>
+                      <td class="p-2 text-right font-bold text-emerald-700 tabular-nums">${w.totalPulih > 0 ? formatRp(w.totalPulih) : '-'}</td>
+                    </tr>`).join('')}
+                  </tbody>
+                  <tfoot class="bg-slate-50 font-bold border-t">
+                    <tr><td colspan="3" class="p-2">TOTAL HAPUS BUKU (${wos.length} Berita Acara • Memo Jasa Dibebaskan: ${formatRp(totJasaMemo)})</td><td class="p-2 text-right text-rose-900 tabular-nums">${formatRp(totHps)}</td><td class="p-2 text-right text-emerald-800 tabular-nums">${formatRp(totPulih)}</td></tr>
                   </tfoot>
                 </table>
               </div>
@@ -17745,23 +18607,48 @@
 
     function printSuratTugasVerifikasi(loanId) {
       const l = APP_STATE.loans.find(x => x.id === loanId), g = APP_STATE.groups.find(x => x.id === l.groupId), p = APP_STATE.settings.pejabat;
+      const isPrg = isPeroranganLoan(l, g);
+      const aspekList = getVerifAspekList(isPrg);
       const html = `
-        <p>Dengan ini menugaskan <b>Tim Verifikasi (${p.ketuaTV})</b> untuk melakukan verifikasi lapangan & penilaian 5C atas proposal pinjaman kelompok berikut:</p>
+        <p>Dengan ini menugaskan <b>Tim Verifikasi (${p.ketuaTV})</b> untuk melakukan verifikasi lapangan &amp; penilaian kelayakan <b>per pribadi anggota</b> atas proposal pinjaman berikut:</p>
         <table class="print-table">
           <tr><th>No. Proposal</th><td>${l.noProposal}</td><th>Tanggal</th><td>${formatDateLongID(l.tglPengajuan)}</td></tr>
-          <tr><th>Kelompok</th><td><b>${g?.nama}</b> (Desa ${g?.desa})</td><th>Sumber Dana</th><td>${fundLabel(l.sumberDana)}</td></tr>
-          <tr><th>Plafon Ajuan</th><td><b>${formatRp(l.plafonPengajuan)}</b></td><th>Tenor / Jasa</th><td>${l.tenor} Bulan / ${l.jasaPersen}%</td></tr>
+          <tr><th>${isPrg ? 'Pemohon' : 'Kelompok'}</th><td><b>${g?.nama}</b> (Desa ${g?.desa})</td><th>Sumber Dana</th><td>${fundLabel(l.sumberDana)}</td></tr>
+          <tr><th>Plafon Ajuan</th><td><b>${formatRp(l.plafonPengajuan)}</b> (${(l.rincianAnggota || []).length} org)</td><th>Tenor / Jasa</th><td>${l.tenor} Bulan / ${l.jasaPersen}%</td></tr>
         </table>
-        <p style="font-weight:700;margin-top:12px;">FORM PENILAIAN SURVEY LAPANGAN ${isPeroranganLoan(l, g) ? 'PINJAMAN PERORANGAN' : 'PINJAMAN KELOMPOK'} (Diisi Tim Verifikasi):</p>
-        <table class="print-table"><thead><tr><th style="width:46%;">Aspek Penilaian Kelayakan</th><th style="width:14%;text-align:center;">Skor (0–100)</th><th>Temuan / Catatan Lapangan</th></tr></thead>
+        <p style="font-weight:700;margin:8px 0 4px;">KETERANGAN 5 ASPEK PENILAIAN PRIBADI (SKOR 0–100):</p>
+        <div style="font-size:8.5pt;line-height:1.4;margin-bottom:8px;padding:6px;border:1px solid #cbd5e1;background:#f8fafc;">
+          ${aspekList.map(a => `<div><b>A${a.no} (${a.short}):</b> ${a.pertanyaan}</div>`).join('')}
+        </div>
+        <p style="font-weight:700;margin:8px 0 4px;">LEMBAR PENILAIAN LAPANGAN PER PRIBADI ANGGOTA (Diisi Tim Verifikasi):</p>
+        <table class="print-table" style="font-size:9px;">
+          <thead>
+            <tr>
+              <th style="text-align:center;width:22px;">No</th>
+              <th>Nama, NIK &amp; Usaha</th>
+              <th style="text-align:right;">Pengajuan</th>
+              <th style="text-align:center;">A1</th><th style="text-align:center;">A2</th><th style="text-align:center;">A3</th><th style="text-align:center;">A4</th><th style="text-align:center;">A5</th>
+              <th style="text-align:right;">Plafon ACC / Tolak</th>
+              <th>Catatan Pribadi</th>
+            </tr>
+          </thead>
           <tbody>
-            ${getVerifAspekList(isPeroranganLoan(l, g)).map(a => `<tr><td><b>${a.title}</b><div style="font-size:8.5pt;color:#475569;">${a.pertanyaan}</div></td><td></td><td></td></tr>`).join('')}
+            ${(l.rincianAnggota || []).map((r, i) => `
+              <tr>
+                <td style="text-align:center;">${i + 1}</td>
+                <td><b>${r.nama}</b><br/><span style="font-size:8px;">${r.nik || '-'} • ${r.usaha || '-'}</span></td>
+                <td style="text-align:right;">${formatRp(r.pengajuan)}</td>
+                <td></td><td></td><td></td><td></td><td></td>
+                <td></td>
+                <td></td>
+              </tr>
+            `).join('')}
           </tbody>
         </table>`;
-      printA4('SURAT TUGAS VERIFIKASI & FORM SURVEY LAPANGAN', html, [
+      printA4('SURAT TUGAS & FORM VERIFIKASI PER PRIBADI ANGGOTA', html, [
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur },
         { top: getCityNameFromSettings() + ', ' + formatDateLongID(todayISO()), role: 'Manager Tata Usaha', name: p.managerTU }
-      ], { orientation: 'portrait', style: 'formal' });
+      ], { orientation: 'landscape', style: 'bookkeeping' });
     }
 
     function printBAV(loanId) {
@@ -17783,21 +18670,51 @@
           <thead><tr>${getVerifAspekList(isPeroranganLoan(l, g)).map(a => `<th>${a.short}</th>`).join('')}<th>Rata-rata</th></tr></thead>
           <tbody><tr><td style="text-align:center;">${v.skor5C.c1}</td><td style="text-align:center;">${v.skor5C.c2}</td><td style="text-align:center;">${v.skor5C.c3}</td><td style="text-align:center;">${v.skor5C.c4}</td><td style="text-align:center;">${v.skor5C.c5}</td><td style="text-align:center;font-weight:700;">${v.rataSkor}</td></tr></tbody>
         </table>
-        <p style="font-weight:700;margin:8px 0 4px;">PENETAPAN PLAFON PER ANGGOTA:</p>
-        <table class="print-table" style="font-size:10px;">
-          <thead><tr><th>No</th><th>Nama &amp; NIK</th><th>Suami/Istri</th><th>Jabatan</th><th style="text-align:right;">Pengajuan</th><th style="text-align:right;">Disetujui</th></tr></thead>
+        ${(() => {
+          const ra = v.ringkasanAnggota || {
+            totalDiajukan: (l.rincianAnggota || []).length,
+            accCount: (l.rincianAnggota || []).filter(x => (Number(x.disetujui) || 0) > 0).length,
+            ditolakCount: (l.rincianAnggota || []).filter(x => (Number(x.disetujui) || 0) <= 0).length
+          };
+          return `<p style="font-weight:700;margin:8px 0 4px;">HASIL PENILAIAN &amp; PENETAPAN PLAFON PER PRIBADI ANGGOTA (Diajukan: ${ra.totalDiajukan} org → Di-ACC: ${ra.accCount} org, Tidak Di-ACC: ${ra.ditolakCount} org):</p>`;
+        })()}
+        <table class="print-table" style="font-size:9.2px;">
+          <thead>
+            <tr>
+              <th style="text-align:center;">No</th>
+              <th>Nama, NIK &amp; Pasangan</th>
+              <th style="text-align:center;">Skor Pribadi (A1–A5)</th>
+              <th style="text-align:right;">Pengajuan</th>
+              <th style="text-align:right;">Plafon ACC</th>
+              <th style="text-align:center;">Keputusan</th>
+              <th>Catatan Pribadi</th>
+            </tr>
+          </thead>
           <tbody>
-            ${(l.rincianAnggota || []).map((r, i) => `
-              <tr>
-                <td style="text-align:center;">${i + 1}</td>
-                <td><b>${r.nama}</b><br/><span style="font-family:monospace;font-size:9px;">${r.nik || '-'}</span></td>
-                <td>${r.namaPasangan || '-'}</td>
-                <td>${r.jabatan}</td>
-                <td style="text-align:right;">${formatRp(r.pengajuan)}</td>
-                <td style="text-align:right;font-weight:700;">${formatRp(r.disetujui)}</td>
-              </tr>
-            `).join('')}
-            <tr><th colspan="4" style="text-align:center;">TOTAL</th><th style="text-align:right;">${formatRp(l.plafonPengajuan)}</th><th style="text-align:right;">${formatRp(l.plafonDisetujui)}</th></tr>
+            ${(l.rincianAnggota || []).map((r, i) => {
+              const vp = r.verifPribadi;
+              const meta = getMemberDecisionMeta(r.pengajuan, r.disetujui);
+              const skorTxt = vp?.skor
+                ? `${vp.skor.c1}/${vp.skor.c2}/${vp.skor.c3}/${vp.skor.c4}/${vp.skor.c5} (<b>${vp.rataSkor}</b>)`
+                : `${v.rataSkor}`;
+              return `
+                <tr style="${(Number(r.disetujui) || 0) <= 0 ? 'background:#fff1f2;color:#9f1239;' : ''}">
+                  <td style="text-align:center;">${i + 1}</td>
+                  <td><b>${r.nama}</b> (${r.jabatan})<br/><span style="font-family:monospace;font-size:8.5px;">${r.nik || '-'} • Psgn: ${r.namaPasangan || '-'}</span></td>
+                  <td style="text-align:center;font-size:8.5px;">${skorTxt}</td>
+                  <td style="text-align:right;">${formatRp(r.pengajuan)}</td>
+                  <td style="text-align:right;font-weight:700;">${(Number(r.disetujui) || 0) > 0 ? formatRp(r.disetujui) : 'Rp 0 (Ditolak)'}</td>
+                  <td style="text-align:center;font-weight:700;">${meta.label}</td>
+                  <td>${vp?.catatan || '-'}</td>
+                </tr>
+              `;
+            }).join('')}
+            <tr>
+              <th colspan="3" style="text-align:center;">TOTAL KELOMPOK</th>
+              <th style="text-align:right;">${formatRp(l.plafonPengajuan)}</th>
+              <th style="text-align:right;">${formatRp(l.plafonDisetujui)}</th>
+              <th colspan="2" style="text-align:center;">Selisih: ${l.plafonDisetujui === l.plafonPengajuan ? 'Sesuai Pengajuan' : ((l.plafonDisetujui > l.plafonPengajuan ? '+' : '') + formatRp(l.plafonDisetujui - l.plafonPengajuan))}</th>
+            </tr>
           </tbody>
         </table>
         <p style="margin-top:6px;"><b>Catatan Tim Verifikasi:</b> ${v.catatan || '-'}</p>
@@ -21891,6 +22808,7 @@
           realPokokIni,
           realJasaIni,
           iptwIni: (useDapm ? (delta.dbmIptw || 0) : 0) + (useLkd ? (delta.lkdIptw || 0) : 0),
+          hapusBukuIni: (useDapm ? (delta.dbmHapus || 0) : 0) + (useLkd ? (delta.lkdHapus || 0) : 0),
           realPokokTotal,
           realJasaTotal,
           saldoPokok,
@@ -21911,12 +22829,13 @@
         realPokokIni: a.realPokokIni + r.realPokokIni,
         realJasaIni: a.realJasaIni + r.realJasaIni,
         iptwIni: a.iptwIni + (r.iptwIni || 0),
+        hapusBukuIni: a.hapusBukuIni + (r.hapusBukuIni || 0),
         realPokokTotal: a.realPokokTotal + r.realPokokTotal,
         realJasaTotal: a.realJasaTotal + r.realJasaTotal,
         saldoPokok: a.saldoPokok + r.saldoPokok,
         tunggakanPokok: a.tunggakanPokok + r.tunggakanPokok,
         tunggakanJasa: a.tunggakanJasa + r.tunggakanJasa
-      }), { alokasi: 0, targetPokok: 0, targetJasa: 0, realPokokLalu: 0, realJasaLalu: 0, realPokokIni: 0, realJasaIni: 0, iptwIni: 0, realPokokTotal: 0, realJasaTotal: 0, saldoPokok: 0, tunggakanPokok: 0, tunggakanJasa: 0 });
+      }), { alokasi: 0, targetPokok: 0, targetJasa: 0, realPokokLalu: 0, realJasaLalu: 0, realPokokIni: 0, realJasaIni: 0, iptwIni: 0, hapusBukuIni: 0, realPokokTotal: 0, realJasaTotal: 0, saldoPokok: 0, tunggakanPokok: 0, tunggakanJasa: 0 });
 
       tot.pctPengembalian = tot.targetPokok > 0 ? Math.min(100, (tot.realPokokTotal / tot.targetPokok) * 100) : 0;
       tot.parPct = tot.saldoPokok > 0 ? Math.min(100, (tot.tunggakanPokok / tot.saldoPokok) * 100) : 0;
@@ -22002,7 +22921,7 @@
             <div class="aslam-card bg-white rounded-2xl p-4 border border-slate-300 shadow-sm">
               <div class="text-[10px] font-bold uppercase text-slate-600">Saldo Pinjaman (Baki Debet)</div>
               <div class="text-base sm:text-lg font-extrabold text-slate-900 mt-0.5 tabular-nums">${formatRp(tot.saldoPokok)}</div>
-              <div class="text-[10px] text-emerald-700 font-semibold mt-0.5">${skemaMode === 'ALL' ? '100% Sinkron Neraca' : 'Filter: ' + skemaMode}</div>
+              <div class="text-[10px] text-emerald-700 font-semibold mt-0.5">${skemaMode === 'ALL' ? '100% Sinkron Neraca' : 'Filter: ' + skemaMode}${tot.hapusBukuIni > 0 ? ` • <span class="text-rose-700">Hapus Buku: ${formatRp(tot.hapusBukuIni)}</span>` : ''}</div>
             </div>
             <div class="aslam-card bg-white rounded-2xl p-4 border border-blue-200 shadow-sm">
               <div class="text-[10px] font-bold uppercase text-blue-700">Realisasi Bulan Berjalan</div>
@@ -29451,7 +30370,7 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
     function buildLppDetailAnggotaRows(fundFilter = 'ALL', asOfDate = null) {
       const dt = asOfDate || reportFilter.dateTo || todayISO();
       const loans = (APP_STATE.loans || []).filter(l =>
-        ['AKTIF', 'LUNAS'].includes(l.status) &&
+        ['AKTIF', 'LUNAS', 'HAPUS_BUKU'].includes(l.status) &&
         (fundFilter === 'ALL' || l.sumberDana === fundFilter) &&
         Array.isArray(l.rincianAnggota) && l.rincianAnggota.length > 0
       );
@@ -29574,9 +30493,11 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
             });
           });
 
-          const sisaPokok = loan.status === 'LUNAS' ? 0 : Math.max(0, plafon - realPokok);
-          const tunggakanPokok = loan.status === 'LUNAS' ? 0 : Math.max(0, targetPokokSd - realPokok);
-          const tunggakanJasa = loan.status === 'LUNAS' ? 0 : Math.max(0, targetJasaSd - realJasa);
+          const hapusPokokMem = Math.round(Number(r.hapusBukuPokok) || 0);
+          const isMemHapus = loan.status === 'HAPUS_BUKU' || !!r.statusHapusBuku || (hapusPokokMem > 0 && (plafon - realPokok - hapusPokokMem) <= 0);
+          const sisaPokok = (loan.status === 'LUNAS' || isMemHapus) ? 0 : Math.max(0, plafon - realPokok - hapusPokokMem);
+          const tunggakanPokok = (loan.status === 'LUNAS' || isMemHapus) ? 0 : Math.max(0, targetPokokSd - realPokok - hapusPokokMem);
+          const tunggakanJasa = (loan.status === 'LUNAS' || isMemHapus) ? 0 : Math.max(0, targetJasaSd - realJasa);
           const totalTunggakan = tunggakanPokok + tunggakanJasa;
 
           let bulanNunggak = 0;
@@ -29593,7 +30514,12 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
           let statusBadgeCls = 'bg-emerald-100 text-emerald-800 border-emerald-200';
           let severity = 1;
 
-          if (loan.status === 'LUNAS' || sisaPokok === 0) {
+          if (isMemHapus) {
+            statusKey = 'HAPUS_BUKU';
+            statusLabel = 'Hapus Buku (Mudharat)';
+            statusBadgeCls = 'bg-rose-950 text-rose-100 border-rose-800';
+            severity = 0;
+          } else if (loan.status === 'LUNAS' || sisaPokok === 0) {
             statusKey = 'LUNAS';
             statusLabel = 'Lunas';
             statusBadgeCls = 'bg-slate-200 text-slate-800 border-slate-300';
