@@ -1440,7 +1440,8 @@
     let currentRoute = 'dashboard';
     let globalFundFilter = 'ALL'; // ALL | DBM | MODAL_DESA
     let currentReportTab = 'neraca';
-    let reportFilter = { dateFrom: '2026-01-01', dateTo: '2026-11-30' };
+    let reportFilter = { dateFrom: '2026-01-01', dateTo: new Date().toISOString().slice(0, 10) };
+    let bkuViewMode = 'KAS'; // 'KAS' | 'GABUNGAN'
     let assetFilterMode = 'ACTIVE'; // 'ALL' | 'ACTIVE'
     let kolekViewTab = 'rekap_excel'; // 'rekap_excel' | 'live_web'
     let kasirState = { mode: 'spk', selectedLoanId: '', selectedLegacyGroupId: '', legacyFund: 'DBM', inputTab: 'kolektif', searchHistory: '', filterMethod: 'ALL', searchTarget: '', quickFilter: 'ALL', historyScope: 'today', posFullscreen: false };
@@ -1969,11 +1970,32 @@
       };
     }
 
+    function syncReportFilterToLatestDate(forceDate = '') {
+      const fy = getActiveFiscalYear();
+      const fyStart = `${fy}-01-01`;
+      let maxDt = forceDate || '';
+      (APP_STATE?.journals || []).forEach(j => {
+        if (j?.date && (!maxDt || j.date > maxDt)) maxDt = j.date;
+      });
+      const td = todayISO();
+      if (!maxDt) maxDt = td;
+      if (td.startsWith(String(fy)) && td > maxDt) maxDt = td;
+      if (!reportFilter || typeof reportFilter !== 'object') {
+        reportFilter = { dateFrom: fyStart, dateTo: maxDt };
+      } else {
+        if (!reportFilter.dateFrom) reportFilter.dateFrom = fyStart;
+        if (!reportFilter.dateTo || maxDt > reportFilter.dateTo) reportFilter.dateTo = maxDt;
+        if (reportFilter.dateFrom > reportFilter.dateTo) reportFilter.dateFrom = fyStart;
+      }
+      return reportFilter.dateTo;
+    }
+
     function addJournalEntry({ date, refNo, fund, type, refId = '', category = '', desc, lines = [] }) {
       if (!APP_STATE) return;
+      const postDate = date || todayISO();
       APP_STATE.journals.push({
         id: uid('JRN'),
-        date: date || todayISO(),
+        date: postDate,
         refNo: refNo || uid('REF'),
         fund: fund || 'DBM',
         type: type || 'UMUM',
@@ -1987,6 +2009,13 @@
           ...(l.category ? { category: l.category } : {})
         }))
       });
+      // Pastikan rentang tanggal Laporan Keuangan (BKU, Buku Bank, Neraca, L/R, LPP) otomatis mencakup transaksi terbaru!
+      if (!reportFilter.dateTo || postDate > reportFilter.dateTo) {
+        reportFilter.dateTo = postDate;
+      }
+      if (reportFilter.dateFrom && postDate < reportFilter.dateFrom && postDate.startsWith(String(getActiveFiscalYear()))) {
+        reportFilter.dateFrom = postDate;
+      }
     }
 
     function logAudit(module, action, detail) {
@@ -2091,7 +2120,11 @@
       };
 
       (APP_STATE.journals || []).forEach(j => {
-        if (!j.date || j.date <= cutoff || (asOfDate && j.date > asOfDate)) return;
+        if (!j.date || (asOfDate && j.date > asOfDate)) return;
+        const isBaseMigration = String(j.id || '').startsWith('JRN-MIG-') || j.type === 'SALDO_AWAL';
+        if (isBaseMigration) return;
+        // Setiap pencairan & setoran baru di web (termasuk potong titipan & backdate) langsung sinkron ke LPP 13 Desa!
+        if (j.date <= cutoff && !['PENCAIRAN', 'SETORAN_KASIR'].includes(j.type)) return;
         if (j.type === 'PENCAIRAN') {
           const loan = (APP_STATE.loans || []).find(l => l.id === j.refId);
           const desa = findDesaByGroupId(loan?.groupId);
@@ -2454,6 +2487,7 @@
 
     function getDefaultTenorPresets() {
       return [
+        { tenor: 3,  jasa: 1.5,  label: '3 Bulan (Sangat Pendek)' },
         { tenor: 6,  jasa: 1.5,  label: '6 Bulan (Jangka Pendek)' },
         { tenor: 10, jasa: 1.5,  label: '10 Bulan (Standar)' },
         { tenor: 12, jasa: 1.5,  label: '12 Bulan (1 Tahun)' },
@@ -2509,6 +2543,8 @@
       }
       if (!Array.isArray(APP_STATE.settings.tenorPresets) || APP_STATE.settings.tenorPresets.length === 0) {
         APP_STATE.settings.tenorPresets = getDefaultTenorPresets();
+      } else if (!APP_STATE.settings.tenorPresets.some(x => Number(x.tenor) === 3)) {
+        APP_STATE.settings.tenorPresets.unshift({ tenor: 3, jasa: Number(APP_STATE.settings.jasaDefault) || 1.5, label: '3 Bulan (Sangat Pendek)' });
       }
       if (!APP_STATE.settings.iptwConfig || !Array.isArray(APP_STATE.settings.iptwConfig.tiers)) {
         APP_STATE.settings.iptwConfig = getDefaultIptwConfig();
@@ -2727,11 +2763,15 @@
         .reduce((s, t) => s + (Math.round(Number(t.masuk) || 0) - Math.round(Number(t.keluar) || 0)), 0);
     }
 
-    function getAllTitipanBalances(fundFilter = 'ALL') {
+    function canExecuteTitipanToSetoran(user = currentUser) {
+      return !!user && ['direktur', 'keuangan', 'kasir'].includes(user.role);
+    }
+
+    function getAllTitipanBalances(fundFilter = 'ALL', asOfDate = null) {
       ensureV24Defaults();
       const map = new Map();
       (APP_STATE.titipanLogs || [])
-        .filter(t => fundFilter === 'ALL' || t.sumberDana === fundFilter)
+        .filter(t => (fundFilter === 'ALL' || t.sumberDana === fundFilter) && (!asOfDate || !t.date || t.date <= asOfDate))
         .forEach(t => {
           const key = `${t.groupId}|${t.sumberDana}`;
           if (!map.has(key)) {
@@ -3034,6 +3074,7 @@
             ensureV24Defaults();
             migrateGroupMembersData();
             syncDesaListFromSettings();
+            syncReportFilterToLatestDate();
             return;
           }
         }
@@ -3043,6 +3084,7 @@
       APP_STATE = createSimulationState();
       ensureV24Defaults();
       syncDesaListFromSettings();
+      syncReportFilterToLatestDate();
       saveState();
     }
 
@@ -7332,17 +7374,26 @@
 
             <div><label class="font-semibold text-slate-600">Sumber Dana *</label><select name="sumberDana" class="w-full px-3 py-2 rounded-xl border bg-white"><option value="MODAL_DESA">Dana LKD</option><option value="DBM">DBM</option></select></div>
             <div><label class="font-semibold text-slate-600">Nominal Pengajuan (Rp) *</label><input type="text" inputmode="numeric" name="plafon" value="5.000.000" oninput="updateProposalSimulasi('prg')" required class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border font-extrabold text-emerald-700 text-right" /></div>
-            <div>
-              <label class="font-semibold text-slate-600">Lama Tempo / Tenor (Bulan) *</label>
-              <div class="flex gap-1.5">
-                <select name="tenorPreset" onchange="onTenorPresetChange('prg', this.value)" class="flex-1 px-2.5 py-2 rounded-xl border bg-white font-semibold">
-                  ${(APP_STATE.settings.tenorPresets || getDefaultTenorPresets()).map(tp => `<option value="${tp.tenor}" ${tp.tenor===12?'selected':''}>${tp.tenor} Bln (${tp.jasa}%/bln)</option>`).join('')}
-                  <option value="CUSTOM">Custom (1–60 Bln)...</option>
-                </select>
-                <input type="number" name="tenorCustom" min="1" max="60" value="12" oninput="updateProposalSimulasi('prg')" class="hidden w-20 px-2 py-2 rounded-xl border font-bold text-center" placeholder="Bln" />
+            <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-2.5 rounded-xl bg-slate-50 border">
+              <div class="sm:col-span-8 space-y-1.5">
+                <label class="font-semibold text-slate-700 block">Lama Tempo / Tenor (Pilih Cepat atau Ketik Bebas 1, 2, 3... Bulan) *</label>
+                <div class="flex flex-wrap gap-1">
+                  ${(APP_STATE.settings.tenorPresets || getDefaultTenorPresets()).map(tp => `
+                    <button type="button" onclick="pickProposalTenorBtn('prg', ${tp.tenor})" data-tenor="${tp.tenor}" class="tenor-chip-prg px-2 py-1 rounded-lg border text-[10.5px] font-bold transition ${tp.tenor===12?'bg-emerald-700 text-white border-emerald-700':'bg-white text-slate-700 border-slate-200 hover:border-emerald-500'}">${tp.tenor} Bln</button>
+                  `).join('')}
+                  <button type="button" onclick="focusFreeTenorInput('prg')" class="px-2 py-1 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 text-[10.5px] font-extrabold transition">✎ Ketik Bebas</button>
+                </div>
+                <div class="flex items-center gap-2">
+                  <input type="hidden" name="tenorPreset" value="CUSTOM" />
+                  <input type="number" name="tenorCustom" min="1" max="60" value="12" required oninput="onFreeTenorTyped('prg', this.value)" class="w-24 px-3 py-1.5 rounded-xl border-2 border-emerald-400 bg-white font-extrabold text-emerald-900 text-center" placeholder="1–60" />
+                  <span class="text-[11px] font-bold text-slate-600">Bulan <span class="font-normal text-slate-400">(bebas ketik 1, 2, 3, 4, 5... s/d 60 bln)</span></span>
+                </div>
+              </div>
+              <div class="sm:col-span-4 flex flex-col justify-end">
+                <label class="font-semibold text-slate-600 block mb-1">Jasa %/Bulan (Bisa Diatur)</label>
+                <input type="number" step="0.05" min="0" name="jasaPersen" value="${getJasaForTenor(12)}" oninput="updateProposalSimulasi('prg')" required class="w-full px-3 py-2 rounded-xl border bg-white font-bold text-amber-800 text-right" />
               </div>
             </div>
-            <div><label class="font-semibold text-slate-600">Jasa %/Bulan (Bisa Diatur)</label><input type="number" step="0.05" min="0" name="jasaPersen" value="${getJasaForTenor(12)}" oninput="updateProposalSimulasi('prg')" required class="w-full px-3 py-2 rounded-xl border font-bold text-amber-800" /></div>
           </div>
           <div id="sim-box-prg" class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-[11px]"></div>
           <div class="p-3 rounded-xl bg-blue-50 border border-blue-200">
@@ -7523,18 +7574,25 @@
               </select>
             </div>
             <div><label class="font-semibold text-slate-600">Sumber Dana *</label><select name="sumberDana" class="w-full px-3 py-2 rounded-xl border bg-white"><option value="DBM">DBM</option><option value="MODAL_DESA">Dana LKD</option></select></div>
-            <div class="grid grid-cols-12 gap-2">
-              <div class="col-span-7">
-                <label class="font-semibold text-slate-600">Lama Tempo / Tenor</label>
-                <div class="flex gap-1">
-                  <select name="tenorPreset" onchange="onTenorPresetChange('klp', this.value)" class="flex-1 px-2 py-2 rounded-xl border bg-white font-semibold">
-                    ${(APP_STATE.settings.tenorPresets || getDefaultTenorPresets()).map(tp => `<option value="${tp.tenor}" ${tp.tenor===12?'selected':''}>${tp.tenor} Bln (${tp.jasa}%)</option>`).join('')}
-                    <option value="CUSTOM">Custom (1–60 Bln)...</option>
-                  </select>
-                  <input type="number" name="tenorCustom" min="1" max="60" value="12" oninput="updateProposalSimulasi('klp')" class="hidden w-16 px-1.5 py-2 rounded-xl border font-bold text-center" />
+            <div class="sm:col-span-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-2.5 rounded-xl bg-slate-50 border">
+              <div class="sm:col-span-9 space-y-1.5">
+                <label class="font-semibold text-slate-700 block">Lama Tempo / Tenor (Pilih Cepat atau Ketik Bebas 1, 2, 3... Bulan) *</label>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${(APP_STATE.settings.tenorPresets || getDefaultTenorPresets()).map(tp => `
+                    <button type="button" onclick="pickProposalTenorBtn('klp', ${tp.tenor})" data-tenor="${tp.tenor}" class="tenor-chip-klp px-2.5 py-1 rounded-lg border text-[11px] font-bold transition ${tp.tenor===12?'bg-emerald-700 text-white border-emerald-700':'bg-white text-slate-700 border-slate-200 hover:border-emerald-500'}">${tp.tenor} Bln</button>
+                  `).join('')}
+                  <button type="button" onclick="focusFreeTenorInput('klp')" class="px-2.5 py-1 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 text-[11px] font-extrabold transition">✎ Ketik Bebas</button>
+                  <div class="inline-flex items-center gap-1.5 ml-1">
+                    <input type="hidden" name="tenorPreset" value="CUSTOM" />
+                    <input type="number" name="tenorCustom" min="1" max="60" value="12" required oninput="onFreeTenorTyped('klp', this.value)" class="w-20 px-2.5 py-1 rounded-xl border-2 border-emerald-400 bg-white font-extrabold text-emerald-900 text-center" placeholder="Bln" />
+                    <span class="text-[11px] font-bold text-slate-600">Bulan</span>
+                  </div>
                 </div>
               </div>
-              <div class="col-span-5"><label class="font-semibold text-slate-600">Jasa %/Bln</label><input type="number" step="0.05" min="0" name="jasaPersen" value="${getJasaForTenor(12)}" oninput="updateProposalSimulasi('klp')" class="w-full px-2.5 py-2 rounded-xl border font-bold text-amber-800" /></div>
+              <div class="sm:col-span-3 flex flex-col justify-end">
+                <label class="font-semibold text-slate-600 block mb-1">Jasa %/Bln</label>
+                <input type="number" step="0.05" min="0" name="jasaPersen" value="${getJasaForTenor(12)}" oninput="updateProposalSimulasi('klp')" class="w-full px-2.5 py-1.5 rounded-xl border bg-white font-bold text-amber-800 text-right" />
+              </div>
             </div>
           </div>
           <div id="sim-box-klp" class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-[11px]"></div>
@@ -7572,18 +7630,48 @@
       updateProposalSimulasi('klp');
     }
 
-    function onTenorPresetChange(mode, val) {
+    function syncTenorChipHighlight(mode, tenorNum) {
+      const t = Number(tenorNum) || 0;
+      document.querySelectorAll(`.tenor-chip-${mode}`).forEach(btn => {
+        const active = Number(btn.dataset.tenor) === t;
+        btn.className = `tenor-chip-${mode} ${mode === 'klp' ? 'px-2.5' : 'px-2'} py-1 rounded-lg border ${mode === 'klp' ? 'text-[11px]' : 'text-[10.5px]'} font-bold transition ${
+          active ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-500'
+        }`;
+      });
+    }
+
+    function pickProposalTenorBtn(mode, tenorNum) {
       const form = document.getElementById(mode === 'prg' ? 'form-prop-perorangan' : 'form-prop');
       if (!form) return;
       const customEl = form.elements['tenorCustom'];
       const jasaEl = form.elements['jasaPersen'];
-      if (val === 'CUSTOM') {
-        if (customEl) { customEl.classList.remove('hidden'); customEl.focus(); }
-      } else {
-        if (customEl) { customEl.classList.add('hidden'); customEl.value = val; }
-        if (jasaEl) jasaEl.value = getJasaForTenor(val);
+      if (customEl) customEl.value = tenorNum;
+      if (jasaEl) jasaEl.value = getJasaForTenor(tenorNum);
+      syncTenorChipHighlight(mode, tenorNum);
+      updateProposalSimulasi(mode);
+    }
+
+    function focusFreeTenorInput(mode) {
+      const form = document.getElementById(mode === 'prg' ? 'form-prop-perorangan' : 'form-prop');
+      const customEl = form?.elements['tenorCustom'];
+      if (customEl) { customEl.focus(); customEl.select(); }
+    }
+
+    function onFreeTenorTyped(mode, rawVal) {
+      const form = document.getElementById(mode === 'prg' ? 'form-prop-perorangan' : 'form-prop');
+      const t = Number(rawVal) || 0;
+      syncTenorChipHighlight(mode, t);
+      const presets = APP_STATE?.settings?.tenorPresets || getDefaultTenorPresets();
+      const matched = presets.find(x => Number(x.tenor) === t);
+      if (matched && form?.elements['jasaPersen']) {
+        form.elements['jasaPersen'].value = matched.jasa;
       }
       updateProposalSimulasi(mode);
+    }
+
+    function onTenorPresetChange(mode, val) {
+      if (val === 'CUSTOM') focusFreeTenorInput(mode);
+      else pickProposalTenorBtn(mode, Number(val) || 12);
     }
 
     function updateProposalSimulasi(mode) {
@@ -8213,6 +8301,105 @@
       });
     }
 
+    function getVerifAspekList(isPerorangan = false) {
+      return [
+        {
+          key: 'c1',
+          no: 1,
+          short: 'Kejujuran & Riwayat',
+          title: '1. Kejujuran, Perilaku & Riwayat Setoran',
+          pertanyaan: isPerorangan
+            ? 'Apakah pemohon jujur, sesuai KTP/KK, dikenal amanah di lingkungan, dan lancar pada pinjaman sebelumnya?'
+            : 'Apakah pengurus & anggota jujur, sesuai KTP (bukan pinjam nama/topengan), dan amanah/lancar pada pinjaman sebelumnya?',
+          studiKasus: isPerorangan
+            ? 'Kasus sering terjadi: menyembunyikan tunggakan lama, berbelit saat ditanya usaha, atau rekam jejak kurang amanah.'
+            : 'Kasus sering terjadi: pinjam nama (joki/topengan), menyembunyikan tunggakan lama, atau pengurus kurang transparan.',
+          defVal: 86
+        },
+        {
+          key: 'c2',
+          no: 2,
+          short: 'Kemampuan Bayar & Usaha',
+          title: '2. Kemampuan Bayar & Kelancaran Usaha',
+          pertanyaan: 'Apakah usaha riil berjalan rutin dan laba bersih bulanan cukup (idealnya minimal 2× angsuran per bulan)?',
+          studiKasus: 'Kasus sering terjadi: usaha baru rencana/fiktif, atau dana hendak dipakai tutup lubang utang lain / keperluan konsumtif.',
+          defVal: 85
+        },
+        {
+          key: 'c3',
+          no: 3,
+          short: 'Modal Sendiri & Keseriusan',
+          title: '3. Modal Sendiri & Keseriusan Usaha',
+          pertanyaan: 'Apakah calon peminjam sudah memiliki stok barang, alat kerja, atau tempat usaha sendiri (bukan 100% dari pinjaman)?',
+          studiKasus: 'Kasus sering terjadi: pengajuan plafon terlalu tinggi dibanding skala usaha/stok dagangan riil yang ada di rumah/warung.',
+          defVal: 84
+        },
+        isPerorangan ? {
+          key: 'c4',
+          no: 4,
+          short: 'Keabsahan Agunan & Penjamin',
+          title: '4. Keabsahan Jaminan (Agunan) & Persetujuan Penjamin',
+          pertanyaan: 'Apakah fisik & surat agunan (BPKB/SHM/AJB) asli dan sah, nilai taksiran ≥ 120% dari plafon, serta pasangan/penjamin hadir & setuju?',
+          studiKasus: 'Kasus sering terjadi: suami/istri tidak tahu pengajuan, surat agunan masih atas nama orang lain/ahli waris tanpa surat kuasa, atau taksiran di bawah plafon.',
+          defVal: 85
+        } : {
+          key: 'c4',
+          no: 4,
+          short: 'Kekompakan & Tanggung Renteng',
+          title: '4. Kekompakan Kelompok & Tanggung Renteng',
+          pertanyaan: 'Apakah pengurus aktif & tegas, anggota saling kenal, rutin berkumpul, dan siap tanggung renteng bila ada anggota telat setor?',
+          studiKasus: 'Kasus sering terjadi: kelompok dadakan hanya kumpul saat mau cair, anggota tidak saling kenal, atau ketua pasif saat penagihan.',
+          defVal: 85
+        },
+        {
+          key: 'c5',
+          no: 5,
+          short: 'Kondisi Keluarga & Utang Luar',
+          title: '5. Kondisi Keluarga, Utang Luar & Musim Usaha',
+          pertanyaan: 'Apakah tanggungan keluarga terkendali, tidak terlilit bank emok/keliling/pinjol/leasing, dan pasar usaha stabil?',
+          studiKasus: 'Kasus sering terjadi: punya banyak cicilan harian/mingguan (bank emok/pinjol/leasing), tanggungan sakit, atau usaha sedang sepi musiman.',
+          defVal: 85
+        }
+      ];
+    }
+
+    const VERIF_STUDI_KASUS_KLP = [
+      'Usaha riil berjalan lancar, data KTP sesuai, dan kekompakan tanggung renteng kelompok sangat baik.',
+      'Plafon beberapa anggota diturunkan menyesuaikan skala usaha riil dan kemampuan bayar bulanan.',
+      'Anggota baru tanpa riwayat pinjaman disetujui plafon awal bertahap sebagai masa uji kedisiplinan.',
+      'Terdeteksi sebagian anggota memiliki cicilan harian/mingguan (bank keliling/emok) — perlu pengawasan ketat pengurus kelompok.',
+      'Kelompok belum kompak / ada indikasi pinjam nama (topengan) — disarankan ditunda atau diperbaiki kepengurusannya.'
+    ];
+
+    const VERIF_STUDI_KASUS_PRG = [
+      'Fisik agunan dan surat asli telah dicek sesuai kepemilikan, nilai taksiran mencukupi plafon, serta pasangan/penjamin menyetujui penuh.',
+      'Plafon disetujui diturunkan menyesuaikan nilai taksiran agunan dan kemampuan cicilan bulanan pemohon.',
+      'Surat agunan masih atas nama keluarga/orang tua — wajib melampirkan surat kuasa & KTP pemilik sebelum pencairan.',
+      'Pemohon terdeteksi memiliki cicilan luar (leasing/bank keliling/pinjol) sehingga plafon dibatasi atau pengajuan ditunda.'
+    ];
+
+    function setVerifAspekScore(key, val) {
+      const inp = document.querySelector(`#form-verif input[name="${key}"]`);
+      if (inp) {
+        inp.value = val;
+        calcVerifLive();
+      }
+    }
+
+    function appendVerifCatatanStudiKasus(isPrg, idx) {
+      const list = isPrg ? VERIF_STUDI_KASUS_PRG : VERIF_STUDI_KASUS_KLP;
+      const txt = list[idx] || '';
+      const el = document.querySelector('#form-verif textarea[name="catatan"], #form-verif input[name="catatan"]');
+      if (!el || !txt) return;
+      const cur = (el.value || '').trim();
+      if (!cur || cur.startsWith('Kelayakan usaha')) {
+        el.value = txt;
+      } else if (!cur.includes(txt)) {
+        el.value = cur + ' ' + txt;
+      }
+      el.focus();
+    }
+
     function openVerifModal(loanId, scheduleId = '') {
       const l = APP_STATE.loans.find(x => x.id === loanId);
       if (!l) return;
@@ -8246,19 +8433,61 @@
             <div><label class="font-semibold text-slate-600">Ketua Tim Verifikasi (TTD BAV) *</label><input name="tim" value="${defaultKetuaTV}" required class="w-full px-2.5 py-1.5 rounded-lg border bg-white mt-0.5" /></div>
           </div>
 
-          <div class="p-3 rounded-xl bg-slate-50 border space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-slate-800 uppercase">Penilaian Kelayakan 5C (Skor 1–100)</span>
-              <span>Skor Rata-rata: <b id="v-avg-skor" class="text-purple-700 text-sm">85</b>/100</span>
+          <!-- PENYESUAIAN TENOR & JASA OLEH TIM VERIFIKASI (FLEKSIBEL 1-60 BLN) -->
+          <div class="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="font-bold text-emerald-950 text-[11px] uppercase">Rekomendasi Lama Tempo (Tenor) &amp; Jasa</div>
+              <div class="text-[10px] text-emerald-800">Usulan awal: <b>${l.tenor} Bulan</b> (${l.jasaPersen}%/bln). Tim Verifikasi dapat menyesuaikan tenor bebas (1, 2, 3... s/d 60 bln).</div>
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              <div><label class="text-[10px] text-slate-500">1. Character</label><input type="number" min="0" max="100" name="c1" value="86" oninput="calcVerifLive()" class="v-c w-full px-2 py-1.5 rounded-lg border bg-white font-bold text-center" /></div>
-              <div><label class="text-[10px] text-slate-500">2. Capacity</label><input type="number" min="0" max="100" name="c2" value="85" oninput="calcVerifLive()" class="v-c w-full px-2 py-1.5 rounded-lg border bg-white font-bold text-center" /></div>
-              <div><label class="text-[10px] text-slate-500">3. Capital</label><input type="number" min="0" max="100" name="c3" value="84" oninput="calcVerifLive()" class="v-c w-full px-2 py-1.5 rounded-lg border bg-white font-bold text-center" /></div>
-              <div><label class="text-[10px] text-slate-500">4. Collateral</label><input type="number" min="0" max="100" name="c4" value="85" oninput="calcVerifLive()" class="v-c w-full px-2 py-1.5 rounded-lg border bg-white font-bold text-center" /></div>
-              <div><label class="text-[10px] text-slate-500">5. Condition</label><input type="number" min="0" max="100" name="c5" value="85" oninput="calcVerifLive()" class="v-c w-full px-2 py-1.5 rounded-lg border bg-white font-bold text-center" /></div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${[3, 6, 10, 12, 18, 24].map(m => `<button type="button" onclick="const el=document.querySelector('#form-verif [name=v_tenor]'); if(el){el.value=${m}; const j=document.querySelector('#form-verif [name=v_jasa]'); if(j) j.value=getJasaForTenor(${m});}" class="px-2 py-1 rounded-lg bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-[10px]">${m} Bln</button>`).join('')}
+              <input type="number" name="v_tenor" min="1" max="60" value="${l.tenor || 12}" required class="w-16 px-2 py-1 rounded-lg border-2 border-emerald-500 bg-white font-extrabold text-emerald-900 text-center" title="Ketik bebas jumlah bulan (1–60)" />
+              <span class="text-[10.5px] font-bold text-slate-600">Bln</span>
+              <input type="number" step="0.05" min="0" name="v_jasa" value="${l.jasaPersen ?? 1.5}" required class="w-16 px-2 py-1 rounded-lg border bg-white font-bold text-amber-800 text-right" title="Jasa %/Bulan" />
+              <span class="text-[10.5px] font-bold text-slate-600">%/bln</span>
             </div>
           </div>
+
+          <!-- 5 ASPEK PENILAIAN KELAYAKAN LAPANGAN (BAHASA INDONESIA + STUDI KASUS KELOMPOK / PERORANGAN) -->
+          ${(() => {
+            const isPrgVerif = isPeroranganLoan(l, g);
+            const aspekList = getVerifAspekList(isPrgVerif);
+            return `
+              <div class="p-3.5 rounded-xl bg-slate-50 border space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+                  <div>
+                    <span class="font-extrabold text-slate-900 uppercase">Penilaian Kelayakan Lapangan ${isPrgVerif ? 'Pinjaman Perorangan' : 'Pinjaman Kelompok'} (5 Aspek • Skor 0–100)</span>
+                    <div class="text-[10.5px] text-slate-500">Pilih tombol cepat (<b>Baik 90 / Cukup 78 / Waspada 60</b>) atau ketik nilai langsung sesuai hasil wawancara &amp; cek usaha di lapangan.</div>
+                  </div>
+                  <div class="text-right">
+                    <div class="text-[10px] text-slate-500 uppercase font-bold">Skor Rata-Rata</div>
+                    <div><b id="v-avg-skor" class="text-purple-700 text-base">85</b><span class="text-slate-500">/100</span> <span id="v-avg-badge" class="ml-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Sangat Layak</span></div>
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  ${aspekList.map((asp, i) => `
+                    <div class="p-2.5 rounded-xl bg-white border ${asp.key === 'c4' && isPrgVerif ? 'border-blue-300 bg-blue-50/20' : 'border-slate-200'} ${i === 4 ? 'md:col-span-2' : ''} space-y-1.5">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                          <div class="font-extrabold text-slate-900 text-[11.5px]">${asp.title}</div>
+                          <div class="text-[10.5px] text-slate-600 leading-snug mt-0.5">${asp.pertanyaan}</div>
+                        </div>
+                        <input type="number" min="0" max="100" name="${asp.key}" value="${l.verifikasi?.skor5C?.[asp.key] ?? asp.defVal}" oninput="calcVerifLive()" class="v-c w-16 shrink-0 px-2 py-1.5 rounded-xl border-2 border-purple-300 bg-purple-50/40 font-extrabold text-purple-900 text-center text-sm" />
+                      </div>
+                      <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-100">
+                        <div class="text-[10px] text-amber-800 flex-1 min-w-[180px]"><b>⚠️ ${asp.studiKasus}</b></div>
+                        <div class="inline-flex gap-1 shrink-0">
+                          <button type="button" onclick="setVerifAspekScore('${asp.key}', 90)" class="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">Baik (90)</button>
+                          <button type="button" onclick="setVerifAspekScore('${asp.key}', 78)" class="px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold">Cukup (78)</button>
+                          <button type="button" onclick="setVerifAspekScore('${asp.key}', 60)" class="px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-[10px] font-bold">Waspada (60)</button>
+                        </div>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          })()}
 
           ${(() => {
             if (!isPeroranganLoan(l, g)) return '';
@@ -8354,10 +8583,22 @@
                 <option value="Tidak Layak">Tidak Layak (Ditolak)</option>
               </select>
             </div>
-            <div>
-              <label class="font-semibold text-slate-600">Catatan Hasil Survey Lapangan</label>
-              <input name="catatan" value="Kelayakan usaha dan data KTP anggota telah diverifikasi di lapangan." required class="w-full px-3 py-2 rounded-xl border mt-0.5" />
-            </div>
+            ${(() => {
+              const isPrgCat = isPeroranganLoan(l, g);
+              const chips = isPrgCat ? VERIF_STUDI_KASUS_PRG : VERIF_STUDI_KASUS_KLP;
+              const defTxt = isPrgCat
+                ? 'Kelayakan usaha, data KTP, persetujuan pasangan/penjamin, dan fisik agunan telah diverifikasi langsung di lapangan.'
+                : 'Kelayakan usaha, data KTP, dan kekompakan tanggung renteng kelompok telah diverifikasi langsung di lapangan.';
+              return `
+                <div>
+                  <label class="font-semibold text-slate-600">Catatan &amp; Temuan Survey Lapangan (Klik Contoh Studi Kasus ↓)</label>
+                  <textarea name="catatan" rows="2" required class="w-full px-3 py-2 rounded-xl border mt-0.5">${defTxt}</textarea>
+                  <div class="flex flex-wrap gap-1 mt-1.5">
+                    ${chips.map((txt, idx) => `<button type="button" onclick="appendVerifCatatanStudiKasus(${isPrgCat}, ${idx})" class="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-purple-100 text-slate-700 hover:text-purple-900 border text-[9.5px] font-semibold text-left transition">+ Kasus ${idx+1}: ${txt.slice(0, 42)}…</button>`).join('')}
+                  </div>
+                </div>
+              `;
+            })()}
           </div>
         </form>
       `;
@@ -8380,6 +8621,14 @@
       const avg = cntC ? Math.round(sumC / cntC) : 0;
       const avgEl = document.getElementById('v-avg-skor');
       if (avgEl) avgEl.textContent = avg;
+      const badgeEl = document.getElementById('v-avg-badge');
+      const rekSel = document.querySelector('#form-verif select[name="rekomendasi"]');
+      let lbl = 'Tidak Layak', cls = 'bg-rose-100 text-rose-800';
+      if (avg >= 85) { lbl = 'Sangat Layak'; cls = 'bg-emerald-100 text-emerald-800'; }
+      else if (avg >= 75) { lbl = 'Layak'; cls = 'bg-blue-100 text-blue-800'; }
+      else if (avg >= 65) { lbl = 'Layak Bersyarat'; cls = 'bg-amber-100 text-amber-900'; }
+      if (badgeEl) { badgeEl.textContent = lbl; badgeEl.className = `ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${cls}`; }
+      if (rekSel) rekSel.value = lbl;
 
       let totAcc = 0, totAsrPlafon = 0, asrCnt = 0;
       document.querySelectorAll('#form-verif .v-acc').forEach(i => {
@@ -8470,6 +8719,10 @@
       const ketuaTimNama = (fd.get('tim') || APP_STATE.settings.pejabat?.ketuaTV || verifikatorNama).trim();
 
       loan.noBAV = fd.get('noBAV').trim();
+      const vTenor = Math.max(1, Math.min(60, Number(fd.get('v_tenor')) || loan.tenor || 12));
+      const vJasa = Number(fd.get('v_jasa'));
+      loan.tenor = vTenor;
+      if (!isNaN(vJasa) && vJasa >= 0) loan.jasaPersen = vJasa;
       loan.plafonDisetujui = decision === 'DITOLAK' ? 0 : totalAcc;
       loan.status = decision;
       loan.verifikasi = {
@@ -10131,15 +10384,21 @@
         : info.sisaJasaTotal;
       const iptwVal = info.eligible ? info.iptwAmount : 0;
       const netBayar = Math.max(0, info.sisaPokok + jasaBayar - iptwVal);
+      const availTitip = getGroupTitipanBalance(loan.groupId, loan.sumberDana);
+      const autoUseTitip = Math.min(availTitip, netBayar);
+      const sisaKasLunas = Math.max(0, netBayar - autoUseTitip);
+      const ttpEl = document.getElementById('k-pakai-titipan');
       if (pEl) pEl.value = formatRibuan(info.sisaPokok);
       if (jEl) jEl.value = formatRibuan(jasaBayar);
       if (dEl) dEl.value = '0';
       if (iEl) iEl.value = formatRibuan(iptwVal);
-      if (uEl) uEl.value = formatRibuan(netBayar);
+      if (ttpEl) ttpEl.value = formatRibuan(autoUseTitip);
+      if (uEl) uEl.value = formatRibuan(sisaKasLunas);
       updateKasirLiveCalc();
+      const ttpMsg = autoUseTitip > 0 ? ` • Saldo titipan ${formatRp(autoUseTitip)} otomatis dipotongkan → Sisa bayar ${formatRp(sisaKasLunas)}` : '';
       showToast(info.eligible
-        ? `Pelunasan dipercepat #${info.payAtMonth}/${loan.tenor} dihitung! IPTW ${info.pct}% dari ${info.basisLabel} = ${formatRp(iptwVal)} → Bersih ${formatRp(netBayar)}.`
-        : `Pelunasan total dihitung tanpa IPTW (${info.reason})`, info.eligible ? 'success' : 'info');
+        ? `Pelunasan dipercepat #${info.payAtMonth}/${loan.tenor} dihitung! IPTW ${info.pct}% = ${formatRp(iptwVal)} → Bersih ${formatRp(netBayar)}${ttpMsg}.`
+        : `Pelunasan total dihitung (${formatRp(netBayar)})${ttpMsg}.`, (info.eligible || autoUseTitip > 0) ? 'success' : 'info');
     }
 
     function updateKasirLiveCalc() {
@@ -10453,6 +10712,13 @@
                           ${rsList.length > 0 ? `<div class="mt-1"><button type="button" onclick="printAddendumRestrukturA4('${l.id}')" class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 font-bold hover:underline">Restruktur ${rsList.length}x (Cetak)</button></div>` : ''}
                         </td>
                         <td class="p-3 text-right whitespace-nowrap space-x-1">
+                          ${(() => {
+                            const sTtp = getGroupTitipanBalance(l.groupId, l.sumberDana);
+                            if (sTtp > 0 && canExecuteTitipanToSetoran()) {
+                              return `<button type="button" onclick="openTitipanToSetoranModal('${l.groupId}', '${l.sumberDana}', '${l.id}')" title="Masukkan saldo titipan (${formatRp(sTtp)}) langsung ke setoran angsuran / pelunasan" class="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-800 text-white font-extrabold text-[10.5px]">Potong Titipan (${formatRp(sTtp)})</button>`;
+                            }
+                            return '';
+                          })()}
                           <button type="button" onclick="openWaShareTagihan('${l.id}')" title="Kirim Pengingat Tagihan / SP ke WA Ketua, Anggota atau WA Grup" class="px-2.5 py-1 rounded-lg bg-green-600 hover:bg-green-700 text-white font-bold text-[11px]">WA</button>
                           <button type="button" onclick="previewKartuSetoranModal('${l.id}')" class="px-2 py-1 rounded-lg bg-amber-100 text-amber-900 font-semibold border border-amber-300 text-[11px]">Kartu</button>
                           <button type="button" onclick="openSuratPeringatanModal('${l.id}')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px]">SP 1–3</button>
@@ -10625,7 +10891,13 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label class="font-semibold text-slate-600 block mb-1">No. Addendum SPK / BA Restrukturisasi *</label><input name="noAddendum" value="${noBA}" required class="w-full px-3 py-2 rounded-xl border font-mono font-bold" /></div>
             <div><label class="font-semibold text-slate-600 block mb-1">Tanggal Berlaku Jadwal Baru *</label><input type="date" name="tglMulai" value="${todayISO()}" required class="w-full px-3 py-2 rounded-xl border font-semibold" /></div>
-            <div><label class="font-semibold text-slate-600 block mb-1">Sisa Tenor Baru (Bulan) *</label><input type="number" name="tenorBaru" min="1" max="48" value="${defTenor}" required oninput="calcRestrukturPreview(${an.sisaPokok})" class="w-full px-3 py-2 rounded-xl border font-extrabold text-indigo-800 text-right" /></div>
+            <div>
+              <label class="font-semibold text-slate-600 block mb-1">Sisa Tenor Baru (Pilih atau Ketik Bebas 1–60 Bln) *</label>
+              <div class="flex flex-wrap gap-1 mb-1.5">
+                ${[3, 6, 10, 12, 18, 24].map(m => `<button type="button" onclick="const el=document.querySelector('#form-restruktur [name=tenorBaru]'); if(el){el.value=${m}; calcRestrukturPreview(${an.sisaPokok});}" class="px-2 py-0.5 rounded-md border bg-slate-50 hover:bg-indigo-100 text-[10px] font-bold text-indigo-900">${m} Bln</button>`).join('')}
+              </div>
+              <input type="number" name="tenorBaru" min="1" max="60" value="${defTenor}" required oninput="calcRestrukturPreview(${an.sisaPokok})" class="w-full px-3 py-2 rounded-xl border font-extrabold text-indigo-800 text-right" />
+            </div>
             <div><label class="font-semibold text-slate-600 block mb-1">Tarif Jasa Baru (%/Bln dari Sisa Pokok) *</label><input type="number" step="0.05" min="0" max="5" name="jasaBaru" value="${l.jasaPersen}" required oninput="calcRestrukturPreview(${an.sisaPokok})" class="w-full px-3 py-2 rounded-xl border font-extrabold text-emerald-700 text-right" /></div>
           </div>
           <div id="restruktur-preview-box" class="p-3 rounded-xl bg-slate-50 border flex flex-wrap justify-between items-center gap-2 font-semibold text-slate-800"></div>
@@ -12456,7 +12728,7 @@
     const COA_ALL_KEYS = [
       'KAS_DBM', 'KAS_DESA', 'BANK_DBM', 'BANK_DESA',
       'PIUTANG_DBM', 'PIUTANG_DESA', 'USAHA_LAIN_DESA', 'ASET_TETAP',
-      'HUTANG_RTM', 'HUTANG_KELEMBAGAAN', 'HUTANG_LAIN',
+      'HUTANG_RTM', 'HUTANG_KELEMBAGAAN', 'HUTANG_LAIN', 'HUTANG_TITIPAN',
       'MODAL_DBM', 'MODAL_DESA', 'CADANGAN_MODAL',
       'PEND_JASA_DBM', 'PEND_JASA_DESA', 'PEND_DENDA', 'PEND_LAIN', 'BEBAN_OPR'
     ];
@@ -12623,9 +12895,9 @@
                 <div><label class="block text-slate-500 font-semibold mb-1 text-[11px]">Dari Tanggal</label><input type="date" value="${reportFilter.dateFrom}" onchange="reportFilter.dateFrom=this.value; renderCurrentPage()" class="px-3 py-1.5 rounded-xl border" /></div>
                 <div><label class="block text-slate-500 font-semibold mb-1 text-[11px]">Sampai Tanggal</label><input type="date" value="${reportFilter.dateTo}" onchange="reportFilter.dateTo=this.value; renderCurrentPage()" class="px-3 py-1.5 rounded-xl border" /></div>
                 <div class="inline-flex p-1 rounded-xl bg-slate-100 border gap-1">
-                  <button type="button" onclick="const y=getActiveFiscalYear(); reportFilter={dateFrom:y+'-01-01',dateTo:y===2026?'2026-11-30':y+'-12-31'}; renderCurrentPage()" class="px-2.5 py-1 rounded-lg font-bold transition ${reportFilter.dateFrom===getActiveFiscalYear()+'-01-01' && (reportFilter.dateTo===getActiveFiscalYear()+'-12-31' || reportFilter.dateTo==='2026-11-30')?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-800'}">Tahun Buku ${getActiveFiscalYear()}</button>
-                  <button type="button" onclick="reportFilter={dateFrom:'2026-11-01',dateTo:'2026-11-30'}; renderCurrentPage()" class="px-2.5 py-1 rounded-lg font-bold transition ${reportFilter.dateFrom==='2026-11-01'&&reportFilter.dateTo==='2026-11-30'?'bg-white text-emerald-800 shadow-sm':'text-slate-500 hover:text-slate-800'}">Nov 2026</button>
-                  <button type="button" onclick="reportFilter={dateFrom:getActiveFiscalYear()+'-01-01',dateTo:todayISO()}; renderCurrentPage()" class="px-2.5 py-1 rounded-lg font-bold transition ${reportFilter.dateTo===todayISO()&&reportFilter.dateTo!=='2026-11-30'?'bg-white text-amber-800 shadow-sm':'text-slate-500 hover:text-slate-800'}">s/d Hari Ini</button>
+                  <button type="button" onclick="const y=getActiveFiscalYear(); reportFilter={dateFrom:y+'-01-01',dateTo:syncReportFilterToLatestDate()}; renderCurrentPage()" class="px-2.5 py-1 rounded-lg font-bold transition ${reportFilter.dateFrom===getActiveFiscalYear()+'-01-01' && reportFilter.dateTo>=todayISO()?'bg-white text-emerald-800 shadow-sm':'text-slate-500 hover:text-slate-800'}">Semua s/d Hari Ini</button>
+                  <button type="button" onclick="const td=todayISO(); reportFilter={dateFrom:td.slice(0,7)+'-01',dateTo:td}; renderCurrentPage()" class="px-2.5 py-1 rounded-lg font-bold transition ${reportFilter.dateFrom===todayISO().slice(0,7)+'-01'&&reportFilter.dateTo===todayISO()?'bg-white text-amber-800 shadow-sm':'text-slate-500 hover:text-slate-800'}">Bulan Ini</button>
+                  <button type="button" onclick="reportFilter={dateFrom:'2026-11-01',dateTo:'2026-11-30'}; renderCurrentPage()" class="px-2.5 py-1 rounded-lg font-bold transition ${reportFilter.dateFrom==='2026-11-01'&&reportFilter.dateTo==='2026-11-30'?'bg-white text-slate-900 shadow-sm':'text-slate-500 hover:text-slate-800'}">Nov 2026</button>
                 </div>
               </div>
               <div class="flex flex-wrap items-center gap-2">
@@ -12705,6 +12977,7 @@
         ['PASIVA', '2.1', 'Hutang Dana Sosial / RTM', accEnd.bal.HUTANG_RTM],
         ['PASIVA', '2.2', 'Hutang Pengembangan Kelembagaan & Klp', accEnd.bal.HUTANG_KELEMBAGAAN],
         ['PASIVA', '2.3', 'Hutang Reward / Distribusi SHU / Lain-lain', accEnd.bal.HUTANG_LAIN],
+        ['PASIVA', '2.4', 'Hutang Titipan Kembalian / Angsuran Kelompok', accEnd.bal.HUTANG_TITIPAN],
         ['PASIVA', '3.1', 'Modal Alokasi DBM (BLM & Op 2%)', accEnd.bal.MODAL_DBM],
         ['PASIVA', '3.2', 'Penyertaan Modal Desa LKD', accEnd.bal.MODAL_DESA],
         ['PASIVA', '3.5', 'Surplus Ditahan / Cadangan Modal', accEnd.bal.CADANGAN_MODAL],
@@ -12806,18 +13079,106 @@
     }
 
     function renderLedgerBook(box, accounts, title) {
-      const rows = []; let running = 0;
-      [...APP_STATE.journals].filter(j => globalFundFilter === 'ALL' || j.fund === globalFundFilter).sort((a, b) => a.date.localeCompare(b.date)).forEach(j => {
-        j.lines.filter(l => accounts.includes(l.account)).forEach(l => {
-          if (j.date < reportFilter.dateFrom) running += (l.debit - l.credit);
-          else if (j.date <= reportFilter.dateTo) { running += (l.debit - l.credit); rows.push({ date: j.date, refNo: j.refNo, type: j.type || 'UMUM', account: l.account, desc: j.desc, debit: l.debit, credit: l.credit, saldo: running }); }
+      const isBku = title.includes('BKU');
+      const activeAccs = (isBku && bkuViewMode === 'GABUNGAN')
+        ? ['KAS_DBM', 'KAS_DESA', 'BANK_DBM', 'BANK_DESA']
+        : accounts;
+      const rows = [];
+      let saldoAwalPeriode = 0;
+      let running = 0;
+      const td = todayISO();
+
+      let transferInBankCount = 0;
+      if (isBku && bkuViewMode === 'KAS') {
+        (APP_STATE.journals || []).forEach(j => {
+          if (globalFundFilter !== 'ALL' && j.fund !== globalFundFilter) return;
+          if (j.type === 'SETORAN_KASIR' && j.date >= reportFilter.dateFrom && j.date <= reportFilter.dateTo) {
+            if ((j.lines || []).some(l => (l.account === 'BANK_DBM' || l.account === 'BANK_DESA') && (Number(l.debit) || 0) > 0)) {
+              transferInBankCount++;
+            }
+          }
         });
-      });
-      box.innerHTML = `<h3 class="font-bold text-slate-900 mb-3">${title} — ${fundLabel(globalFundFilter)}</h3>
+      }
+
+      APP_STATE.journals
+        .map((j, idx) => ({ j, idx }))
+        .filter(({ j }) => globalFundFilter === 'ALL' || j.fund === globalFundFilter)
+        .sort((a, b) => (a.j.date || '').localeCompare(b.j.date || '') || (a.idx - b.idx))
+        .forEach(({ j }) => {
+          (j.lines || []).filter(l => activeAccs.includes(l.account)).forEach(l => {
+            const dr = Number(l.debit) || 0;
+            const cr = Number(l.credit) || 0;
+            if (dr === 0 && cr === 0 && j.type !== 'SALDO_AWAL') return;
+            if (j.date < reportFilter.dateFrom) {
+              saldoAwalPeriode += (dr - cr);
+              running += (dr - cr);
+            } else if (j.date <= reportFilter.dateTo) {
+              running += (dr - cr);
+              rows.push({
+                date: j.date,
+                refNo: j.refNo,
+                type: j.type || 'UMUM',
+                account: l.account,
+                desc: j.desc,
+                debit: dr,
+                credit: cr,
+                saldo: running,
+                isToday: j.date === td && !String(j.id || '').startsWith('JRN-MIG-')
+              });
+            }
+          });
+        });
+
+      const totDr = rows.reduce((s, r) => s + r.debit, 0);
+      const totCr = rows.reduce((s, r) => s + r.credit, 0);
+      const typeLabel = (t) => ({
+        'SETORAN_KASIR': 'Kuitansi Setoran Kasir',
+        'PENCAIRAN': 'SPK / BA Pencairan',
+        'OPERASIONAL': 'Bukti Pengeluaran Ops',
+        'MUTASI': 'Slip Mutasi Kas-Bank',
+        'BAYAR_HUTANG': 'Pembayaran Hutang',
+        'TITIPAN_KELOMPOK': 'Titipan Kembalian Klp',
+        'TAMBAH_MODAL': 'Penyertaan Modal',
+        'PENDAPATAN_LAIN': 'Bunga Bank / Pend. Lain',
+        'ASET_TETAP': 'Pembelian Inventaris',
+        'SALDO_AWAL': 'Saldo Awal Migrasi'
+      }[t] || t);
+
+      box.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="font-bold text-slate-900">${isBku && bkuViewMode === 'GABUNGAN' ? 'BUKU KAS UMUM GABUNGAN (KAS TUNAI + BANK)' : title} — ${fundLabel(globalFundFilter)}</h3>
+            <p class="text-[11px] text-slate-500">Periode ${formatDateID(reportFilter.dateFrom)} s/d ${formatDateLongID(reportFilter.dateTo)} • <b>${rows.length} mutasi</b> • 100% sinkron dengan Neraca &amp; Laba Rugi</p>
+          </div>
+          ${isBku ? `
+            <div class="inline-flex p-0.5 rounded-xl bg-slate-100 border text-[11px] font-bold no-print-in-a4">
+              <button type="button" onclick="bkuViewMode='KAS'; renderCurrentPage()" class="px-3 py-1.5 rounded-lg transition ${bkuViewMode==='KAS' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}">Kas Tunai (BKU)</button>
+              <button type="button" onclick="bkuViewMode='GABUNGAN'; renderCurrentPage()" class="px-3 py-1.5 rounded-lg transition ${bkuViewMode==='GABUNGAN' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}">Gabungan Kas + Bank</button>
+            </div>
+          ` : ''}
+        </div>
+        ${transferInBankCount > 0 ? `
+          <div class="mb-3 p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-[11px] flex flex-wrap items-center justify-between gap-2 no-print-in-a4">
+            <span>ℹ️ Terdapat <b>${transferInBankCount} setoran via Transfer Bank</b> pada periode ini yang tercatat di <b>Buku Bank</b> (tidak di Kas Tunai).</span>
+            <button type="button" onclick="bkuViewMode='GABUNGAN'; renderCurrentPage()" class="px-2.5 py-1 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold text-[10.5px]">Tampilkan Gabungan Kas + Bank</button>
+          </div>
+        ` : ''}
         <table class="w-full text-xs text-left border-collapse">
-          <thead class="bg-slate-100 uppercase border-y"><tr><th class="p-2">Tgl</th><th class="p-2">No. Bukti &amp; Dokumen</th><th class="p-2">Akun</th><th class="p-2">Uraian</th><th class="p-2 text-right">Debit</th><th class="p-2 text-right">Kredit</th><th class="p-2 text-right">Saldo</th></tr></thead>
-          <tbody class="divide-y">${rows.map(r => `<tr><td class="p-2">${formatDateID(r.date)}</td><td class="p-2 font-mono">${r.refNo}<div class="text-[10px] font-sans font-semibold text-emerald-700">${r.type === 'SETORAN_KASIR' ? 'Kuitansi Kasir' : r.type === 'PENCAIRAN' ? 'SPK / BA Pencairan' : r.type === 'OPERASIONAL' ? 'Bukti Pengeluaran' : r.type === 'MUTASI' ? 'Slip Mutasi Bank/Kas' : r.type}</div></td><td class="p-2">${akunName(r.account)}</td><td class="p-2">${r.desc}</td><td class="p-2 text-right text-emerald-700">${r.debit ? formatRp(r.debit) : '-'}</td><td class="p-2 text-right text-rose-600">${r.credit ? formatRp(r.credit) : '-'}</td><td class="p-2 text-right font-bold">${formatRp(r.saldo)}</td></tr>`).join('')}</tbody>
-          <tfoot class="bg-slate-100 font-bold border-t-2"><tr><td colspan="4" class="p-2">SALDO AKHIR</td><td class="p-2 text-right">${formatRp(rows.reduce((s,r)=>s+r.debit,0))}</td><td class="p-2 text-right">${formatRp(rows.reduce((s,r)=>s+r.credit,0))}</td><td class="p-2 text-right">${formatRp(running)}</td></tr></tfoot>
+          <thead class="bg-slate-100 uppercase border-y"><tr><th class="p-2">Tgl</th><th class="p-2">No. Bukti &amp; Dokumen</th><th class="p-2">Akun</th><th class="p-2">Uraian</th><th class="p-2 text-right">Debit (Masuk)</th><th class="p-2 text-right">Kredit (Keluar)</th><th class="p-2 text-right">Saldo</th></tr></thead>
+          <tbody class="divide-y">
+            ${saldoAwalPeriode !== 0 ? `<tr class="bg-slate-50/80 font-semibold text-slate-600"><td class="p-2">&lt; ${formatDateID(reportFilter.dateFrom)}</td><td class="p-2 font-mono">SALDO-AWAL</td><td class="p-2">-</td><td class="p-2">Saldo Awal Sebelum Periode</td><td class="p-2 text-right">-</td><td class="p-2 text-right">-</td><td class="p-2 text-right tabular-nums">${formatRp(saldoAwalPeriode)}</td></tr>` : ''}
+            ${rows.length === 0 ? '<tr><td colspan="7" class="p-5 text-center text-slate-400">Tidak ada transaksi kas/bank pada rentang tanggal ini.</td></tr>' :
+              rows.map(r => `<tr class="${r.isToday ? 'bg-emerald-50/40' : ''}">
+                <td class="p-2 whitespace-nowrap">${formatDateID(r.date)}${r.isToday ? ' <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold">Baru</span>' : ''}</td>
+                <td class="p-2 font-mono">${r.refNo}<div class="text-[10px] font-sans font-semibold text-emerald-700">${typeLabel(r.type)}</div></td>
+                <td class="p-2">${akunName(r.account)}</td>
+                <td class="p-2">${r.desc}</td>
+                <td class="p-2 text-right text-emerald-700 tabular-nums">${r.debit ? formatRp(r.debit) : '-'}</td>
+                <td class="p-2 text-right text-rose-600 tabular-nums">${r.credit ? formatRp(r.credit) : '-'}</td>
+                <td class="p-2 text-right font-bold tabular-nums">${formatRp(r.saldo)}</td>
+              </tr>`).join('')}
+          </tbody>
+          <tfoot class="bg-slate-100 font-bold border-t-2"><tr><td colspan="4" class="p-2">SALDO AKHIR (${formatDateLongID(reportFilter.dateTo)})</td><td class="p-2 text-right tabular-nums">${formatRp(totDr)}</td><td class="p-2 text-right tabular-nums">${formatRp(totCr)}</td><td class="p-2 text-right tabular-nums text-emerald-900">${formatRp(running)}</td></tr></tfoot>
         </table>`;
     }
 
@@ -13016,17 +13377,18 @@
 
     function renderBookEkuitas(box) {
       const acc = computeAccounting(globalFundFilter, reportFilter.dateFrom, reportFilter.dateTo);
+      const jUpTo = (APP_STATE.journals || []).filter(j => !reportFilter.dateTo || j.date <= reportFilter.dateTo);
       const awalDBM = (globalFundFilter === 'ALL' || globalFundFilter === 'DBM')
-        ? APP_STATE.journals.filter(j => j.fund === 'DBM' && j.type === 'SALDO_AWAL').reduce((s, j) => s + j.lines.filter(l => l.account === 'MODAL_DBM').reduce((a, l) => a + l.credit - l.debit, 0), 0)
+        ? jUpTo.filter(j => j.fund === 'DBM' && j.type === 'SALDO_AWAL').reduce((s, j) => s + (j.lines || []).filter(l => l.account === 'MODAL_DBM').reduce((a, l) => a + (l.credit || 0) - (l.debit || 0), 0), 0)
         : 0;
       const awalDesa = (globalFundFilter === 'ALL' || globalFundFilter === 'MODAL_DESA')
-        ? APP_STATE.journals.filter(j => j.fund === 'MODAL_DESA' && j.type === 'SALDO_AWAL').reduce((s, j) => s + j.lines.filter(l => l.account === 'MODAL_DESA').reduce((a, l) => a + l.credit - l.debit, 0), 0)
+        ? jUpTo.filter(j => j.fund === 'MODAL_DESA' && j.type === 'SALDO_AWAL').reduce((s, j) => s + (j.lines || []).filter(l => l.account === 'MODAL_DESA').reduce((a, l) => a + (l.credit || 0) - (l.debit || 0), 0), 0)
         : 0;
       const tambahDBM = (globalFundFilter === 'ALL' || globalFundFilter === 'DBM')
-        ? APP_STATE.journals.filter(j => j.fund === 'DBM' && j.type === 'TAMBAH_MODAL').reduce((s, j) => s + j.lines.filter(l => l.account === 'MODAL_DBM').reduce((a, l) => a + l.credit - l.debit, 0), 0)
+        ? (acc.bal.MODAL_DBM - awalDBM)
         : 0;
       const tambahDesa = (globalFundFilter === 'ALL' || globalFundFilter === 'MODAL_DESA')
-        ? APP_STATE.journals.filter(j => j.fund === 'MODAL_DESA' && j.type === 'TAMBAH_MODAL').reduce((s, j) => s + j.lines.filter(l => l.account === 'MODAL_DESA').reduce((a, l) => a + l.credit - l.debit, 0), 0)
+        ? (acc.bal.MODAL_DESA - awalDesa)
         : 0;
 
       const totalAwal = awalDBM + awalDesa;
@@ -13078,12 +13440,12 @@
             <div class="p-4 rounded-xl border bg-white">
               <div class="font-bold text-slate-900 mb-2">2. Rekening Bank Resmi (BRI Unit Samarang — Sheet D1 &amp; REKONS)</div>
               <table class="w-full text-xs border-collapse">
-                <thead class="bg-slate-100 uppercase border-y"><tr><th class="p-2 text-left">Rekening</th><th class="p-2">No. Rekening</th><th class="p-2 text-right">Saldo 30 Nov 2026</th></tr></thead>
+                <thead class="bg-slate-100 uppercase border-y"><tr><th class="p-2 text-left">Rekening Bank Live</th><th class="p-2">No. Rekening</th><th class="p-2 text-right">Saldo per ${formatDateID(reportFilter.dateTo)}</th></tr></thead>
                 <tbody class="divide-y">
-                  <tr><td class="p-2">Samarang Sinergi DBM</td><td class="p-2 font-mono">417901048224536</td><td class="p-2 text-right font-semibold">${formatRp(rk.rincianBank?.bankDbm?.saldo || 270785147)}</td></tr>
-                  <tr><td class="p-2">Samarang Sinergi OPS</td><td class="p-2 font-mono">417901048225532</td><td class="p-2 text-right font-semibold">${formatRp(rk.rincianBank?.bankOps?.saldo || 278988)}</td></tr>
-                  <tr><td class="p-2">Samarang Sinergi LKD</td><td class="p-2 font-mono">4179-01-048223-53-0</td><td class="p-2 text-right font-semibold">${formatRp(rk.rincianBank?.bankLkd?.saldo || 121146680)}</td></tr>
+                  <tr><td class="p-2">Bank Unit DBM &amp; Operasional (BRI)</td><td class="p-2 font-mono">${rk.rincianBank?.bankDbm?.rek || '417901048224536'} / ${rk.rincianBank?.bankOps?.rek || '5532'}</td><td class="p-2 text-right font-semibold tabular-nums">${formatRp(computeAccounting('DBM', null, reportFilter.dateTo).bal.BANK_DBM)}</td></tr>
+                  <tr><td class="p-2">Bank Unit Dana LKD (BRI)</td><td class="p-2 font-mono">${rk.rincianBank?.bankLkd?.rek || '4179-01-048223-53-0'}</td><td class="p-2 text-right font-semibold tabular-nums">${formatRp(computeAccounting('MODAL_DESA', null, reportFilter.dateTo).bal.BANK_DESA)}</td></tr>
                 </tbody>
+                <tfoot class="bg-slate-50 font-bold border-t"><tr><td colspan="2" class="p-2">Total Saldo Bank Live (Sinkron Neraca &amp; Buku Bank)</td><td class="p-2 text-right tabular-nums">${formatRp(computeAccounting('ALL', null, reportFilter.dateTo).totalBank)}</td></tr></tfoot>
               </table>
             </div>
             <div class="p-4 rounded-xl border bg-white">
@@ -13091,21 +13453,21 @@
               <table class="w-full text-xs border-collapse">
                 <thead class="bg-slate-100 uppercase border-y"><tr><th class="p-2 text-left">Desa Penyerta Modal</th><th class="p-2 text-right">Nominal Penyertaan</th></tr></thead>
                 <tbody class="divide-y">${mdRows}</tbody>
-                <tfoot class="bg-slate-50 font-bold border-t"><tr><td class="p-2">Total Penyertaan Modal Desa (+ Modal Lain Rp 50.000)</td><td class="p-2 text-right">${formatRp(550050000)}</td></tr></tfoot>
+                <tfoot class="bg-slate-50 font-bold border-t"><tr><td class="p-2">Total Penyertaan Modal Desa LKD (Sinkron Neraca)</td><td class="p-2 text-right tabular-nums">${formatRp(computeAccounting('MODAL_DESA', null, reportFilter.dateTo).bal.MODAL_DESA)}</td></tr></tfoot>
               </table>
             </div>
           </div>
           <div class="p-4 rounded-xl border bg-white">
-            <div class="font-bold text-slate-900 mb-2">4. Ringkasan Pos Neraca, Kewajiban &amp; Rekonsiliasi Aset Historis (per ${formatDateLongID(reportFilter.dateTo)})</div>
+            <div class="font-bold text-slate-900 mb-2">4. Ringkasan Pos Neraca, Kewajiban &amp; Rekonsiliasi Aset (per ${formatDateLongID(reportFilter.dateTo)})</div>
             <table class="w-full text-xs border-collapse">
               <thead class="bg-slate-100 uppercase border-y"><tr><th class="p-2 text-left">Pos Akun</th><th class="p-2 text-right">Nilai</th></tr></thead>
               <tbody class="divide-y">
-                <tr><td class="p-2">Kas Tunai (DBM + Dana LKD)</td><td class="p-2 text-right font-semibold">${formatRp(acc.totalKas)}</td></tr>
-                <tr><td class="p-2">Saldo Bank (DBM + Dana LKD)</td><td class="p-2 text-right font-semibold">${formatRp(acc.totalBank)}</td></tr>
-                <tr><td class="p-2">Piutang Pinjaman Bergulir (DBM: BUMDesma Rp 2,21M + SPP Rp 520,7Jt + UEP Rp 356,9Jt; LKD: Rp 428,4Jt)</td><td class="p-2 text-right font-semibold">${formatRp(acc.totalPiutang)}</td></tr>
-                <tr><td class="p-2">Modal Usaha Lain — Dapur MBG (Unit LKD)</td><td class="p-2 text-right font-semibold">${formatRp(acc.totalUsahaLain)}</td></tr>
-                <tr><td class="p-2">Nilai Buku Inventaris &amp; Aset Tetap (95 Item; Perolehan Rp 2.429.459.200 − Ak. Susut Rp 161.825.144)</td><td class="p-2 text-right font-semibold">${formatRp(acc.bal.ASET_TETAP)}</td></tr>
-                <tr><td class="p-2">Total Hutang (Dana Sosial/RTM Rp 7.000.000 + Pengem. Kelembagaan Rp 21.650.000)</td><td class="p-2 text-right font-semibold text-rose-700">${formatRp(acc.totalHutang)}</td></tr>
+                <tr><td class="p-2">Kas Tunai (DBM: ${formatRp(acc.bal.KAS_DBM)} • LKD: ${formatRp(acc.bal.KAS_DESA)})</td><td class="p-2 text-right font-semibold tabular-nums">${formatRp(acc.totalKas)}</td></tr>
+                <tr><td class="p-2">Saldo Bank (DBM: ${formatRp(acc.bal.BANK_DBM)} • LKD: ${formatRp(acc.bal.BANK_DESA)})</td><td class="p-2 text-right font-semibold tabular-nums">${formatRp(acc.totalBank)}</td></tr>
+                <tr><td class="p-2">Piutang Pinjaman Bergulir (DBM: ${formatRp(acc.bal.PIUTANG_DBM)} • LKD: ${formatRp(acc.bal.PIUTANG_DESA)})</td><td class="p-2 text-right font-semibold tabular-nums">${formatRp(acc.totalPiutang)}</td></tr>
+                <tr><td class="p-2">Modal Usaha Lain — Dapur MBG (Unit LKD)</td><td class="p-2 text-right font-semibold tabular-nums">${formatRp(acc.totalUsahaLain)}</td></tr>
+                <tr><td class="p-2">Nilai Buku Inventaris &amp; Aset Tetap (${(APP_STATE.assets || []).length} Item Tercatat)</td><td class="p-2 text-right font-semibold tabular-nums">${formatRp(acc.bal.ASET_TETAP)}</td></tr>
+                <tr><td class="p-2">Total Hutang (RTM: ${formatRp(acc.bal.HUTANG_RTM)} • Kelembagaan: ${formatRp(acc.bal.HUTANG_KELEMBAGAAN)} • Titipan Klp: ${formatRp(acc.bal.HUTANG_TITIPAN)}${acc.bal.HUTANG_LAIN ? ' • Lain: ' + formatRp(acc.bal.HUTANG_LAIN) : ''})</td><td class="p-2 text-right font-semibold text-rose-700 tabular-nums">${formatRp(acc.totalHutang)}</td></tr>
                 <tr><td class="p-2">Total Ekuitas &amp; Surplus Tahun Berjalan</td><td class="p-2 text-right font-semibold text-emerald-700">${formatRp(acc.totalEkuitas)}</td></tr>
               </tbody>
             </table>
@@ -14011,6 +14373,7 @@
           ['Modal Usaha Lain (Dapur MBG)', acc.bal.USAHA_LAIN_DESA], ['Nilai Buku Inventaris', acc.bal.ASET_TETAP],
           ['TOTAL AKTIVA', acc.totalAktiva], ['', ''],
           ['Hutang Dana Sosial / RTM', acc.bal.HUTANG_RTM], ['Hutang Pengem. Kelembagaan', acc.bal.HUTANG_KELEMBAGAAN],
+          ['Hutang Reward / Lain-lain', acc.bal.HUTANG_LAIN], ['Hutang Titipan Kembalian Klp', acc.bal.HUTANG_TITIPAN],
           ['Modal Alokasi DBM', acc.bal.MODAL_DBM], ['Penyertaan Modal Desa LKD', acc.bal.MODAL_DESA],
           ['Surplus Ditahan / Cadangan', acc.bal.CADANGAN_MODAL], ['Surplus Tahun Berjalan', acc.labaTahunBerjalan],
           ['TOTAL PASIVA', acc.totalPasiva], ['SELISIH', acc.selisih]
@@ -16997,9 +17360,11 @@
           <tr><th>Kelompok</th><td><b>${g?.nama}</b> (Desa ${g?.desa})</td><th>Sumber Dana</th><td>${fundLabel(l.sumberDana)}</td></tr>
           <tr><th>Plafon Ajuan</th><td><b>${formatRp(l.plafonPengajuan)}</b></td><th>Tenor / Jasa</th><td>${l.tenor} Bulan / ${l.jasaPersen}%</td></tr>
         </table>
-        <p style="font-weight:700;margin-top:12px;">FORM SURVEY LAPANGAN 5C (Diisi Tim Verifikasi):</p>
-        <table class="print-table"><thead><tr><th>Aspek 5C</th><th>Skor (1-100)</th><th>Catatan Lapangan</th></tr></thead>
-          <tbody><tr><td>1. Character</td><td></td><td></td></tr><tr><td>2. Capacity</td><td></td><td></td></tr><tr><td>3. Capital</td><td></td><td></td></tr><tr><td>4. Collateral</td><td></td><td></td></tr><tr><td>5. Condition</td><td></td><td></td></tr></tbody>
+        <p style="font-weight:700;margin-top:12px;">FORM PENILAIAN SURVEY LAPANGAN ${isPeroranganLoan(l, g) ? 'PINJAMAN PERORANGAN' : 'PINJAMAN KELOMPOK'} (Diisi Tim Verifikasi):</p>
+        <table class="print-table"><thead><tr><th style="width:46%;">Aspek Penilaian Kelayakan</th><th style="width:14%;text-align:center;">Skor (0–100)</th><th>Temuan / Catatan Lapangan</th></tr></thead>
+          <tbody>
+            ${getVerifAspekList(isPeroranganLoan(l, g)).map(a => `<tr><td><b>${a.title}</b><div style="font-size:8.5pt;color:#475569;">${a.pertanyaan}</div></td><td></td><td></td></tr>`).join('')}
+          </tbody>
         </table>`;
       printA4('SURAT TUGAS VERIFIKASI & FORM SURVEY LAPANGAN', html, [
         { top: 'Mengetahui,', role: 'Direktur BUMDesma', name: p.direktur },
@@ -17019,11 +17384,11 @@
           <tr><th>No. Proposal</th><td>${l.noProposal}</td><th>Sumber Dana</th><td>${fundLabel(l.sumberDana)}</td></tr>
           <tr><th>Kelompok</th><td><b>${g?.nama}</b> (Desa ${g?.desa})</td><th>Ketua Kelompok</th><td>${g?.pengurus?.ketua?.nama || '-'}</td></tr>
           <tr><th>Diverifikasi Oleh</th><td><b>${v.verifikator || v.tim || '-'}</b> (${v.verifikatorRole || 'Tim Verifikasi'})</td><th>Ketua Tim Verifikasi</th><td>${v.tim || p.ketuaTV || '-'}</td></tr>
-          <tr><th>Skor 5C</th><td><b>${v.rataSkor}/100</b> (${v.rekomendasi})</td><th>Plafon Disetujui</th><td><b style="font-size:12px;">${formatRp(l.plafonDisetujui)}</b> (${l.tenor} Bln / ${l.jasaPersen}%)</td></tr>
+          <tr><th>Skor Kelayakan</th><td><b>${v.rataSkor}/100</b> (${v.rekomendasi})</td><th>Plafon Disetujui</th><td><b style="font-size:12px;">${formatRp(l.plafonDisetujui)}</b> (${l.tenor} Bln / ${l.jasaPersen}%)</td></tr>
         </table>
-        <p style="font-weight:700;margin:8px 0 4px;">RINCIAN HASIL PENILAIAN 5C:</p>
-        <table class="print-table" style="font-size:10px;">
-          <thead><tr><th>Character</th><th>Capacity</th><th>Capital</th><th>Collateral</th><th>Condition</th><th>Rata-rata</th></tr></thead>
+        <p style="font-weight:700;margin:8px 0 4px;">RINCIAN HASIL PENILAIAN KELAYAKAN LAPANGAN (${isPeroranganLoan(l, g) ? 'PERORANGAN' : 'KELOMPOK'}):</p>
+        <table class="print-table" style="font-size:9.5px;">
+          <thead><tr>${getVerifAspekList(isPeroranganLoan(l, g)).map(a => `<th>${a.short}</th>`).join('')}<th>Rata-rata</th></tr></thead>
           <tbody><tr><td style="text-align:center;">${v.skor5C.c1}</td><td style="text-align:center;">${v.skor5C.c2}</td><td style="text-align:center;">${v.skor5C.c3}</td><td style="text-align:center;">${v.skor5C.c4}</td><td style="text-align:center;">${v.skor5C.c5}</td><td style="text-align:center;font-weight:700;">${v.rataSkor}</td></tr></tbody>
         </table>
         <p style="font-weight:700;margin:8px 0 4px;">PENETAPAN PLAFON PER ANGGOTA:</p>
@@ -18952,7 +19317,15 @@
           </div>
         `,
         `
-          <button onclick="openThermalSettingsModal()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold mr-auto">Atur Printer</button>
+          <button onclick="closeModal(); currentReportTab='${data.p.metode === 'POTONG_TITIPAN' ? 'titipan_angsuran' : (data.p.metode === 'TUNAI' ? 'bku' : 'bank')}'; reportGroupTab='operasional'; syncReportFilterToLatestDate('${data.p.tglSetor}'); navigate('laporan')" class="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs font-bold mr-auto" title="Lihat langsung transaksi ini di Buku Kas Umum / Buku Bank / Buku Titipan">Lihat di ${data.p.metode === 'POTONG_TITIPAN' ? 'Buku Titipan' : (data.p.metode === 'TUNAI' ? 'BKU' : 'Buku Bank')} →</button>
+          ${(() => {
+            const sisaTtp = getGroupTitipanBalance(data.p.groupId, data.p.sumberDana);
+            if (data.l && data.l.status === 'LUNAS' && sisaTtp > 0 && canExecuteTitipanToSetoran()) {
+              return `<button onclick="openTitipanManualModal('REFUND', '${data.p.groupId}', '${data.p.sumberDana}', ${sisaTtp})" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold" title="Pinjaman sudah LUNAS namun kelompok masih memiliki sisa saldo titipan">Refund Sisa Titipan (${formatRp(sisaTtp)})</button>`;
+            }
+            return '';
+          })()}
+          <button onclick="openThermalSettingsModal()" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Printer</button>
           <button onclick="closeModal()" class="px-3.5 py-2 rounded-xl border text-xs">Tutup</button>
           ${data.l ? `<button onclick="previewKartuSetoranModal('${data.p.loanId}')" class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">Kartu Setoran</button>` : ''}
           <button onclick="openWaSharePayment('${payId}')" class="px-3.5 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold">Kirim WA (TTD+Cap)</button>
@@ -22168,8 +22541,9 @@
                         <td class="p-2.5 text-right text-amber-700 tabular-nums">${formatRp(r.totalKeluar)}</td>
                         <td class="p-2.5 text-right font-extrabold text-sky-900 tabular-nums">${formatRp(r.saldo)}</td>
                         <td class="p-2.5 text-right whitespace-nowrap space-x-1">
+                          ${r.saldo > 0 && canExecuteTitipanToSetoran() ? `<button type="button" onclick="openTitipanToSetoranModal('${r.groupId}', '${r.sumberDana}')" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-[10px] shadow-sm transition" title="Masukkan saldo titipan ke setoran angsuran / pelunasan (Sinkron LPP & Laporan)">→ Masukkan ke Setoran</button>` : ''}
                           <button type="button" onclick="openWaShareTitipan('${r.groupId}', '${r.sumberDana}')" class="px-2.5 py-1 rounded-lg bg-green-600 hover:bg-green-700 text-white font-bold text-[10px]">Kirim WA</button>
-                          ${r.saldo > 0 ? `<button type="button" onclick="openTitipanManualModal('REFUND', '${r.groupId}', '${r.sumberDana}', ${r.saldo})" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[10px]">Kembalikan Tunai</button>` : ''}
+                          ${r.saldo > 0 && canExecuteTitipanToSetoran() ? `<button type="button" onclick="openTitipanManualModal('REFUND', '${r.groupId}', '${r.sumberDana}', ${r.saldo})" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[10px]">Kembalikan Tunai</button>` : ''}
                         </td>
                       </tr>
                     `).join('')}
@@ -22201,7 +22575,7 @@
                         <td class="p-2.5 font-bold">${t.groupNama || '-'} <div class="mt-0.5">${fundBadge(t.sumberDana)}</div></td>
                         <td class="p-2.5">
                           <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${t.masuk > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}">
-                            ${t.type === 'SIMPAN_KEMBALIAN' ? 'Simpan Kembalian' : t.type === 'PAKAI_SETORAN' ? 'Dipakai Setoran' : t.type === 'REFUND_TUNAI' ? 'Refund Tunai' : 'Titipan Manual'}
+                            ${t.type === 'SIMPAN_KEMBALIAN' ? 'Simpan Kembalian' : t.type === 'PAKAI_SETORAN' ? 'Dipakai Setoran' : t.type === 'POTONG_SETORAN_TUNGGAKAN' ? 'Potong Setoran/Tunggakan' : t.type === 'REFUND_TUNAI' ? 'Refund Tunai' : 'Titipan Manual'}
                           </span>
                         </td>
                         <td class="p-2.5 text-slate-600">${t.desc || '-'}</td>
@@ -22312,29 +22686,384 @@
       triggerAutoWaEvent('titipan', { groupId, sumberDana, isRefund, nominal, refNo });
     }
 
+    // --- KONVERSI / EKSEKUSI SALDO TITIPAN MASUK KE SETORAN ANGSURAN / PELUNASAN (DIREKTUR, MGR KEUANGAN & KASIR) ---
+    function openTitipanToSetoranModal(groupId, sumberDana = 'DBM', preLoanId = '') {
+      if (!canExecuteTitipanToSetoran()) {
+        showToast('Hanya Direktur, Manager Keuangan, dan Staf Kasir yang berwenang memasukkan titipan ke setoran!', 'error');
+        return;
+      }
+      ensureV24Defaults();
+      const grp = APP_STATE.groups.find(x => x.id === groupId);
+      const saldoTitip = getGroupTitipanBalance(groupId, sumberDana);
+      if (saldoTitip <= 0) {
+        showToast(`Saldo titipan ${grp?.nama || 'kelompok ini'} (${fundLabel(sumberDana)}) sudah Rp 0.`, 'warning');
+        return;
+      }
+      const activeLoans = APP_STATE.loans.filter(l => l.groupId === groupId && l.sumberDana === sumberDana && l.status === 'AKTIF');
+      const defTarget = (preLoanId && activeLoans.some(l => l.id === preLoanId))
+        ? preLoanId
+        : (activeLoans[0]?.id || 'LEGACY');
+
+      const body = `
+        <form id="form-ttp-to-setor" class="space-y-4 text-xs">
+          <input type="hidden" name="groupId" value="${groupId}" />
+          <input type="hidden" name="sumberDana" value="${sumberDana}" />
+          <input type="hidden" id="tts-max-saldo" value="${saldoTitip}" />
+
+          <div class="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="text-[10px] font-extrabold uppercase text-sky-700">Pemotongan / Konversi Saldo Titipan Masuk ke Setoran</div>
+              <div class="font-extrabold text-slate-900 text-sm mt-0.5">${grp?.nama || '-'} <span class="font-normal text-slate-500">(Ds. ${grp?.desa || '-'})</span></div>
+              <div class="text-[11px] text-sky-900 mt-0.5">Jurnal otomatis: <b>Dr. Hutang Titipan Kelompok</b> → <b>Cr. Piutang &amp; Pendapatan Jasa ${fundLabel(sumberDana)}</b> (tidak mendobel kas di BKU; 100% sinkron LPP, Neraca &amp; Laba Rugi).</div>
+            </div>
+            <div class="text-right px-3.5 py-2 rounded-xl bg-white border border-sky-300 shadow-sm">
+              <div class="text-[10px] font-bold uppercase text-sky-700">Saldo Titipan Tersedia</div>
+              <div class="text-lg font-extrabold text-sky-950 tabular-nums">${formatRp(saldoTitip)}</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="font-semibold text-slate-600 block mb-1">Tanggal Posting Setoran *</label>
+              <input type="date" name="tglSetor" value="${todayISO()}" required class="w-full px-3 py-2 rounded-xl border bg-white font-semibold" />
+            </div>
+            <div>
+              <label class="font-semibold text-slate-600 block mb-1">Target Pinjaman yang Dibayar *</label>
+              <select id="tts-target-loan" name="targetLoanId" onchange="onChangeTitipanToSetoranTarget(this.value)" class="w-full px-3 py-2 rounded-xl border bg-white font-bold">
+                ${activeLoans.map(l => {
+                  const an = analyzeLoan(l);
+                  return `<option value="${l.id}" ${defTarget === l.id ? 'selected' : ''}>SPK ${l.noSPK || l.noBAV} — Sisa ${formatRp(an.sisaPokok)} (${an.kolek})</option>`;
+                }).join('')}
+                <option value="LEGACY" ${defTarget === 'LEGACY' ? 'selected' : ''}>Portofolio Eksisting / Pinjaman Lama (${fundLabel(sumberDana)})</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="tts-loan-info-box" class="p-3 rounded-xl bg-slate-50 border text-[11px]"></div>
+
+          <!-- TOMBOL CEPAT ALOKASI -->
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[10.5px] font-bold text-slate-500">Isi Cepat (Jasa Dulu → Pokok):</span>
+            <button type="button" onclick="autoAllocateTitipanToSetoran('ALL')" class="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-800 text-white font-bold text-[10.5px]">Pakai Semua Titipan (${formatRp(saldoTitip)})</button>
+            <button type="button" id="tts-btn-1angs" onclick="autoAllocateTitipanToSetoran('ONE_DUE')" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[10.5px]">Pas 1 Angsuran</button>
+            <button type="button" id="tts-btn-lunas" onclick="autoAllocateTitipanToSetoran('PAYOFF')" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10.5px]">Pas Pelunasan Total</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200">
+            <div>
+              <label class="font-bold text-amber-900 block mb-1">1. Alokasi Jasa (Rp) *</label>
+              <input type="text" inputmode="numeric" id="tts-jasa" name="jasa" value="0" oninput="recalcTitipanToSetoranLive()" class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border bg-white font-extrabold text-amber-800 text-right" />
+            </div>
+            <div>
+              <label class="font-bold text-emerald-900 block mb-1">2. Alokasi Pokok (Rp) *</label>
+              <input type="text" inputmode="numeric" id="tts-pokok" name="pokok" value="0" oninput="recalcTitipanToSetoranLive()" class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border bg-white font-extrabold text-emerald-800 text-right" />
+            </div>
+            <div>
+              <label class="font-bold text-rose-900 block mb-1">3. Alokasi Denda (Rp)</label>
+              <input type="text" inputmode="numeric" id="tts-denda" name="denda" value="0" oninput="recalcTitipanToSetoranLive()" class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border bg-white font-extrabold text-rose-700 text-right" />
+            </div>
+          </div>
+
+          <div id="tts-summary-bar" class="p-3 rounded-xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 text-xs"></div>
+
+          <div>
+            <label class="font-semibold text-slate-600 block mb-1">Alasan / Keterangan Pemotongan Titipan *</label>
+            <input name="alasan" required value="Pemotongan saldo titipan kelompok masuk ke setoran angsuran / penyelesaian tunggakan" class="w-full px-3 py-2 rounded-xl border" />
+          </div>
+        </form>
+      `;
+
+      openModal(
+        '<i data-lucide="arrow-right-left" class="w-4 h-4 text-emerald-400"></i> Masukkan Saldo Titipan ke Setoran / Pelunasan',
+        body,
+        `
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Batal</button>
+          <button type="button" id="tts-submit-btn" onclick="executeTitipanToSetoran()" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold shadow-sm">Eksekusi Masuk ke Setoran &amp; Sinkron LPP</button>
+        `,
+        'max-w-2xl'
+      );
+      onChangeTitipanToSetoranTarget(defTarget);
+    }
+
+    function onChangeTitipanToSetoranTarget(targetVal) {
+      const box = document.getElementById('tts-loan-info-box');
+      const btn1 = document.getElementById('tts-btn-1angs');
+      const btnLunas = document.getElementById('tts-btn-lunas');
+      if (targetVal === 'LEGACY') {
+        if (box) box.innerHTML = '<b>Mode Portofolio Eksisting (Non-SPK):</b> Potongan titipan langsung mengurangi Piutang &amp; masuk Realisasi LPP 13 Desa serta Pendapatan Jasa.';
+        if (btn1) btn1.classList.add('hidden');
+        if (btnLunas) btnLunas.classList.add('hidden');
+        autoAllocateTitipanToSetoran('ALL');
+        return;
+      }
+      const l = APP_STATE.loans.find(x => x.id === targetVal);
+      if (!l) return;
+      const an = analyzeLoan(l);
+      const sisaJasaAll = (l.jadwal || []).reduce((s, r) => s + Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0)), 0);
+      const duePokok = an.nextDue ? Math.max(0, (an.nextDue.pokok || 0) - (an.nextDue.terbayarPokok || 0)) : 0;
+      const dueJasa = an.nextDue ? Math.max(0, (an.nextDue.jasa || 0) - (an.nextDue.terbayarJasa || 0)) : 0;
+      if (box) {
+        box.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <b>SPK ${l.noSPK || l.noBAV}</b> • Status: <span class="px-1.5 py-0.5 rounded font-bold border ${an.badge}">${an.kolek}${an.hariTerlambat > 0 ? ` (Telat ${an.hariTerlambat} hari)` : ''}</span>
+              <div class="text-slate-600 mt-0.5">Angsuran #${an.nextDue?.ke || '-'}/${l.tenor} (JT ${formatDateID(an.nextDue?.tglJatuhTempo)}): Jasa <b>${formatRp(dueJasa)}</b> + Pokok <b>${formatRp(duePokok)}</b></div>
+            </div>
+            <div class="text-right tabular-nums">
+              <div>Sisa Pokok Total: <b class="text-emerald-800">${formatRp(an.sisaPokok)}</b></div>
+              <div>Sisa Jasa Jadwal: <b class="text-amber-800">${formatRp(sisaJasaAll)}</b></div>
+            </div>
+          </div>
+        `;
+      }
+      if (btn1) btn1.classList.remove('hidden');
+      if (btnLunas) btnLunas.classList.remove('hidden');
+      autoAllocateTitipanToSetoran('ALL');
+    }
+
+    function autoAllocateTitipanToSetoran(mode = 'ALL') {
+      const saldoMax = Number(document.getElementById('tts-max-saldo')?.value) || 0;
+      const targetVal = document.getElementById('tts-target-loan')?.value || 'LEGACY';
+      let jasa = 0, pokok = 0, denda = 0;
+
+      if (targetVal === 'LEGACY') {
+        pokok = saldoMax;
+        jasa = 0;
+      } else {
+        const l = APP_STATE.loans.find(x => x.id === targetVal);
+        if (l) {
+          const an = analyzeLoan(l);
+          const tgl = document.querySelector('#form-ttp-to-setor [name="tglSetor"]')?.value || todayISO();
+          const dueRows = (l.jadwal || []).filter(r => r.tglJatuhTempo <= tgl && (Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0)) > 0 || Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0)) > 0));
+          const tungJasa = dueRows.reduce((s, r) => s + Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0)), 0);
+          const nextJasa = an.nextDue ? Math.max(0, (an.nextDue.jasa || 0) - (an.nextDue.terbayarJasa || 0)) : 0;
+          const nextPokok = an.nextDue ? Math.max(0, (an.nextDue.pokok || 0) - (an.nextDue.terbayarPokok || 0)) : 0;
+          const sisaJasaAll = (l.jadwal || []).reduce((s, r) => s + Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0)), 0);
+
+          if (mode === 'ONE_DUE') {
+            let rem = Math.min(saldoMax, nextJasa + nextPokok);
+            jasa = Math.min(rem, nextJasa); rem -= jasa;
+            pokok = Math.min(rem, nextPokok);
+          } else if (mode === 'PAYOFF') {
+            let rem = Math.min(saldoMax, an.sisaPokok + sisaJasaAll);
+            jasa = Math.min(rem, sisaJasaAll); rem -= jasa;
+            pokok = Math.min(rem, an.sisaPokok);
+          } else {
+            // ALL: prioritaskan Jasa tertunggak (atau jasa bulan ini) dulu, sisanya ke Pokok (maks sisaPokok), sisanya ke sisa Jasa jadwal
+            let rem = saldoMax;
+            const targetJasaPrioritas = tungJasa > 0 ? tungJasa : nextJasa;
+            jasa = Math.min(rem, targetJasaPrioritas); rem -= jasa;
+            pokok = Math.min(rem, an.sisaPokok); rem -= pokok;
+            if (rem > 0) {
+              const extraJ = Math.min(rem, Math.max(0, sisaJasaAll - jasa));
+              jasa += extraJ;
+            }
+          }
+        }
+      }
+
+      const jEl = document.getElementById('tts-jasa');
+      const pEl = document.getElementById('tts-pokok');
+      const dEl = document.getElementById('tts-denda');
+      if (jEl) jEl.value = formatRibuan(jasa);
+      if (pEl) pEl.value = formatRibuan(pokok);
+      if (dEl) dEl.value = formatRibuan(denda);
+      recalcTitipanToSetoranLive();
+    }
+
+    function recalcTitipanToSetoranLive() {
+      const saldoMax = Number(document.getElementById('tts-max-saldo')?.value) || 0;
+      const jasa = parseRpInput(document.getElementById('tts-jasa')?.value);
+      const pokok = parseRpInput(document.getElementById('tts-pokok')?.value);
+      const denda = parseRpInput(document.getElementById('tts-denda')?.value);
+      const total = jasa + pokok + denda;
+      const sisaSetelah = saldoMax - total;
+      const valid = total > 0 && total <= saldoMax;
+      const bar = document.getElementById('tts-summary-bar');
+      const btn = document.getElementById('tts-submit-btn');
+      if (bar) {
+        bar.innerHTML = `
+          <div>
+            <span class="text-slate-300">Total Titipan Dipotong:</span>
+            <b class="text-base ml-1 tabular-nums ${valid ? 'text-emerald-300' : 'text-rose-400'}">${formatRp(total)}</b>
+          </div>
+          <div class="text-right tabular-nums">
+            ${total > saldoMax
+              ? `<span class="text-rose-300 font-bold">⛔ Melebihi saldo titipan (${formatRp(saldoMax)})!</span>`
+              : `<span class="text-slate-300">Sisa Saldo Titipan Setelah Potong:</span> <b class="text-amber-300">${formatRp(sisaSetelah)}</b>`}
+          </div>
+        `;
+      }
+      if (btn) btn.disabled = !valid;
+    }
+
+    function executeTitipanToSetoran() {
+      if (!canExecuteTitipanToSetoran()) {
+        showToast('Akses ditolak! Khusus Direktur, Manager Keuangan, dan Staf Kasir.', 'error');
+        return;
+      }
+      const f = document.getElementById('form-ttp-to-setor');
+      if (!f || !f.reportValidity()) return;
+      const fd = new FormData(f);
+      const tglSetor = fd.get('tglSetor') || todayISO();
+      if (guardPeriodLock(tglSetor, 'Potong Titipan ke Setoran')) return;
+
+      const groupId = fd.get('groupId');
+      const sumberDana = fd.get('sumberDana') || 'DBM';
+      const targetLoanId = fd.get('targetLoanId') || 'LEGACY';
+      const jasa = Math.max(0, parseRpInput(fd.get('jasa')));
+      const pokok = Math.max(0, parseRpInput(fd.get('pokok')));
+      const denda = Math.max(0, parseRpInput(fd.get('denda')));
+      const total = jasa + pokok + denda;
+      const alasan = (fd.get('alasan') || 'Pemotongan saldo titipan masuk ke setoran').trim();
+      const grp = APP_STATE.groups.find(g => g.id === groupId);
+      const availTitip = getGroupTitipanBalance(groupId, sumberDana);
+
+      if (total <= 0) { showToast('Total alokasi (Jasa + Pokok + Denda) harus lebih dari Rp 0!', 'error'); return; }
+      if (total > availTitip) { showToast(`Total (${formatRp(total)}) melebihi saldo titipan tersedia (${formatRp(availTitip)})!`, 'error'); return; }
+
+      const payId = uid('PAY');
+      const kwtNo = getNextJournalRefNo('KWT-TTP', tglSetor);
+      const petugas = currentUser?.displayName || 'Pengurus';
+      let loan = null;
+      let ke = 0;
+      let rincianAnggotaBayar = [];
+
+      if (targetLoanId !== 'LEGACY') {
+        loan = APP_STATE.loans.find(l => l.id === targetLoanId);
+        if (!loan) { showToast('Data SPK tidak ditemukan!', 'error'); return; }
+        const anBefore = analyzeLoan(loan);
+        ke = anBefore.nextDue?.ke || 0;
+
+        // Alokasikan Jasa lalu Pokok (Pasal 2 ayat 5 SPK)
+        let rj = jasa;
+        (loan.jadwal || []).forEach(r => {
+          const sisaJ = Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0));
+          if (rj > 0 && sisaJ > 0) {
+            const pj = Math.min(rj, sisaJ);
+            r.terbayarJasa = (r.terbayarJasa || 0) + pj;
+            rj -= pj;
+          }
+        });
+        let rp = pokok;
+        const tungRows = (loan.jadwal || []).filter(r => r.tglJatuhTempo <= tglSetor && Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0)) > 0);
+        const jalanRows = (loan.jadwal || []).filter(r => r.tglJatuhTempo > tglSetor && Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0)) > 0);
+        [...tungRows, ...jalanRows].forEach(r => {
+          const sisaP = Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0));
+          if (rp > 0 && sisaP > 0) {
+            const pp = Math.min(rp, sisaP);
+            r.terbayarPokok = (r.terbayarPokok || 0) + pp;
+            rp -= pp;
+          }
+        });
+        (loan.jadwal || []).forEach(r => {
+          const sP = Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0));
+          const sJ = Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0));
+          r.status = (sP === 0 && sJ === 0) ? 'LUNAS' : 'BELUM';
+        });
+        if ((loan.jadwal || []).reduce((s, r) => s + Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0)), 0) <= 0) {
+          loan.status = 'LUNAS';
+          if (isPeroranganLoan(loan, grp)) {
+            if (loan.agunan && loan.agunan.status !== 'DIKEMBALIKAN') loan.agunan.status = 'SIAP_DIKEMBALIKAN';
+            if (grp && grp.agunan && grp.agunan.status !== 'DIKEMBALIKAN') grp.agunan.status = 'SIAP_DIKEMBALIKAN';
+          }
+        }
+        rincianAnggotaBayar = buildProportionalMemberBreakdown(loan, pokok, jasa, denda);
+      }
+
+      const payObj = {
+        id: payId,
+        noKuitansi: kwtNo,
+        loanId: loan ? loan.id : (sumberDana === 'DBM' ? 'MIGRASI-DBM-EX' : 'MIGRASI-LKD-EX'),
+        groupId,
+        noBAV: loan ? (loan.noBAV || '-') : (sumberDana === 'DBM' ? 'PORTFOLIO-DBM-2026' : 'PORTFOLIO-LKD-2026'),
+        noSPK: loan ? (loan.noSPK || '-') : (sumberDana === 'DBM' ? 'PORTFOLIO-DBM-2026' : 'PORTFOLIO-LKD-2026'),
+        sumberDana,
+        tglSetor,
+        angsuranKe: ke,
+        pokok, jasa, denda, iptw: 0, lain: 0, total,
+        titipanDipakai: total,
+        titipanMasuk: 0,
+        kasDiterima: 0,
+        uangDiterima: 0,
+        kembalianTunai: 0,
+        metode: 'POTONG_TITIPAN',
+        akunTerima: 'HUTANG_TITIPAN',
+        modeSetorAnggota: 'PROPORSIONAL_KOLEKTIF',
+        rincianAnggotaBayar,
+        penyetor: `Potong Saldo Titipan (${grp?.nama || '-'})`,
+        kasir: petugas
+      };
+      APP_STATE.payments.push(payObj);
+
+      APP_STATE.titipanLogs.push({
+        id: uid('TTP'),
+        date: tglSetor,
+        refNo: kwtNo,
+        payId,
+        groupId,
+        groupNama: grp?.nama || '-',
+        loanId: payObj.loanId,
+        sumberDana,
+        type: 'POTONG_SETORAN_TUNGGAKAN',
+        masuk: 0,
+        keluar: total,
+        metode: 'POTONG_TITIPAN',
+        desc: `${alasan} — Pokok ${formatRp(pokok)}, Jasa ${formatRp(jasa)}${denda > 0 ? ', Denda ' + formatRp(denda) : ''}`,
+        kasir: petugas
+      });
+
+      const piutAcc = sumberDana === 'DBM' ? 'PIUTANG_DBM' : 'PIUTANG_DESA';
+      const jasaAcc = sumberDana === 'DBM' ? 'PEND_JASA_DBM' : 'PEND_JASA_DESA';
+      const lines = [{ account: 'HUTANG_TITIPAN', debit: total, credit: 0 }];
+      if (pokok > 0) lines.push({ account: piutAcc, debit: 0, credit: pokok });
+      if (jasa > 0) lines.push({ account: jasaAcc, debit: 0, credit: jasa });
+      if (denda > 0) lines.push({ account: 'PEND_DENDA', debit: 0, credit: denda });
+
+      addJournalEntry({
+        date: tglSetor,
+        refNo: kwtNo,
+        fund: sumberDana,
+        type: 'SETORAN_KASIR',
+        refId: payId,
+        desc: `Setoran via Potong Titipan${loan ? ' (' + (loan.noSPK || loan.noBAV) + ')' : ' (Eksisting)'} — ${grp?.nama || '-'}: ${alasan}`,
+        lines
+      });
+
+      logAudit('Titipan → Setoran', loan?.status === 'LUNAS' ? 'Pelunasan via Titipan' : 'Potong Titipan ke Setoran', `${kwtNo} (${grp?.nama}) ${formatRp(total)} [Pokok ${formatRp(pokok)}, Jasa ${formatRp(jasa)}] — oleh ${petugas}`);
+      saveState();
+      closeModal();
+      showToast(`✓ Saldo titipan ${formatRp(total)} berhasil masuk ke setoran${loan?.status === 'LUNAS' ? ' (PINJAMAN LUNAS!)' : ''} & sinkron 100% ke LPP + Laporan Keuangan!`);
+      renderSidebar();
+      renderCurrentPage();
+      openThermalModal(payId);
+      triggerAutoWaEvent('setoran', { payId, deferPopup: true });
+    }
+
     function renderBookTitipanAngsuran(box) {
-      const agg = getAllTitipanBalances(globalFundFilter);
+      const agg = getAllTitipanBalances(globalFundFilter, reportFilter.dateTo);
       const acc = computeAccounting(globalFundFilter, null, reportFilter.dateTo);
-      const logs = (APP_STATE.titipanLogs || [])
-        .filter(t => (globalFundFilter === 'ALL' || t.sumberDana === globalFundFilter) && (!reportFilter.dateTo || t.date <= reportFilter.dateTo))
-        .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      const canExec = canExecuteTitipanToSetoran();
 
       box.innerHTML = `
         <div class="space-y-4 text-xs">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="font-bold text-slate-900">Buku Pembantu Titipan Kembalian / Angsuran Kelompok — ${fundLabel(globalFundFilter)}</h3>
-              <p class="text-[11px] text-slate-500">Sinkronisasi Akun Neraca 2.4 (Hutang Titipan Kembalian Kelompok): <b>${formatRp(acc.bal.HUTANG_TITIPAN)}</b></p>
+              <p class="text-[11px] text-slate-500">Per ${formatDateLongID(reportFilter.dateTo)} • Sinkronisasi Akun Neraca 2.4 (Hutang Titipan Kembalian Kelompok): <b>${formatRp(acc.bal.HUTANG_TITIPAN)}</b></p>
             </div>
-            <button type="button" onclick="printBukuTitipanA4()" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-bold">Cetak Buku Titipan (A4)</button>
+            <div class="flex flex-wrap gap-1.5 no-print-in-a4">
+              ${canExec ? `<button type="button" onclick="openTitipanManualModal('SETOR')" class="px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold">+ Titipan Masuk</button>` : ''}
+              <button type="button" onclick="printBukuTitipanA4()" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-bold">Cetak Buku Titipan (A4)</button>
+            </div>
           </div>
           <div class="border rounded-xl overflow-hidden">
             <table class="w-full text-xs text-left border-collapse">
               <thead class="bg-slate-100 uppercase border-b">
-                <tr><th class="p-2 text-center w-9">No</th><th class="p-2">Kelompok / Nasabah</th><th class="p-2">Dana</th><th class="p-2 text-right">Masuk (+)</th><th class="p-2 text-right">Dipakai / Diambil (−)</th><th class="p-2 text-right">Sisa Saldo Titipan</th></tr>
+                <tr><th class="p-2 text-center w-9">No</th><th class="p-2">Kelompok / Nasabah</th><th class="p-2">Dana</th><th class="p-2 text-right">Masuk (+)</th><th class="p-2 text-right">Dipakai / Diambil (−)</th><th class="p-2 text-right">Sisa Saldo Titipan</th>${canExec ? '<th class="p-2 text-right no-print-in-a4">Aksi Pengurus</th>' : ''}</tr>
               </thead>
               <tbody class="divide-y">
-                ${agg.list.length === 0 ? '<tr><td colspan="6" class="p-5 text-center text-slate-400">Belum ada saldo titipan kembalian kelompok pada periode ini.</td></tr>' :
+                ${agg.list.length === 0 ? `<tr><td colspan="${canExec ? 7 : 6}" class="p-5 text-center text-slate-400">Belum ada saldo titipan kembalian kelompok pada periode ini.</td></tr>` :
                   agg.list.map((r, i) => `<tr>
                     <td class="p-2 text-center">${i + 1}</td>
                     <td class="p-2"><b>${r.groupNama}</b> (Ds. ${r.desa})</td>
@@ -22342,6 +23071,10 @@
                     <td class="p-2 text-right text-emerald-700 tabular-nums">${formatRp(r.totalMasuk)}</td>
                     <td class="p-2 text-right text-amber-700 tabular-nums">${formatRp(r.totalKeluar)}</td>
                     <td class="p-2 text-right font-extrabold text-sky-900 tabular-nums">${formatRp(r.saldo)}</td>
+                    ${canExec ? `<td class="p-2 text-right whitespace-nowrap space-x-1 no-print-in-a4">
+                      ${r.saldo > 0 ? `<button type="button" onclick="openTitipanToSetoranModal('${r.groupId}', '${r.sumberDana}')" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[10px]">→ Masukkan ke Setoran</button>` : '<span class="text-[10px] text-slate-400">Habis</span>'}
+                      ${r.saldo > 0 ? `<button type="button" onclick="openTitipanManualModal('REFUND', '${r.groupId}', '${r.sumberDana}', ${r.saldo})" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[10px]">Refund</button>` : ''}
+                    </td>` : ''}
                   </tr>`).join('')}
               </tbody>
               <tfoot class="bg-slate-100 font-extrabold border-t-2">
@@ -22350,6 +23083,7 @@
                   <td class="p-2 text-right tabular-nums">${formatRp(agg.totalMasuk)}</td>
                   <td class="p-2 text-right tabular-nums">${formatRp(agg.totalKeluar)}</td>
                   <td class="p-2 text-right text-sky-900 tabular-nums">${formatRp(agg.totalSaldo)}</td>
+                  ${canExec ? '<td class="no-print-in-a4"></td>' : ''}
                 </tr>
               </tfoot>
             </table>
