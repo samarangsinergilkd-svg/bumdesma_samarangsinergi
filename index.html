@@ -3339,20 +3339,20 @@
       const list = [];
       if (isInstitusiDesaGroup(g)) {
         if (g.pengurus?.ketua) {
-          list.push({ ...g.pengurus.ketua, jabatan: g.jabatanLembaga || g.pengurus.ketua.jabatanLembaga || 'Pimpinan Lembaga (Perorangan a.n. Lembaga)', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa });
+          list.push({ ...g.pengurus.ketua, _slotType: 'ketua', _anggotaIdx: -1, jabatan: g.jabatanLembaga || g.pengurus.ketua.jabatanLembaga || 'Pimpinan Lembaga (Perorangan a.n. Lembaga)', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa });
         }
         return list;
       }
       if (isPeroranganGroup(g)) {
         if (g.pengurus?.ketua) {
-          list.push({ ...g.pengurus.ketua, jabatan: 'Pemohon Perorangan', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa });
+          list.push({ ...g.pengurus.ketua, _slotType: 'ketua', _anggotaIdx: -1, jabatan: 'Pemohon Perorangan', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa });
         }
         return list;
       }
-      if (g.pengurus?.ketua) list.push({ ...g.pengurus.ketua, jabatan: 'Ketua', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa });
-      if (g.pengurus?.sekretaris) list.push({ ...g.pengurus.sekretaris, jabatan: 'Sekretaris', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa });
-      if (g.pengurus?.bendahara) list.push({ ...g.pengurus.bendahara, jabatan: 'Bendahara', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa });
-      (g.anggota || []).forEach(a => list.push({ ...a, jabatan: 'Anggota', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa }));
+      if (g.pengurus?.ketua) list.push({ ...g.pengurus.ketua, _slotType: 'ketua', _anggotaIdx: -1, jabatan: 'Ketua', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa });
+      if (g.pengurus?.sekretaris) list.push({ ...g.pengurus.sekretaris, _slotType: 'sekretaris', _anggotaIdx: -1, jabatan: 'Sekretaris', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa });
+      if (g.pengurus?.bendahara) list.push({ ...g.pengurus.bendahara, _slotType: 'bendahara', _anggotaIdx: -1, jabatan: 'Bendahara', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa });
+      (g.anggota || []).forEach((a, idx) => list.push({ ...a, _slotType: 'anggota', _anggotaIdx: idx, jabatan: 'Anggota', groupId: g.id, groupNama: g.nama, groupKode: g.kode, desa: g.desa }));
       return list;
     }
 
@@ -3462,26 +3462,11 @@
       const countPinjLamaBerjalan = APP_STATE.groups.filter(g => (Number(g.pinjamanLama) || 0) > 0 && g.statusPinjamanLama === 'BERJALAN').length;
       const countPinjLamaNunggak = APP_STATE.groups.filter(g => (Number(g.pinjamanLama) || 0) > 0 && g.statusPinjamanLama === 'NUNGGAK').length;
 
-      const filteredGroups = APP_STATE.groups.filter(g => {
-        const isPrg = isPeroranganGroup(g);
-        const matchJenis = kelompokUIState.jenisNasabah === 'ALL'
-          || (kelompokUIState.jenisNasabah === 'KELOMPOK' && !isPrg)
-          || (kelompokUIState.jenisNasabah === 'PERORANGAN' && isPrg);
-        const stLama = g.statusPinjamanLama || ((Number(g.pinjamanLama) || 0) > 0 ? 'BERJALAN' : 'TIDAK_ADA');
-        const matchPinjLama = kelompokUIState.filterPinjLama === 'ALL'
-          || (kelompokUIState.filterPinjLama === 'ADA' && (Number(g.pinjamanLama) || 0) > 0)
-          || (kelompokUIState.filterPinjLama === 'BERJALAN' && stLama === 'BERJALAN')
-          || (kelompokUIState.filterPinjLama === 'NUNGGAK' && stLama === 'NUNGGAK');
-        const q = kelompokUIState.searchGroup.toLowerCase();
-        const matchDesa = kelompokUIState.filterDesa === 'ALL' || g.desa === kelompokUIState.filterDesa;
-        const ga = getGroupAddressParts(g);
-        const matchQ = !q || g.nama.toLowerCase().includes(q) || g.kode.toLowerCase().includes(q)
-          || ga.kampungJalan.toLowerCase().includes(q) || ga.rt.includes(q) || ga.rw.includes(q)
-          || ga.desa.toLowerCase().includes(q) || ga.kecamatan.toLowerCase().includes(q) || ga.kabupaten.toLowerCase().includes(q)
-          || (g.ketPinjamanLama || '').toLowerCase().includes(q)
-          || getAllGroupMembers(g).some(m => (m.nama || '').toLowerCase().includes(q) || (m.nik || '').includes(q) || (m.namaPasangan || '').toLowerCase().includes(q) || (m.kampungJalan || '').toLowerCase().includes(q));
-        return matchJenis && matchPinjLama && matchDesa && matchQ;
-      });
+      pruneKelompokSelection();
+      const filteredGroups = getFilteredKelompokGroups();
+      const totalSelectedCount = kelompokSelectedIds.size;
+      const filteredSelectedCount = filteredGroups.filter(g => kelompokSelectedIds.has(g.id)).length;
+      const allFilteredSelected = filteredGroups.length > 0 && filteredSelectedCount === filteredGroups.length;
 
       const filteredMembers = allMembers.filter(m => {
         const q = kelompokUIState.searchMember.toLowerCase();
@@ -3557,10 +3542,19 @@
                 <i data-lucide="columns-3" class="w-3.5 h-3.5"></i> Mapper Bebas
               </button>
             ` : ''}
-            <button onclick="exportDatabaseKelompokExcel()" title="Ekspor Seluruh Database Kelompok, Data KTP & Riwayat ke Excel" class="px-3 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center gap-1.5 transition">
+            <button onclick="exportDatabaseKelompokExcel()" title="Ekspor Seluruh Database Kelompok, Data KTP &amp; Riwayat ke Excel" class="px-3 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center gap-1.5 transition">
               <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-600"></i> Export
             </button>
+            <button onclick="backupDatabaseNasabahJSON()" title="Unduh Backup JSON Khusus Seluruh Database Nasabah (Kelompok, Perorangan &amp; KTP)" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs font-bold shadow-sm flex items-center gap-1.5 transition">
+              <i data-lucide="hard-drive-download" class="w-3.5 h-3.5"></i> Backup DB
+            </button>
             ${canEdit ? `
+              <button onclick="openRestoreDatabaseNasabahModal()" title="Pulihkan / Restore File Backup JSON Database Nasabah" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-bold flex items-center gap-1.5 transition">
+                <i data-lucide="hard-drive-upload" class="w-3.5 h-3.5 text-emerald-700"></i> Restore
+              </button>
+              <button onclick="openResetAllDatabaseNasabahModal()" title="Reset / Kosongkan Seluruh Database Nasabah (Neraca &amp; Jurnal Tetap Aman)" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-xs font-bold flex items-center gap-1.5 transition">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Reset DB
+              </button>
               <button onclick="openPeroranganModal()" class="px-3 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition"><i data-lucide="user-plus" class="w-3.5 h-3.5"></i> + Perorangan</button>
               <button onclick="openGroupModal()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition"><i data-lucide="plus" class="w-3.5 h-3.5"></i> + Kelompok</button>
             ` : ''}
@@ -3590,10 +3584,27 @@
               </div>
               <span class="text-xs text-slate-500 font-semibold">${filteredGroups.length} entitas</span>
             </div>
+            ${canEdit && totalSelectedCount > 0 ? `
+              <div class="px-4 py-2.5 border-b bg-rose-50/90 border-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-600 text-white font-extrabold text-[11px] shadow-sm">
+                    <i data-lucide="check-square" class="w-3.5 h-3.5"></i> ${totalSelectedCount} Entitas Dipilih
+                  </span>
+                  ${filteredSelectedCount !== totalSelectedCount ? `<span class="text-[11px] text-rose-800 font-medium">(${filteredSelectedCount} tampil pada filter saat ini)</span>` : ''}
+                  ${filteredGroups.length > filteredSelectedCount ? `<button type="button" onclick="toggleKelompokSelectAllFiltered(true)" class="text-[11px] font-bold text-emerald-800 hover:underline">Pilih Semua ${filteredGroups.length} Terfilter</button>` : ''}
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" onclick="clearKelompokSelection()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-[11px] transition">Batal Pilih</button>
+                  <button type="button" onclick="openBulkKelompokActionModal('RESET')" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-bold text-[11px] flex items-center gap-1 transition"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Reset Isi (${totalSelectedCount})</button>
+                  <button type="button" onclick="openBulkKelompokActionModal('DELETE')" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] shadow-sm flex items-center gap-1 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Hapus Terpilih (${totalSelectedCount})</button>
+                </div>
+              </div>
+            ` : ''}
             <div class="overflow-x-auto">
               <table class="w-full text-xs text-left">
                 <thead class="bg-slate-100 uppercase border-b text-[11px]">
                   <tr>
+                    ${canEdit ? `<th class="p-3 text-center w-10"><input type="checkbox" ${allFilteredSelected ? 'checked' : ''} onchange="toggleKelompokSelectAllFiltered(this.checked)" title="Pilih / Batal Pilih Semua ${filteredGroups.length} Entitas yang Tampil" class="w-4 h-4 accent-emerald-700 rounded cursor-pointer" /></th>` : ''}
                     <th class="p-3">Kode &amp; Nama Kelompok</th>
                     <th class="p-3">Kampung / Jalan</th>
                     <th class="p-3 text-center">RT</th>
@@ -3609,7 +3620,8 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y">
-                  ${filteredGroups.map(g => {
+                  ${filteredGroups.length === 0 ? `<tr><td colspan="${canEdit ? 13 : 12}" class="p-6 text-center text-slate-400">Tidak ada data nasabah yang sesuai filter.</td></tr>` : filteredGroups.map(g => {
+                    const isSel = kelompokSelectedIds.has(g.id);
                     const mems = getAllGroupMembers(g);
                     const ga = getGroupAddressParts(g);
                     const gLoans = APP_STATE.loans.filter(l => l.groupId === g.id);
@@ -3617,7 +3629,8 @@
                     const ongoing = gLoans.filter(l => ['DIAJUKAN', 'DISETUJUI_VERIFIKASI', 'BERKAS_SIAP_CAIR', 'AKTIF'].includes(l.status));
                     const sumPast = pastLunas.reduce((s, l) => s + (l.plafonDisetujui || 0), 0);
                     const sumOngoing = ongoing.reduce((s, l) => s + (l.plafonDisetujui || l.plafonPengajuan || 0), 0);
-                    return `<tr class="hover:bg-slate-50/70">
+                    return `<tr class="${isSel ? 'bg-rose-50/50 hover:bg-rose-50/80' : 'hover:bg-slate-50/70'}">
+                      ${canEdit ? `<td class="p-3 text-center"><input type="checkbox" ${isSel ? 'checked' : ''} onchange="toggleKelompokSelectOne('${g.id}', this.checked)" aria-label="Pilih ${escapeHtmlAttr(g.nama)}" class="w-4 h-4 accent-emerald-700 rounded cursor-pointer" /></td>` : ''}
                       <td class="p-3">
                         <div class="flex items-center gap-1.5 flex-wrap">
                           <b class="text-slate-900 text-[13px]">${g.nama}</b>
@@ -3681,6 +3694,7 @@
                       <td class="p-3 text-right whitespace-nowrap space-x-1">
                         <button onclick="openGroupDetailModal('${g.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold">Detail KTP &amp; Riwayat</button>
                         ${canEdit ? `<button onclick="${isPeroranganGroup(g) ? `openPeroranganModal('${g.id}')` : `openGroupModal('${g.id}')`}" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold border border-amber-300">Edit</button>` : ''}
+                        ${canEdit ? `<button onclick="openGroupResetDeleteModal('${g.id}')" title="Reset isi data atau Hapus entitas ini dari Database Nasabah" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-semibold border border-rose-200 transition">Reset / Hapus</button>` : ''}
                       </td>
                     </tr>`;
                   }).join('')}
@@ -3770,8 +3784,9 @@
                             <div class="text-[10px] text-purple-700 font-semibold">${h.diajukanRecords[0].status.replace(/_/g, ' ')}</div>
                           ` : '<span class="text-slate-400">Tidak ada</span>'}
                         </td>
-                        <td class="p-3 text-right whitespace-nowrap">
+                        <td class="p-3 text-right whitespace-nowrap space-x-1">
                           <button onclick="openMemberHistoryModal(decodeURIComponent('${encNik}'), decodeURIComponent('${encNama}'), '${m.groupId}')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-emerald-700 text-white font-semibold transition">Cek Riwayat</button>
+                          ${canEdit ? `<button onclick="confirmResetOrDeleteMember('${m.groupId}', '${m._slotType || 'anggota'}', ${typeof m._anggotaIdx === 'number' ? m._anggotaIdx : -1}, decodeURIComponent('${encNama}'), false)" title="${m._slotType === 'anggota' ? 'Hapus data anggota ini dari kelompok' : 'Reset data KTP pengurus ini ke kosong'}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-semibold border border-rose-200 transition">${m._slotType === 'anggota' ? 'Hapus' : 'Reset'}</button>` : ''}
                         </td>
                       </tr>`;
                     }).join('')}
@@ -3990,8 +4005,9 @@
                           : h.diajukanRecords.length > 0 ? `<div class="text-purple-700 font-bold">Ajuan: ${formatRp(h.totalSedangDiajukan)}</div>`
                           : (h.lunasRecords.length === 0 ? '<span class="text-slate-400">-</span>' : '')}
                       </td>
-                      <td class="p-2 text-right">
+                      <td class="p-2 text-right whitespace-nowrap space-x-1">
                         <button onclick="openMemberHistoryModal(decodeURIComponent('${encNik}'), decodeURIComponent('${encNama}'), '${g.id}')" class="px-2 py-1 rounded bg-slate-900 text-white font-semibold text-[10px]">Riwayat</button>
+                        ${canEdit ? `<button onclick="confirmResetOrDeleteMember('${g.id}', '${m._slotType || 'anggota'}', ${typeof m._anggotaIdx === 'number' ? m._anggotaIdx : -1}, decodeURIComponent('${encNama}'), true)" title="${m._slotType === 'anggota' ? 'Hapus anggota ini' : 'Reset data KTP pengurus ini'}" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 font-semibold text-[10px] transition">${m._slotType === 'anggota' ? 'Hapus' : 'Reset'}</button>` : ''}
                       </td>
                     </tr>`;
                   }).join('')}
@@ -4055,6 +4071,7 @@
         finalBody,
         `
           <button onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs">Tutup</button>
+          ${canEdit ? `<button onclick="openGroupResetDeleteModal('${g.id}')" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Reset / Hapus ${isPrgDet ? 'Nasabah' : 'Kelompok'}</button>` : ''}
           ${canEdit ? `<button onclick="${isPrgDet ? `openPeroranganModal('${g.id}')` : `openGroupModal('${g.id}')`}" class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">${isPrgDet ? 'Edit Data Perorangan & Agunan' : 'Edit Data KTP Kelompok'}</button>` : ''}
           ${canEdit && isPrgDet ? `<button onclick="closeModal(); openProposalPeroranganModal('${g.id}')" class="px-3.5 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold">+ Ajukan Pinjaman Baru</button>` : ''}
           <button onclick="openWaShareKelompok('${g.id}')" class="px-3.5 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold">Kirim WA Kelompok / Anggota</button>
@@ -36367,6 +36384,577 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
       XLSX.utils.book_append_sheet(wb, ws, 'LPP_Global_Aktif');
       XLSX.writeFile(wb, `LPP_Global_Aktif_${lppGlobalUI.scheme}_${lppGlobalUI.desa}.xlsx`);
       showToast(`✓ ${list.length} portofolio LPP Global berhasil diekspor ke Excel!`);
+    }
+
+
+    // =========================================================================
+    // 30. REVISI v31: BACKUP, RESTORE & RESET DATABASE NASABAH
+    //     (SELURUH DATABASE + RESET/HAPUS PER KELOMPOK + RESET/HAPUS PER ANGGOTA)
+    // =========================================================================
+    let nasabahRestoreFileBuffer = null;
+
+    function backupDatabaseNasabahJSON() {
+      const groups = Array.isArray(APP_STATE?.groups) ? APP_STATE.groups : [];
+      const totalMems = groups.reduce((s, g) => s + getAllGroupMembers(g).length, 0);
+      const payload = {
+        type: 'BUMDESMA_DATABASE_NASABAH_BACKUP',
+        version: 'v31',
+        exportedAt: new Date().toISOString(),
+        namaLembaga: APP_STATE?.settings?.namaLembaga || 'BUMDesma Samarang Sinergi LKD',
+        totalGroups: groups.length,
+        totalMembers: totalMems,
+        groups: JSON.parse(JSON.stringify(groups))
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Backup_Database_Nasabah_${todayISO()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 200);
+      if (APP_STATE?.settings) APP_STATE.settings.lastBackupAt = new Date().toISOString();
+      logAudit('Database Nasabah', 'Backup JSON', `Mengunduh backup Database Nasabah (${groups.length} entitas, ${totalMems} pengurus/anggota)`);
+      saveState(true);
+      showToast(`✓ Backup Database Nasabah berhasil diunduh (${groups.length} entitas · ${totalMems} anggota)!`);
+    }
+
+    function openRestoreDatabaseNasabahModal() {
+      nasabahRestoreFileBuffer = null;
+      const body = `
+        <div class="space-y-4 text-xs">
+          <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950">
+            <b>Pulihkan Backup Database Nasabah (.json):</b> Mendukung file dari tombol <b>Backup DB</b> di menu Database Nasabah maupun file Backup JSON penuh aplikasi. Transaksi jurnal, Neraca, dan Buku Kas tidak diubah.
+          </div>
+          <div class="space-y-2">
+            <label class="block font-bold text-slate-700">1. Pilih File Backup JSON (.json)</label>
+            <input type="file" accept=".json,application/json" onchange="handleNasabahRestoreFileChange(this)" class="w-full p-2.5 rounded-xl border bg-slate-50 text-xs" />
+            <div id="nasabah-restore-preview" class="text-[11px] text-slate-500">Belum ada file dipilih.</div>
+          </div>
+          <div class="space-y-2">
+            <label class="block font-bold text-slate-700">2. Metode Pemulihan</label>
+            <label class="flex items-start gap-2.5 p-3 rounded-xl border bg-white cursor-pointer hover:bg-slate-50">
+              <input type="radio" name="nasabah_restore_mode" value="MERGE" checked class="mt-0.5" />
+              <div>
+                <div class="font-bold text-slate-900">Gabung / Tambah (Anti-Duplikat — Disarankan)</div>
+                <div class="text-[11px] text-slate-500">Menambahkan kelompok/anggota dari file backup yang belum ada tanpa menghapus data nasabah saat ini.</div>
+              </div>
+            </label>
+            <label class="flex items-start gap-2.5 p-3 rounded-xl border border-amber-200 bg-amber-50/50 cursor-pointer hover:bg-amber-50">
+              <input type="radio" name="nasabah_restore_mode" value="REPLACE" class="mt-0.5" />
+              <div>
+                <div class="font-bold text-amber-950">Timpa Seluruh Database Nasabah</div>
+                <div class="text-[11px] text-amber-800">Mengganti seluruh daftar nasabah saat ini dengan isi file backup JSON secara persis.</div>
+              </div>
+            </label>
+          </div>
+        </div>
+      `;
+      openModal(
+        'Restore / Pulihkan Backup Database Nasabah (.json)',
+        body,
+        `
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs font-bold">Batal</button>
+          <button type="button" onclick="executeRestoreDatabaseNasabah()" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Pulihkan Database Nasabah</button>
+        `,
+        'max-w-xl'
+      );
+    }
+
+    function handleNasabahRestoreFileChange(input) {
+      const prevEl = document.getElementById('nasabah-restore-preview');
+      nasabahRestoreFileBuffer = null;
+      const file = input?.files?.[0];
+      if (!file) { if (prevEl) prevEl.textContent = 'Belum ada file dipilih.'; return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || '{}'));
+          const groups = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.groups) ? parsed.groups : null);
+          if (!groups) throw new Error('Struktur JSON tidak memiliki daftar kelompok (groups).');
+          nasabahRestoreFileBuffer = groups;
+          const memCnt = groups.reduce((s, g) => s + getAllGroupMembers(g).length, 0);
+          if (prevEl) {
+            prevEl.innerHTML = `<div class="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-semibold">✓ File valid: <b>${escapeHtml(file.name)}</b> • <b>${groups.length} entitas nasabah</b> (${memCnt} pengurus/anggota)${parsed?.exportedAt ? ` • Tgl Backup: ${formatDateID(String(parsed.exportedAt).slice(0, 10))}` : ''}</div>`;
+          }
+        } catch (err) {
+          if (prevEl) prevEl.innerHTML = `<div class="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 font-semibold">✗ Gagal membaca JSON: ${escapeHtml(err.message)}</div>`;
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function executeRestoreDatabaseNasabah() {
+      if (!Array.isArray(nasabahRestoreFileBuffer)) {
+        showToast('Silakan pilih file Backup JSON Database Nasabah yang valid terlebih dahulu.', 'error');
+        return;
+      }
+      const mode = document.querySelector('input[name="nasabah_restore_mode"]:checked')?.value || 'MERGE';
+      const incoming = JSON.parse(JSON.stringify(nasabahRestoreFileBuffer));
+      let added = 0, updated = 0;
+
+      if (mode === 'REPLACE') {
+        APP_STATE.groups = incoming;
+        added = incoming.length;
+      } else {
+        const cur = APP_STATE.groups || [];
+        incoming.forEach(gIn => {
+          if (!gIn || !gIn.nama) return;
+          const idx = cur.findIndex(x =>
+            (gIn.id && x.id === gIn.id) ||
+            (gIn.kode && x.kode && x.kode.toLowerCase() === gIn.kode.toLowerCase()) ||
+            (x.nama.toLowerCase() === gIn.nama.toLowerCase() && normDesaKey(x.desa) === normDesaKey(gIn.desa))
+          );
+          if (idx >= 0) {
+            cur[idx] = { ...cur[idx], ...gIn };
+            updated++;
+          } else {
+            if (!gIn.id) gIn.id = uid('GRP');
+            cur.push(gIn);
+            added++;
+          }
+        });
+        APP_STATE.groups = cur;
+      }
+
+      migrateGroupMembersData();
+      logAudit('Database Nasabah', mode === 'REPLACE' ? 'Restore Timpa JSON' : 'Restore Gabung JSON', `Pemulihan Database Nasabah selesai (${added} baru, ${updated} diperbarui, total ${APP_STATE.groups.length} entitas)`);
+      saveState();
+      closeModal();
+      nasabahRestoreFileBuffer = null;
+      showToast(mode === 'REPLACE'
+        ? `✓ Database Nasabah berhasil dipulihkan (${APP_STATE.groups.length} entitas)!`
+        : `✓ Restore Gabung selesai: ${added} entitas baru ditambahkan, ${updated} diperbarui!`);
+      renderCurrentPage();
+    }
+
+    function openResetAllDatabaseNasabahModal() {
+      const totalGroups = (APP_STATE.groups || []).length;
+      const totalMems = (APP_STATE.groups || []).reduce((s, g) => s + getAllGroupMembers(g).length, 0);
+      const activeLoanGroupIds = new Set((APP_STATE.loans || []).filter(l => ['DIAJUKAN', 'DISETUJUI_VERIFIKASI', 'BERKAS_SIAP_CAIR', 'AKTIF'].includes(l.status)).map(l => l.groupId));
+      const protectedCnt = (APP_STATE.groups || []).filter(g => activeLoanGroupIds.has(g.id)).length;
+
+      const body = `
+        <div class="space-y-4 text-xs">
+          <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-950 space-y-1">
+            <div class="font-extrabold text-sm flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600"></i> Reset Seluruh Database Nasabah</div>
+            <p>Saat ini tercatat <b>${totalGroups} entitas nasabah</b> dan <b>${totalMems} pengurus/anggota</b>. Tindakan ini <b>hanya mereset Database Nasabah</b> — Jurnal Pembukuan, Neraca, Kas/Bank, Laba Rugi, dan Inventaris tetap aman (Balance Rp 0).</p>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-amber-300">Disarankan Backup Sebelum Reset</div>
+              <div class="text-[10.5px] text-slate-300">Simpan cadangan file .json agar bisa dipulihkan kapan saja.</div>
+            </div>
+            <button type="button" onclick="backupDatabaseNasabahJSON()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs">Unduh Backup DB (.json)</button>
+          </div>
+
+          <div class="space-y-2">
+            <label class="block font-bold text-slate-700">Pilih Mode Reset Seluruh Database Nasabah:</label>
+            <label class="flex items-start gap-2.5 p-3 rounded-xl border border-rose-200 bg-rose-50/40 cursor-pointer hover:bg-rose-50">
+              <input type="radio" name="reset_all_db_mode" value="DELETE_ALL" checked class="mt-0.5" />
+              <div>
+                <div class="font-bold text-rose-900">1. Hapus &amp; Kosongkan Seluruh Entitas Database Nasabah (0 Kelompok)</div>
+                <div class="text-[11px] text-rose-800">Menghapus seluruh daftar kelompok, perorangan, pengurus, dan anggota sehingga siap impor/input baru dari nol.</div>
+              </div>
+            </label>
+            <label class="flex items-start gap-2.5 p-3 rounded-xl border border-amber-200 bg-amber-50/40 cursor-pointer hover:bg-amber-50">
+              <input type="radio" name="reset_all_db_mode" value="CLEAR_MEMBERS_ONLY" class="mt-0.5" />
+              <div>
+                <div class="font-bold text-amber-950">2. Reset Data Anggota, KTP Pengurus &amp; Pinjaman Lama Saja</div>
+                <div class="text-[11px] text-amber-800">Nama, kode, dan desa ${totalGroups} kelompok tetap dipertahankan, namun seluruh anggota &amp; nominal pinjaman lama dikosongkan.</div>
+              </div>
+            </label>
+            ${protectedCnt > 0 ? `
+              <label class="flex items-center gap-2 p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-950 cursor-pointer">
+                <input id="reset-keep-active-spk" type="checkbox" checked />
+                <span>Pertahankan <b>${protectedCnt} kelompok</b> yang sedang terhubung dengan SPK Aktif di Web agar jadwal kasir tidak terputus (hapus centang jika ingin benar-benar 0).</span>
+              </label>
+            ` : ''}
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Ketik <code class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-mono">RESET</code> untuk konfirmasi:</label>
+            <input id="reset-all-db-confirm-input" type="text" placeholder="Ketik RESET" class="w-full px-3 py-2 rounded-xl border font-mono font-bold uppercase text-xs" />
+          </div>
+        </div>
+      `;
+      openModal(
+        'Reset Seluruh Database Nasabah',
+        body,
+        `
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs font-bold">Batal</button>
+          <button type="button" onclick="executeResetAllDatabaseNasabah()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Eksekusi Reset Database</button>
+        `,
+        'max-w-xl'
+      );
+    }
+
+    function buildBlankPengurusSlot(kode, suffix, roleLabel, g) {
+      const ga = getGroupAddressParts(g);
+      return {
+        noRegister: `${kode || 'SMR'}-${suffix}`,
+        nama: `Pengurus (${roleLabel}) — Lengkapi KTP`,
+        nik: '',
+        jenisKelamin: 'P',
+        tempatLahir: 'Garut',
+        tglLahir: '',
+        statusPerkawinan: 'Kawin',
+        namaPasangan: '-',
+        nikPasangan: '',
+        kampungJalan: ga.kampungJalan || '',
+        rt: ga.rt || '',
+        rw: ga.rw || '',
+        desaKtp: ga.desa || g?.desa || '',
+        kecamatanKtp: ga.kecamatan || 'Samarang',
+        kabupatenKtp: ga.kabupaten || 'Garut',
+        provinsiKtp: ga.provinsi || 'Jawa Barat',
+        kodePosKtp: ga.kodePos || '',
+        alamatKtp: ga.full || g?.alamat || '',
+        usaha: '',
+        hp: ''
+      };
+    }
+
+    function executeResetAllDatabaseNasabah() {
+      const inp = String(document.getElementById('reset-all-db-confirm-input')?.value || '').trim().toUpperCase();
+      if (inp !== 'RESET') {
+        showToast('Ketik kata RESET terlebih dahulu untuk mengonfirmasi.', 'warning');
+        return;
+      }
+      const mode = document.querySelector('input[name="reset_all_db_mode"]:checked')?.value || 'DELETE_ALL';
+      const keepActiveSpk = !!document.getElementById('reset-keep-active-spk')?.checked;
+      const beforeCnt = (APP_STATE.groups || []).length;
+
+      if (mode === 'CLEAR_MEMBERS_ONLY') {
+        (APP_STATE.groups || []).forEach(g => {
+          g.anggota = [];
+          g.pinjamanLama = 0;
+          g.statusPinjamanLama = 'TIDAK_ADA';
+          g.ketPinjamanLama = '';
+          if (!g.pengurus) g.pengurus = {};
+          g.pengurus.ketua = buildBlankPengurusSlot(g.kode, 'KET', isPeroranganGroup(g) ? 'Pemohon' : 'Ketua', g);
+          if (!isPeroranganGroup(g)) {
+            g.pengurus.sekretaris = buildBlankPengurusSlot(g.kode, 'SEK', 'Sekretaris', g);
+            g.pengurus.bendahara = buildBlankPengurusSlot(g.kode, 'BEN', 'Bendahara', g);
+          }
+        });
+        logAudit('Database Nasabah', 'Reset Anggota & KTP Massal', `Mereset seluruh anggota, data KTP pengurus, dan saldo pinjaman lama pada ${beforeCnt} kelompok`);
+        saveState();
+        closeModal();
+        showToast(`✓ Data anggota, KTP pengurus & pinjaman lama pada ${beforeCnt} entitas berhasil direset!`);
+        renderCurrentPage();
+        return;
+      }
+
+      if (keepActiveSpk) {
+        const activeIds = new Set((APP_STATE.loans || []).filter(l => ['DIAJUKAN', 'DISETUJUI_VERIFIKASI', 'BERKAS_SIAP_CAIR', 'AKTIF'].includes(l.status)).map(l => l.groupId));
+        APP_STATE.groups = (APP_STATE.groups || []).filter(g => activeIds.has(g.id));
+      } else {
+        APP_STATE.groups = [];
+      }
+      const removed = beforeCnt - APP_STATE.groups.length;
+      logAudit('Database Nasabah', 'Reset Seluruh Database', `Menghapus ${removed} entitas dari Database Nasabah (sisa ${APP_STATE.groups.length} entitas)`);
+      saveState();
+      closeModal();
+      showToast(`✓ Reset Database Nasabah selesai: ${removed} entitas dihapus (sisa ${APP_STATE.groups.length}).`);
+      renderCurrentPage();
+    }
+
+    function openGroupResetDeleteModal(groupId) {
+      const g = (APP_STATE.groups || []).find(x => x.id === groupId);
+      if (!g) return;
+      const isPrg = isPeroranganGroup(g);
+      const memCnt = getAllGroupMembers(g).length;
+      const linkedLoans = (APP_STATE.loans || []).filter(l => l.groupId === g.id);
+      const activeLoans = linkedLoans.filter(l => ['DIAJUKAN', 'DISETUJUI_VERIFIKASI', 'BERKAS_SIAP_CAIR', 'AKTIF'].includes(l.status));
+      const linkedPays = (APP_STATE.payments || []).filter(p => p.groupId === g.id);
+
+      const body = `
+        <div class="space-y-4 text-xs">
+          <div class="p-4 rounded-xl bg-slate-900 text-white">
+            <div class="text-[10px] text-amber-300 font-mono font-bold">${escapeHtml(g.kode || g.id)} • DESA ${escapeHtml(g.desa || '-').toUpperCase()}</div>
+            <div class="text-base font-extrabold mt-0.5">${escapeHtml(g.nama)}</div>
+            <div class="text-[11px] text-slate-300 mt-0.5">${isPrg ? 'Nasabah Perorangan' : `Kelompok (${memCnt} pengurus/anggota)`} • Pinjaman Lama: <b>${formatRp(g.pinjamanLama || 0)}</b></div>
+          </div>
+
+          ${activeLoans.length > 0 || linkedPays.length > 0 ? `
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px]">
+              <b>Perhatian:</b> Entitas ini terhubung dengan <b>${activeLoans.length} SPK aktif/berjalan</b> dan <b>${linkedPays.length} riwayat setoran</b> di pembukuan web. Jika Anda hanya ingin membersihkan daftar anggota/KTP tanpa memutus link SPK, pilih <b>Reset Isi Data Saja</b>.
+            </div>
+          ` : ''}
+
+          <div class="grid grid-cols-1 gap-2.5">
+            <button type="button" onclick="executeResetSingleGroup('${g.id}')" class="w-full text-left p-3.5 rounded-xl border-2 border-amber-200 bg-amber-50/50 hover:bg-amber-50 hover:border-amber-500 transition">
+              <div class="font-extrabold text-amber-950 text-[13px]">1. Reset Isi Data ${isPrg ? 'Nasabah' : 'Kelompok'} Saja</div>
+              <div class="text-[11px] text-amber-900 mt-0.5">Nama, kode, dan desa tetap ada, namun seluruh daftar anggota, KTP pengurus, dan nominal Pinjaman Lama dikosongkan.</div>
+            </button>
+            <button type="button" onclick="executeDeleteSingleGroup('${g.id}')" class="w-full text-left p-3.5 rounded-xl border-2 border-rose-200 bg-rose-50/50 hover:bg-rose-50 hover:border-rose-500 transition">
+              <div class="font-extrabold text-rose-900 text-[13px]">2. Hapus Permanen ${isPrg ? 'Nasabah' : 'Kelompok'} Ini</div>
+              <div class="text-[11px] text-rose-800 mt-0.5">Menghapus <b>${escapeHtml(g.nama)}</b> beserta seluruh data pengurus &amp; anggotanya dari Database Nasabah (Jurnal/Neraca tetap aman).</div>
+            </button>
+          </div>
+        </div>
+      `;
+      openModal(
+        `Reset / Hapus Data — ${escapeHtml(g.nama)}`,
+        body,
+        `<button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs font-bold">Batal</button>`,
+        'max-w-lg'
+      );
+    }
+
+    function executeResetSingleGroup(groupId) {
+      const g = (APP_STATE.groups || []).find(x => x.id === groupId);
+      if (!g) return;
+      g.anggota = [];
+      g.pinjamanLama = 0;
+      g.statusPinjamanLama = 'TIDAK_ADA';
+      g.ketPinjamanLama = '';
+      if (!g.pengurus) g.pengurus = {};
+      g.pengurus.ketua = buildBlankPengurusSlot(g.kode, 'KET', isPeroranganGroup(g) ? 'Pemohon' : 'Ketua', g);
+      if (!isPeroranganGroup(g)) {
+        g.pengurus.sekretaris = buildBlankPengurusSlot(g.kode, 'SEK', 'Sekretaris', g);
+        g.pengurus.bendahara = buildBlankPengurusSlot(g.kode, 'BEN', 'Bendahara', g);
+      }
+      logAudit('Database Nasabah', 'Reset Data Kelompok', `Mereset daftar anggota, KTP pengurus, dan Pinjaman Lama pada ${g.nama} (${g.kode})`);
+      saveState();
+      closeModal();
+      showToast(`✓ Data anggota & KTP pada ${g.nama} berhasil direset!`);
+      renderCurrentPage();
+    }
+
+    function executeDeleteSingleGroup(groupId) {
+      const idx = (APP_STATE.groups || []).findIndex(x => x.id === groupId);
+      if (idx < 0) return;
+      const g = APP_STATE.groups[idx];
+      APP_STATE.groups.splice(idx, 1);
+      logAudit('Database Nasabah', 'Hapus Kelompok', `Menghapus entitas ${g.nama} (${g.kode}, Desa ${g.desa || '-'}) dari Database Nasabah`);
+      saveState();
+      closeModal();
+      showToast(`✓ ${g.nama} berhasil dihapus dari Database Nasabah!`);
+      renderCurrentPage();
+    }
+
+    function confirmResetOrDeleteMember(groupId, slotType, anggotaIdx, memberName, reopenDetailModal = false) {
+      const g = (APP_STATE.groups || []).find(x => x.id === groupId);
+      if (!g) return;
+      const isRegularMember = slotType === 'anggota';
+      const title = isRegularMember
+        ? `Hapus Anggota "${memberName || 'Tanpa Nama'}"?`
+        : `Reset Data KTP ${String(slotType || 'Pengurus').toUpperCase()} "${memberName || '-'}"?`;
+      const msg = isRegularMember
+        ? `Data anggota "${memberName || '-'}" akan dihapus permanen dari kelompok ${g.nama}. Riwayat transaksi pembukuan tidak berubah.`
+        : `Karena posisi ${String(slotType).toUpperCase()} adalah struktur pengurus inti pada ${g.nama}, data KTP/NIK/pasangan akan direset menjadi kosong siap diisi ulang.`;
+
+      askConfirm(title, msg, () => {
+        if (isRegularMember) {
+          if (!Array.isArray(g.anggota) || anggotaIdx < 0 || anggotaIdx >= g.anggota.length) {
+            showToast('Data anggota tidak ditemukan atau sudah dihapus.', 'warning');
+            return;
+          }
+          const removed = g.anggota.splice(anggotaIdx, 1)[0];
+          logAudit('Database Nasabah', 'Hapus Data Anggota', `Menghapus anggota "${removed?.nama || memberName}" (NIK: ${removed?.nik || '-'}) dari ${g.nama}`);
+          saveState();
+          showToast(`✓ Anggota "${removed?.nama || memberName}" berhasil dihapus dari ${g.nama}!`);
+        } else {
+          const suffixMap = { ketua: ['KET', isPeroranganGroup(g) ? 'Pemohon' : 'Ketua'], sekretaris: ['SEK', 'Sekretaris'], bendahara: ['BEN', 'Bendahara'] };
+          const [suf, lbl] = suffixMap[slotType] || ['PGR', 'Pengurus'];
+          if (!g.pengurus) g.pengurus = {};
+          g.pengurus[slotType] = buildBlankPengurusSlot(g.kode, suf, lbl, g);
+          logAudit('Database Nasabah', 'Reset Data Pengurus', `Mereset data KTP ${lbl} ("${memberName || '-'}") pada ${g.nama}`);
+          saveState();
+          showToast(`✓ Data KTP ${lbl} pada ${g.nama} berhasil direset!`);
+        }
+        renderCurrentPage();
+        if (reopenDetailModal) openGroupDetailModal(g.id);
+      });
+    }
+
+
+    // =========================================================================
+    // 31. REVISI v32: PILIH BANYAK (CHECKBOX) & HAPUS/RESET KELOMPOK MASSAL
+    // =========================================================================
+    let kelompokSelectedIds = new Set();
+
+    function pruneKelompokSelection() {
+      const validIds = new Set((APP_STATE?.groups || []).map(g => g.id));
+      Array.from(kelompokSelectedIds).forEach(id => {
+        if (!validIds.has(id)) kelompokSelectedIds.delete(id);
+      });
+    }
+
+    function getFilteredKelompokGroups() {
+      return (APP_STATE?.groups || []).filter(g => {
+        const isPrg = isPeroranganGroup(g);
+        const matchJenis = kelompokUIState.jenisNasabah === 'ALL'
+          || (kelompokUIState.jenisNasabah === 'KELOMPOK' && !isPrg)
+          || (kelompokUIState.jenisNasabah === 'PERORANGAN' && isPrg);
+        const stLama = g.statusPinjamanLama || ((Number(g.pinjamanLama) || 0) > 0 ? 'BERJALAN' : 'TIDAK_ADA');
+        const matchPinjLama = kelompokUIState.filterPinjLama === 'ALL'
+          || (kelompokUIState.filterPinjLama === 'ADA' && (Number(g.pinjamanLama) || 0) > 0)
+          || (kelompokUIState.filterPinjLama === 'BERJALAN' && stLama === 'BERJALAN')
+          || (kelompokUIState.filterPinjLama === 'NUNGGAK' && stLama === 'NUNGGAK');
+        const q = String(kelompokUIState.searchGroup || '').toLowerCase();
+        const matchDesa = kelompokUIState.filterDesa === 'ALL' || g.desa === kelompokUIState.filterDesa;
+        const ga = getGroupAddressParts(g);
+        const matchQ = !q || (g.nama || '').toLowerCase().includes(q) || (g.kode || '').toLowerCase().includes(q)
+          || ga.kampungJalan.toLowerCase().includes(q) || ga.rt.includes(q) || ga.rw.includes(q)
+          || ga.desa.toLowerCase().includes(q) || ga.kecamatan.toLowerCase().includes(q) || ga.kabupaten.toLowerCase().includes(q)
+          || (g.ketPinjamanLama || '').toLowerCase().includes(q)
+          || getAllGroupMembers(g).some(m => (m.nama || '').toLowerCase().includes(q) || (m.nik || '').includes(q) || (m.namaPasangan || '').toLowerCase().includes(q) || (m.kampungJalan || '').toLowerCase().includes(q));
+        return matchJenis && matchPinjLama && matchDesa && matchQ;
+      });
+    }
+
+    function toggleKelompokSelectOne(groupId, checked) {
+      if (checked) kelompokSelectedIds.add(groupId);
+      else kelompokSelectedIds.delete(groupId);
+      renderCurrentPage();
+    }
+
+    function toggleKelompokSelectAllFiltered(checked) {
+      const list = getFilteredKelompokGroups();
+      list.forEach(g => {
+        if (checked) kelompokSelectedIds.add(g.id);
+        else kelompokSelectedIds.delete(g.id);
+      });
+      renderCurrentPage();
+    }
+
+    function clearKelompokSelection() {
+      kelompokSelectedIds.clear();
+      renderCurrentPage();
+    }
+
+    function openBulkKelompokActionModal(defaultMode = 'DELETE') {
+      pruneKelompokSelection();
+      const selectedGroups = (APP_STATE?.groups || []).filter(g => kelompokSelectedIds.has(g.id));
+      if (!selectedGroups.length) {
+        showToast('Belum ada kelompok/nasabah yang dicentang.', 'warning');
+        return;
+      }
+      const activeLoanGroupIds = new Set((APP_STATE?.loans || []).filter(l => ['DIAJUKAN', 'DISETUJUI_VERIFIKASI', 'BERKAS_SIAP_CAIR', 'AKTIF'].includes(l.status)).map(l => l.groupId));
+      const protectedGroups = selectedGroups.filter(g => activeLoanGroupIds.has(g.id));
+      const previewChips = selectedGroups.slice(0, 15).map(g =>
+        `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-800 text-[10.5px] font-semibold">${escapeHtml(g.nama)} <span class="text-slate-400">(${escapeHtml(g.desa || '-')})</span></span>`
+      ).join('');
+      const moreCnt = Math.max(0, selectedGroups.length - 15);
+
+      const body = `
+        <div class="space-y-4 text-xs">
+          <div class="p-3.5 rounded-xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-[10px] text-amber-300 font-bold uppercase">Aksi Massal Database Nasabah</div>
+              <div class="text-base font-extrabold mt-0.5">${selectedGroups.length} Kelompok / Nasabah Terpilih</div>
+            </div>
+            <button type="button" onclick="backupDatabaseNasabahJSON()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px]">Backup DB Dulu (.json)</button>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="font-bold text-slate-700">Daftar Entitas yang Dicentang:</div>
+            <div class="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-2.5 rounded-xl bg-slate-50 border">
+              ${previewChips}
+              ${moreCnt > 0 ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-[10.5px] font-bold">+ ${moreCnt} entitas lainnya</span>` : ''}
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <label class="block font-bold text-slate-700">Pilih Tindakan untuk ${selectedGroups.length} Entitas Terpilih:</label>
+            <label class="flex items-start gap-2.5 p-3 rounded-xl border-2 border-rose-200 bg-rose-50/40 cursor-pointer hover:bg-rose-50">
+              <input type="radio" name="bulk_kelompok_mode" value="DELETE" ${defaultMode === 'DELETE' ? 'checked' : ''} class="mt-0.5" />
+              <div>
+                <div class="font-extrabold text-rose-900">1. Hapus Permanen ${selectedGroups.length} Kelompok / Nasabah Terpilih</div>
+                <div class="text-[11px] text-rose-800">Menghapus seluruh entitas yang dicentang dari Database Nasabah. Jurnal, Neraca, dan Buku Kas tidak terhapus.</div>
+              </div>
+            </label>
+            <label class="flex items-start gap-2.5 p-3 rounded-xl border border-amber-200 bg-amber-50/40 cursor-pointer hover:bg-amber-50">
+              <input type="radio" name="bulk_kelompok_mode" value="RESET" ${defaultMode === 'RESET' ? 'checked' : ''} class="mt-0.5" />
+              <div>
+                <div class="font-extrabold text-amber-950">2. Reset Isi Data Saja (Nama &amp; Kode Tetap Ada)</div>
+                <div class="text-[11px] text-amber-800">Mengosongkan daftar anggota, data KTP pengurus, dan nominal Pinjaman Lama pada ${selectedGroups.length} entitas terpilih.</div>
+              </div>
+            </label>
+          </div>
+
+          ${protectedGroups.length > 0 ? `
+            <label class="flex items-start gap-2.5 p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-950 cursor-pointer">
+              <input id="bulk-skip-active-spk" type="checkbox" checked class="mt-0.5" />
+              <span><b>Lindungi ${protectedGroups.length} kelompok yang sedang memiliki SPK Aktif di Web</b> agar jadwal tagihan kasir tidak terputus (lewati saat penghapusan permanen).</span>
+            </label>
+          ` : ''}
+        </div>
+      `;
+      openModal(
+        `Aksi Massal — ${selectedGroups.length} Kelompok Terpilih`,
+        body,
+        `
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border text-xs font-bold">Batal</button>
+          <button type="button" onclick="executeBulkKelompokAction()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Jalankan Sekarang</button>
+        `,
+        'max-w-xl'
+      );
+    }
+
+    function executeBulkKelompokAction() {
+      pruneKelompokSelection();
+      const ids = new Set(kelompokSelectedIds);
+      if (!ids.size) { closeModal(); return; }
+
+      const mode = document.querySelector('input[name="bulk_kelompok_mode"]:checked')?.value || 'DELETE';
+      const skipActiveSpk = !!document.getElementById('bulk-skip-active-spk')?.checked;
+      const activeLoanGroupIds = new Set((APP_STATE?.loans || []).filter(l => ['DIAJUKAN', 'DISETUJUI_VERIFIKASI', 'BERKAS_SIAP_CAIR', 'AKTIF'].includes(l.status)).map(l => l.groupId));
+
+      if (mode === 'RESET') {
+        let resetCnt = 0;
+        (APP_STATE.groups || []).forEach(g => {
+          if (!ids.has(g.id)) return;
+          g.anggota = [];
+          g.pinjamanLama = 0;
+          g.statusPinjamanLama = 'TIDAK_ADA';
+          g.ketPinjamanLama = '';
+          if (!g.pengurus) g.pengurus = {};
+          g.pengurus.ketua = buildBlankPengurusSlot(g.kode, 'KET', isPeroranganGroup(g) ? 'Pemohon' : 'Ketua', g);
+          if (!isPeroranganGroup(g)) {
+            g.pengurus.sekretaris = buildBlankPengurusSlot(g.kode, 'SEK', 'Sekretaris', g);
+            g.pengurus.bendahara = buildBlankPengurusSlot(g.kode, 'BEN', 'Bendahara', g);
+          }
+          resetCnt++;
+        });
+        kelompokSelectedIds.clear();
+        logAudit('Database Nasabah', 'Reset Massal Terpilih', `Mereset isi anggota, KTP pengurus, dan Pinjaman Lama pada ${resetCnt} kelompok terpilih`);
+        saveState();
+        closeModal();
+        showToast(`✓ Isi data pada ${resetCnt} kelompok terpilih berhasil direset!`);
+        renderCurrentPage();
+        return;
+      }
+
+      const deletedNames = [];
+      let skippedCnt = 0;
+      APP_STATE.groups = (APP_STATE.groups || []).filter(g => {
+        if (!ids.has(g.id)) return true;
+        if (skipActiveSpk && activeLoanGroupIds.has(g.id)) {
+          skippedCnt++;
+          return true;
+        }
+        deletedNames.push(g.nama);
+        return false;
+      });
+
+      kelompokSelectedIds.clear();
+      const delCnt = deletedNames.length;
+      if (delCnt > 0) {
+        logAudit('Database Nasabah', 'Hapus Massal Terpilih', `Menghapus ${delCnt} kelompok terpilih (${deletedNames.slice(0, 6).join(', ')}${delCnt > 6 ? `, +${delCnt - 6} lainnya` : ''})${skippedCnt > 0 ? ` · ${skippedCnt} kelompok SPK aktif dilindungi` : ''}`);
+        saveState();
+      }
+      closeModal();
+      if (delCnt === 0 && skippedCnt > 0) {
+        showToast(`Tidak ada kelompok dihapus karena seluruh ${skippedCnt} entitas terpilih memiliki SPK aktif yang dilindungi.`, 'warning');
+      } else {
+        showToast(`✓ ${delCnt} kelompok terpilih berhasil dihapus${skippedCnt > 0 ? ` (${skippedCnt} kelompok SPK aktif tetap dilindungi)` : ''}!`);
+      }
+      renderCurrentPage();
     }
 
     // --- BOOT APLIKASI DI AKHIR SCRIPT (BEBAS TEMPORAL DEAD ZONE) ---
