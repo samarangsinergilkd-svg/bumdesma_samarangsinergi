@@ -22846,6 +22846,10 @@
       return `${months[Math.max(0, (Number(m) || 1) - 1)] || m} ${y}`;
     }
 
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
     function escapeHtmlAttr(str) {
       return String(str ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
@@ -35760,7 +35764,7 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
           </p>
         </div>
       `;
-      printA4Document(
+      printA4(
         `BERITA ACARA KOMPENSASI MODAL DESA — ${m.desa.toUpperCase()}`,
         body,
         [
@@ -36079,6 +36083,19 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
       return `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold border ${map[sc] || 'bg-slate-100 text-slate-700'}">${sc}</span>`;
     }
 
+    function onLppGlobalSearchInput(inp) {
+      const pos = inp ? inp.selectionStart : null;
+      lppGlobalUI.search = inp ? inp.value : '';
+      renderCurrentPage();
+      const nextInp = document.getElementById('lpp-global-search-input');
+      if (nextInp) {
+        nextInp.focus();
+        if (typeof pos === 'number') {
+          try { nextInp.setSelectionRange(pos, pos); } catch (_) {}
+        }
+      }
+    }
+
     function getFilteredLppGlobalRows() {
       const q = String(lppGlobalUI.search || '').trim().toLowerCase();
       return (LPP_GLOBAL_ACTIVE_DATA || []).filter(r => {
@@ -36118,7 +36135,7 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
           <div class="bg-white rounded-2xl border shadow-sm overflow-hidden">
             <div class="p-3.5 border-b bg-slate-50 flex flex-wrap items-center gap-2 justify-between">
               <div class="flex flex-wrap items-center gap-2 flex-1">
-                <input value="${escapeHtmlAttr(lppGlobalUI.search || '')}" oninput="lppGlobalUI.search=this.value; renderCurrentPage()" placeholder="Cari nama kelompok, ketua, kampung, kode..." class="flex-1 min-w-[210px] px-3 py-1.5 rounded-xl border bg-white text-xs" />
+                <input id="lpp-global-search-input" value="${escapeHtmlAttr(lppGlobalUI.search || '')}" oninput="onLppGlobalSearchInput(this)" placeholder="Cari nama kelompok, ketua, kampung, kode..." class="flex-1 min-w-[210px] px-3 py-1.5 rounded-xl border bg-white text-xs" />
                 <select onchange="lppGlobalUI.scheme=this.value; renderCurrentPage()" class="px-2.5 py-1.5 rounded-xl border bg-white font-semibold">
                   <option value="ALL" ${lppGlobalUI.scheme==='ALL'?'selected':''}>Semua Skema (4)</option>
                   <option value="DBM" ${lppGlobalUI.scheme==='DBM'?'selected':''}>DBM (BUMDesma)</option>
