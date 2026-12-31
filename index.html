@@ -1500,6 +1500,8 @@
     let kasirState = { mode: 'spk', selectedLoanId: '', selectedLegacyGroupId: '', legacyFund: 'DBM', inputTab: 'kolektif', searchHistory: '', filterMethod: 'ALL', searchTarget: '', quickFilter: 'ALL', historyScope: 'today', posFullscreen: false };
     let kasirPosClockTimer = null;
     let oprActiveTab = 'biaya'; // 'biaya' | 'hutang' | 'mutasi' | 'modal'
+    let oprModalSubTab = 'kompensasi'; // 'tambah' | 'kompensasi'
+    let pengajuanUI = { filterDesa: 'ALL', search: '' };
     let reportGroupTab = 'keuangan'; // 'keuangan' | 'operasional' | 'asuransi'
     let activeNarrativeTab = 'tahunan'; // 'tahunan' | 'bulanan' | 'lhpPengawas'
     let migrasiActiveTab = 'cutoff'; // 'wilayah' | 'cutoff' | 'tutup_buku' | 'deploy'
@@ -2198,7 +2200,7 @@
         const isBaseMigration = String(j.id || '').startsWith('JRN-MIG-') || j.type === 'SALDO_AWAL';
         if (isBaseMigration) return;
         // Setiap pencairan & setoran baru di web (termasuk potong titipan & backdate) langsung sinkron ke LPP 13 Desa!
-        if (j.date <= cutoff && !['PENCAIRAN', 'SETORAN_KASIR', 'HAPUS_BUKU'].includes(j.type)) return;
+        if (j.date <= cutoff && !['PENCAIRAN', 'SETORAN_KASIR', 'HAPUS_BUKU', 'KOMPENSASI_MODAL_DESA'].includes(j.type)) return;
         if (j.type === 'PENCAIRAN') {
           const loan = (APP_STATE.loans || []).find(l => l.id === j.refId);
           const desa = findDesaByGroupId(loan?.groupId);
@@ -2206,7 +2208,7 @@
           const amt = (j.lines || []).filter(l => l.account === 'PIUTANG_DBM' || l.account === 'PIUTANG_DESA').reduce((s, l) => s + (Number(l.debit) || 0), 0);
           if (j.fund === 'DBM') deltaMap[desa].dbmCair += amt;
           else if (j.fund === 'MODAL_DESA') deltaMap[desa].lkdCair += amt;
-        } else if (j.type === 'SETORAN_KASIR') {
+        } else if (j.type === 'SETORAN_KASIR' || j.type === 'KOMPENSASI_MODAL_DESA') {
           const pay = (APP_STATE.payments || []).find(p => p.id === j.refId);
           const desa = findDesaByGroupId(pay?.groupId);
           if (!deltaMap[desa]) deltaMap[desa] = { dbmCair: 0, dbmPokok: 0, dbmJasa: 0, dbmIptw: 0, lkdCair: 0, lkdPokok: 0, lkdJasa: 0, lkdIptw: 0 };
@@ -2733,6 +2735,9 @@
       }
       if (!Array.isArray(APP_STATE.writeOffs)) {
         APP_STATE.writeOffs = [];
+      }
+      if (!Array.isArray(APP_STATE.modalDesaMutations)) {
+        APP_STATE.modalDesaMutations = [];
       }
       if (!APP_STATE.settings.digitalSign || typeof APP_STATE.settings.digitalSign !== 'object') {
         APP_STATE.settings.digitalSign = {
@@ -7406,12 +7411,27 @@
     }
 
     function renderPengajuan(el) {
-      const list = APP_STATE.loans.filter(l => globalFundFilter === 'ALL' || l.sumberDana === globalFundFilter);
+      const qP = String(pengajuanUI.search || '').trim().toLowerCase();
+      const list = APP_STATE.loans.filter(l => {
+        if (globalFundFilter !== 'ALL' && l.sumberDana !== globalFundFilter) return false;
+        const g = APP_STATE.groups.find(x => x.id === l.groupId);
+        if (pengajuanUI.filterDesa !== 'ALL' && normDesaKey(g?.desa) !== normDesaKey(pengajuanUI.filterDesa)) return false;
+        if (qP) {
+          const hay = `${l.noProposal || ''} ${g?.nama || ''} ${g?.desa || ''} ${l.status || ''}`.toLowerCase();
+          if (!hay.includes(qP)) return false;
+        }
+        return true;
+      });
       el.innerHTML = `
         <div class="bg-white rounded-2xl border shadow-sm overflow-hidden">
           <div class="p-4 border-b flex flex-wrap justify-between items-center gap-3">
             <div><h2 class="font-bold text-slate-900 text-sm">Tahap 1: Pengajuan Proposal & Persiapan Berkas Verifikasi (TU)</h2><p class="text-xs text-slate-500">Input proposal, checklist kelengkapan berkas, & cetak Surat Tugas + Form Survey Lapangan A4</p></div>
-            <div class="flex flex-wrap gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <select onchange="pengajuanUI.filterDesa=this.value; renderCurrentPage()" class="px-2.5 py-2 rounded-xl border bg-slate-50 text-xs font-semibold text-slate-700" title="Saring daftar proposal per Desa">
+                <option value="ALL">Semua Desa</option>
+                ${DESA_SAMARANG.map(d => `<option value="${escapeHtmlAttr(d)}" ${pengajuanUI.filterDesa === d ? 'selected' : ''}>Desa ${d}</option>`).join('')}
+              </select>
+              <input value="${escapeHtmlAttr(pengajuanUI.search || '')}" oninput="pengajuanUI.search=this.value; renderCurrentPage()" placeholder="Cari proposal / kelompok..." class="px-3 py-2 rounded-xl border bg-white text-xs w-44" />
               <button onclick="openProposalPeroranganModal()" class="px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold">+ Pengajuan Perorangan</button>
               <button onclick="openProposalModal()" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold">+ Proposal Kelompok</button>
             </div>
@@ -7514,15 +7534,25 @@
       const body = `
         <form id="form-prop-perorangan" class="space-y-3 text-xs">
           <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 space-y-2.5">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
-                <label class="block text-[10px] font-bold uppercase text-blue-800 mb-1">Pilih Nasabah Perorangan Terdaftar (${existingPrgs.length})</label>
-                <select name="existingGroupId" onchange="onSelectExistingPerorangan(this.value)" class="w-full px-3 py-2 rounded-xl border border-blue-300 bg-white font-bold text-slate-900">
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div class="sm:col-span-3">
+                <label class="block text-[10px] font-bold uppercase text-blue-800 mb-1">1. Filter Desa</label>
+                <select id="prop-prg-filter-desa" onchange="filterProposalPeroranganDropdown()" class="w-full px-2.5 py-2 rounded-xl border border-blue-300 bg-white font-bold text-slate-900">
+                  <option value="ALL">Semua Desa (${existingPrgs.length})</option>
+                  ${DESA_SAMARANG.map(d => {
+                    const cnt = existingPrgs.filter(g => normDesaKey(g.desa) === normDesaKey(d)).length;
+                    return `<option value="${escapeHtmlAttr(d)}">Ds. ${d} (${cnt})</option>`;
+                  }).join('')}
+                </select>
+              </div>
+              <div class="sm:col-span-5">
+                <label class="block text-[10px] font-bold uppercase text-blue-800 mb-1">2. Pilih Nasabah Terdaftar (<span id="prop-prg-count-lbl">${existingPrgs.length}</span>)</label>
+                <select id="prop-prg-existing-select" name="existingGroupId" onchange="onSelectExistingPerorangan(this.value)" class="w-full px-3 py-2 rounded-xl border border-blue-300 bg-white font-bold text-slate-900">
                   <option value="">-- + Daftar Nasabah Baru --</option>
                   ${existingPrgs.map(g => `<option value="${g.id}" ${preselectGroupId === g.id ? 'selected' : ''}>${g.kode} — ${g.nama} (${g.pengurus?.ketua?.nama || '-'} • Ds. ${g.desa})</option>`).join('')}
                 </select>
               </div>
-              <div>
+              <div class="sm:col-span-4">
                 <label class="block text-[10px] font-bold uppercase text-blue-800 mb-1">Kategori Pengajuan Perorangan *</label>
                 <select name="atasNamaLembaga" onchange="onTogglePrgLembagaMode(this.value === '1', false)" class="w-full px-3 py-2 rounded-xl border border-blue-300 bg-white font-bold text-slate-900">
                   <option value="0">Perorangan Pribadi (Individu)</option>
@@ -7923,11 +7953,42 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label class="font-semibold text-slate-600">No. Proposal</label><input name="noProposal" value="${nextNo}" readonly class="w-full px-3 py-2 rounded-xl border bg-slate-100 font-mono" /></div>
             <div><label class="font-semibold text-slate-600">Tanggal Pengajuan *</label><input type="date" name="tglPengajuan" value="${todayISO()}" required class="w-full px-3 py-2 rounded-xl border" /></div>
-            <div class="sm:col-span-2"><label class="font-semibold text-slate-600">Pilih Kelompok *</label>
-              <select name="groupId" onchange="loadPropMembers(this.value)" required class="w-full px-3 py-2 rounded-xl border bg-white">
-                <option value="">-- Pilih Kelompok --</option>
-                ${APP_STATE.groups.filter(g => !isPeroranganGroup(g)).map(g => `<option value="${g.id}">${g.nama} (Desa ${g.desa})</option>`).join('')}
-              </select>
+            <div class="sm:col-span-2 p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[11px] font-extrabold text-emerald-950 uppercase tracking-wide flex items-center gap-1.5">
+                  <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-700"></i> Pilih Desa Terlebih Dahulu → Lalu Pilih Kelompok
+                </span>
+                <span id="prop-group-count-badge" class="px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-emerald-800 text-[10px] font-bold">
+                  ${APP_STATE.groups.filter(g => !isPeroranganGroup(g)).length} Kelompok Tersedia
+                </span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <div class="sm:col-span-4">
+                  <label class="font-semibold text-emerald-900 block mb-1 text-[11px]">1. Pilih Desa *</label>
+                  <select id="prop-filter-desa" onchange="filterProposalGroupDropdown()" class="w-full px-3 py-2 rounded-xl border border-emerald-300 bg-white font-bold text-slate-900">
+                    ${(() => {
+                      const klps = APP_STATE.groups.filter(g => !isPeroranganGroup(g));
+                      const desaSet = [...DESA_SAMARANG];
+                      klps.forEach(g => { if (g.desa && !desaSet.some(d => normDesaKey(d) === normDesaKey(g.desa))) desaSet.push(g.desa); });
+                      return `<option value="ALL">-- Semua Desa (${klps.length} Klp) --</option>` + desaSet.map(d => {
+                        const cnt = klps.filter(g => normDesaKey(g.desa) === normDesaKey(d)).length;
+                        return `<option value="${escapeHtmlAttr(d)}">Desa ${d} (${cnt} Klp)</option>`;
+                      }).join('');
+                    })()}
+                  </select>
+                </div>
+                <div class="sm:col-span-3">
+                  <label class="font-semibold text-emerald-900 block mb-1 text-[11px]">Cari Nama / Kode</label>
+                  <input id="prop-search-group" type="text" oninput="filterProposalGroupDropdown()" placeholder="Ketik nama klp..." class="w-full px-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs" />
+                </div>
+                <div class="sm:col-span-5">
+                  <label class="font-semibold text-emerald-900 block mb-1 text-[11px]">2. Pilih Kelompok *</label>
+                  <select id="prop-group-select" name="groupId" onchange="loadPropMembers(this.value)" required class="w-full px-3 py-2 rounded-xl border border-emerald-300 bg-white font-bold text-slate-900">
+                    <option value="">-- Pilih Kelompok --</option>
+                    ${APP_STATE.groups.filter(g => !isPeroranganGroup(g)).slice().sort((a, b) => (a.nama || '').localeCompare(b.nama || '')).map(g => `<option value="${g.id}">${g.nama} — Ds. ${g.desa} (${g.kode})</option>`).join('')}
+                  </select>
+                </div>
+              </div>
             </div>
             <div><label class="font-semibold text-slate-600">Sumber Dana *</label><select name="sumberDana" class="w-full px-3 py-2 rounded-xl border bg-white"><option value="DBM">DBM</option><option value="MODAL_DESA">Dana LKD</option></select></div>
             <div class="sm:col-span-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-2.5 rounded-xl bg-slate-50 border">
@@ -11468,6 +11529,10 @@
         APP_STATE.payments = APP_STATE.payments.filter(p => p.id !== payId);
         APP_STATE.journals = APP_STATE.journals.filter(j => j.refId !== payId);
         APP_STATE.titipanLogs = (APP_STATE.titipanLogs || []).filter(t => t.payId !== payId);
+        if (pay.modalMutationId) {
+          APP_STATE.modalDesaMutations = (APP_STATE.modalDesaMutations || []).filter(m => m.id !== pay.modalMutationId);
+          APP_STATE.journals = APP_STATE.journals.filter(j => j.modalMutationId !== pay.modalMutationId);
+        }
         if (loan) {
           loan.jadwal.forEach(r => { r.terbayarPokok = 0; r.terbayarJasa = 0; r.status = 'BELUM'; });
           APP_STATE.payments.filter(p => p.loanId === loan.id).forEach(p => {
@@ -13378,7 +13443,7 @@
     // =========================================================================
     function renderOperasional(el) {
       const accAll = computeAccounting('ALL');
-      const list = APP_STATE.journals.filter(j => ['OPERASIONAL', 'BAYAR_HUTANG', 'MUTASI', 'TAMBAH_MODAL', 'PENDAPATAN_LAIN', 'ASET_TETAP', 'PENYESUAIAN', 'CKPN', 'HAPUS_BUKU', 'PEMULIHAN_HAPUS_BUKU'].includes(j.type) && (globalFundFilter === 'ALL' || j.fund === globalFundFilter));
+      const list = APP_STATE.journals.filter(j => ['OPERASIONAL', 'BAYAR_HUTANG', 'MUTASI', 'TAMBAH_MODAL', 'TARIK_MODAL', 'KOMPENSASI_MODAL_DESA', 'PENDAPATAN_LAIN', 'ASET_TETAP', 'PENYESUAIAN', 'CKPN', 'HAPUS_BUKU', 'PEMULIHAN_HAPUS_BUKU'].includes(j.type) && (globalFundFilter === 'ALL' || j.fund === globalFundFilter));
 
       el.innerHTML = `
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5 text-xs">
@@ -13411,7 +13476,7 @@
                 ['biaya', '1. Biaya Operasional'],
                 ['mutasi', '2. Mutasi Kas ↔ Bank'],
                 ['hutang', '3. Pembayaran Kewajiban / Hutang'],
-                ['modal', '4. Modal & Jasa Giro'],
+                ['modal', '4. Modal, Kompensasi & Giro'],
                 ['jurnal_umum', '5. Jurnal Penyesuaian'],
                 ['hapus_buku', `6. Hapus Buku (${(APP_STATE.writeOffs || []).length})`]
               ].map(([id, lbl]) => `
@@ -13497,27 +13562,8 @@
                 <div><label class="text-slate-500 font-semibold block mb-1">Keterangan Slip</label><input name="desc" required placeholder="Contoh: Setor tunai angsuran ke BRI..." class="w-full px-3 py-2 rounded-xl border" /></div>
                 <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold transition">Proses Mutasi Kas-Bank</button>
               </form>
-            ` : oprActiveTab === 'modal' ? `
-              <form onsubmit="submitTambahModal(event)" class="space-y-3">
-                <h3 class="font-bold text-slate-900 text-sm">Penambahan Modal / Pendapatan Jasa Giro</h3>
-                <div class="grid grid-cols-2 gap-2.5">
-                  <div><label class="text-slate-500 font-semibold block mb-1">Tanggal</label><input type="date" name="date" value="${todayISO()}" required class="w-full px-3 py-2 rounded-xl border" /></div>
-                  <div><label class="text-slate-500 font-semibold block mb-1">Unit Dana</label><select name="fund" class="w-full px-3 py-2 rounded-xl border bg-white font-semibold"><option value="MODAL_DESA">Dana LKD</option><option value="DBM">DBM</option></select></div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div><label class="text-slate-500 font-semibold block mb-1">Jenis Pemasukan</label><select name="jenis" class="w-full px-3 py-2 rounded-xl border bg-white font-semibold"><option value="MODAL">Tambahan Penyertaan Modal / Hibah</option><option value="GIRO">Pendapatan Bunga Bank / Jasa Giro</option></select></div>
-                  <div><label class="text-slate-500 font-semibold block mb-1">Masuk ke Rekening / Kas</label><select name="targetAcc" class="w-full px-3 py-2 rounded-xl border bg-white font-semibold">
-                    <option value="BANK_DESA">Bank BRI Dana LKD</option>
-                    <option value="BANK_DBM">Bank BRI DBM</option>
-                    <option value="BANK_OPS">Bank BRI Operasional</option>
-                    <option value="KAS_OPS">Kas Tunai Operasional</option>
-                  </select></div>
-                </div>
-                <div><label class="text-slate-500 font-semibold block mb-1">Nominal (Rp)</label><input type="text" inputmode="numeric" name="nominal" required placeholder="0" class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border font-bold text-right" /></div>
-                <div><label class="text-slate-500 font-semibold block mb-1">Uraian</label><input name="desc" required placeholder="Contoh: Penyertaan Modal Desa / Bunga Bank BRI..." class="w-full px-3 py-2 rounded-xl border" /></div>
-                <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition">Simpan Transaksi</button>
-              </form>
-            ` : oprActiveTab === 'jurnal_umum' ? `
+            ` : oprActiveTab === 'modal' ? renderOperasionalModalTabHTML(accAll)
+            : oprActiveTab === 'jurnal_umum' ? `
               <form id="form-jurnal-umum" onsubmit="submitJurnalPenyesuaian(event)" class="space-y-3">
                 <div class="flex items-center justify-between gap-2">
                   <h3 class="font-bold text-slate-900 text-sm">Jurnal Penyesuaian Umum (Memorial)</h3>
@@ -13567,7 +13613,7 @@
                     <td class="p-3">${j.desc}</td>
                     <td class="p-3 text-right font-bold tabular-nums whitespace-nowrap">
                       ${formatRp((j.lines || []).reduce((s, l) => s + (Number(l.debit) || 0), 0))}
-                      ${j.type === 'PENYESUAIAN' || j.type === 'CKPN' ? `<button type="button" onclick="printBuktiMemorialA4('${j.id}')" class="ml-1.5 px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 text-[10px] font-bold">Bukti A4</button>` : ''}
+                      ${j.type === 'PENYESUAIAN' || j.type === 'CKPN' ? `<button type="button" onclick="printBuktiMemorialA4('${j.id}')" class="ml-1.5 px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 text-[10px] font-bold">Bukti A4</button>` : ''}${(j.type === 'KOMPENSASI_MODAL_DESA' || j.type === 'TARIK_MODAL') && j.modalMutationId ? `<button type="button" onclick="printBuktiKompensasiModalA4('${j.modalMutationId}')" class="ml-1.5 px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">BA Modal A4</button>` : ''}
                     </td>
                   </tr>`).join('')}
                 </tbody>
@@ -14253,9 +14299,26 @@
       const targetAcc = fd.get('targetAcc') || 'BANK_DESA';
       const fund = (targetAcc === 'BANK_DESA' || targetAcc === 'KAS_DESA') ? 'MODAL_DESA' : 'DBM';
       const crAcc = jenis === 'MODAL' ? (fund === 'DBM' ? 'MODAL_DBM' : 'MODAL_DESA') : 'PEND_LAIN';
-      addJournalEntry({ date: fd.get('date'), refNo: getNextJournalRefNo(jenis === 'MODAL' ? 'MDL' : 'GIR', fd.get('date')), fund, type: jenis === 'MODAL' ? 'TAMBAH_MODAL' : 'PENDAPATAN_LAIN', desc: fd.get('desc'), lines: [{ account: targetAcc, debit: nom, credit: 0 }, { account: crAcc, debit: 0, credit: nom }] });
-      logAudit('Keuangan', jenis, `${fund} (${targetAcc}) — ${formatRp(nom)}`);
-      saveState(); showToast('Transaksi tersimpan & sinkron ke Buku Bank / Neraca'); renderCurrentPage();
+      const desaPenyerta = String(fd.get('desaPenyerta') || '').trim();
+      const refNo = getNextJournalRefNo(jenis === 'MODAL' ? 'MDL' : 'GIR', fd.get('date'));
+      const descText = String(fd.get('desc') || '').trim();
+      addJournalEntry({
+        date: fd.get('date'), refNo, fund,
+        type: jenis === 'MODAL' ? 'TAMBAH_MODAL' : 'PENDAPATAN_LAIN',
+        desc: (jenis === 'MODAL' && fund === 'MODAL_DESA' && desaPenyerta && !descText.toLowerCase().includes(desaPenyerta.toLowerCase()))
+          ? `${descText} (Desa ${desaPenyerta})` : descText,
+        lines: [{ account: targetAcc, debit: nom, credit: 0 }, { account: crAcc, debit: 0, credit: nom }]
+      });
+      if (jenis === 'MODAL' && fund === 'MODAL_DESA' && desaPenyerta) {
+        ensureV24Defaults();
+        APP_STATE.modalDesaMutations.push({
+          id: uid('MDM'), date: fd.get('date'), refNo, desa: resolveCanonicalDesa(desaPenyerta),
+          mode: 'TAMBAH_MODAL', nominal: nom, pokok: 0, jasa: 0, denda: 0,
+          noBA: refNo, desc: descText, createdBy: currentUser?.displayName || 'Pengurus'
+        });
+      }
+      logAudit('Keuangan', jenis, `${fund} (${targetAcc})${desaPenyerta ? ' Ds. ' + desaPenyerta : ''} — ${formatRp(nom)}`);
+      saveState(); showToast('Transaksi tersimpan & sinkron ke Buku Bank, Neraca & CaLK'); renderCurrentPage();
     }
 
     const COA_ALL_KEYS = [
@@ -15377,7 +15440,7 @@
             saldoAwal += cashNet;
           } else if (j.date <= reportFilter.dateTo) {
             const item = { date: j.date, refNo: j.refNo, desc: j.desc, type: j.type, net: cashNet };
-            if (j.type === 'SALDO_AWAL' || j.type === 'TAMBAH_MODAL' || j.type === 'MUTASI') fin.push(item);
+            if (j.type === 'SALDO_AWAL' || j.type === 'TAMBAH_MODAL' || j.type === 'TARIK_MODAL' || j.type === 'KOMPENSASI_MODAL_DESA' || j.type === 'MUTASI') fin.push(item);
             else if (j.type === 'INVESTASI' || j.type === 'ASET_TETAP') inv.push(item);
             else opr.push(item);
           }
@@ -15434,15 +15497,23 @@
       const awalDesa = (globalFundFilter === 'ALL' || globalFundFilter === 'MODAL_DESA')
         ? jUpTo.filter(j => j.fund === 'MODAL_DESA' && j.type === 'SALDO_AWAL').reduce((s, j) => s + (j.lines || []).filter(l => l.account === 'MODAL_DESA').reduce((a, l) => a + (l.credit || 0) - (l.debit || 0), 0), 0)
         : 0;
+      const nonOpen = jUpTo.filter(j => j.type !== 'SALDO_AWAL');
       const tambahDBM = (globalFundFilter === 'ALL' || globalFundFilter === 'DBM')
-        ? (acc.bal.MODAL_DBM - awalDBM)
+        ? nonOpen.filter(j => j.fund === 'DBM').reduce((s, j) => s + (j.lines || []).filter(l => l.account === 'MODAL_DBM').reduce((a, l) => a + (l.credit || 0), 0), 0)
+        : 0;
+      const kurangDBM = (globalFundFilter === 'ALL' || globalFundFilter === 'DBM')
+        ? nonOpen.filter(j => j.fund === 'DBM').reduce((s, j) => s + (j.lines || []).filter(l => l.account === 'MODAL_DBM').reduce((a, l) => a + (l.debit || 0), 0), 0)
         : 0;
       const tambahDesa = (globalFundFilter === 'ALL' || globalFundFilter === 'MODAL_DESA')
-        ? (acc.bal.MODAL_DESA - awalDesa)
+        ? nonOpen.filter(j => j.fund === 'MODAL_DESA').reduce((s, j) => s + (j.lines || []).filter(l => l.account === 'MODAL_DESA').reduce((a, l) => a + (l.credit || 0), 0), 0)
+        : 0;
+      const kurangDesa = (globalFundFilter === 'ALL' || globalFundFilter === 'MODAL_DESA')
+        ? nonOpen.filter(j => j.fund === 'MODAL_DESA').reduce((s, j) => s + (j.lines || []).filter(l => l.account === 'MODAL_DESA').reduce((a, l) => a + (l.debit || 0), 0), 0)
         : 0;
 
       const totalAwal = awalDBM + awalDesa;
       const totalTambah = tambahDBM + tambahDesa;
+      const totalKurang = kurangDBM + kurangDesa;
       const totalCadangan = acc.bal.CADANGAN_MODAL;
       const laba = acc.labaTahunBerjalan;
       const totalAkhir = acc.totalEkuitas;
@@ -15461,7 +15532,8 @@
           </thead>
           <tbody class="divide-y">
             <tr><td class="p-2.5">Modal Awal</td><td class="p-2.5 text-right">${formatRp(awalDBM)}</td><td class="p-2.5 text-right">${formatRp(awalDesa)}</td><td class="p-2.5 text-right font-semibold">${formatRp(totalAwal)}</td></tr>
-            <tr><td class="p-2.5">Penambahan Modal / Hibah</td><td class="p-2.5 text-right">${formatRp(tambahDBM)}</td><td class="p-2.5 text-right">${formatRp(tambahDesa)}</td><td class="p-2.5 text-right font-semibold">${formatRp(totalTambah)}</td></tr>
+            <tr><td class="p-2.5">Penambahan Modal / Penyertaan (+)</td><td class="p-2.5 text-right">${formatRp(tambahDBM)}</td><td class="p-2.5 text-right">${formatRp(tambahDesa)}</td><td class="p-2.5 text-right font-semibold text-emerald-700">${formatRp(totalTambah)}</td></tr>
+            <tr class="${totalKurang > 0 ? 'bg-amber-50/60' : ''}"><td class="p-2.5">Pengambilan / Kompensasi Modal Desa (−)</td><td class="p-2.5 text-right">${kurangDBM > 0 ? '-' + formatRp(kurangDBM) : 'Rp 0'}</td><td class="p-2.5 text-right ${kurangDesa > 0 ? 'text-rose-700 font-bold' : ''}">${kurangDesa > 0 ? '-' + formatRp(kurangDesa) : 'Rp 0'}</td><td class="p-2.5 text-right font-semibold ${totalKurang > 0 ? 'text-rose-700' : ''}">${totalKurang > 0 ? '-' + formatRp(totalKurang) : 'Rp 0'}</td></tr>
             <tr><td class="p-2.5">Cadangan Modal / Laba Ditahan</td><td class="p-2.5 text-right" colspan="2">-</td><td class="p-2.5 text-right font-semibold">${formatRp(totalCadangan)}</td></tr>
             <tr><td class="p-2.5">Surplus / Laba Tahun Berjalan</td><td class="p-2.5 text-right" colspan="2">-</td><td class="p-2.5 text-right font-semibold text-emerald-700">${formatRp(laba)}</td></tr>
           </tbody>
@@ -15478,7 +15550,8 @@
       const rk = APP_STATE.excelRekap || {};
       if (migrasiActiveTab === 'wilayah') migrasiActiveTab = 'cutoff';
       const al = s.shuAlloc || { modal: 40, pades: 25, sosial: 15, pengelola: 15, pengawas: 5 };
-      const mdRows = (rk.modalDesaLkd || []).map((m, i) => `<tr><td class="p-2">${i+1}. Desa ${m.desa}</td><td class="p-2 text-right font-semibold">${formatRp(m.nominal)}</td></tr>`).join('');
+      const mdLive = computeModalDesaBalances(reportFilter.dateTo);
+      const mdRows = mdLive.list.map((m, i) => `<tr><td class="p-2">${i+1}. Desa ${m.desa}${m.kompensasi > 0 ? `<div class="text-[10px] text-amber-800">Awal ${formatRp(m.awal + m.tambah)} • Diambil/Kompensasi −${formatRp(m.kompensasi)}</div>` : ''}</td><td class="p-2 text-right font-semibold tabular-nums">${formatRp(m.saldo)}</td></tr>`).join('');
       box.innerHTML = `
         <h3 class="font-bold text-slate-900 mb-3">Catatan atas Laporan Keuangan (CaLK) — Standar BUMDesma LKD</h3>
         <div class="space-y-4 text-xs leading-relaxed text-slate-700">
@@ -35051,6 +35124,620 @@ GRANT EXECUTE ON FUNCTION public.push_insurance_vault_atomic(TEXT, INTEGER, TEXT
       wb._sourceType = 'EXCEL';
       return wb;
     }
+
+
+    // =========================================================================
+    // 27. REVISI v28: FILTER DESA PENGAJUAN + KOMPENSASI / PENGAMBILAN MODAL DESA
+    // =========================================================================
+    function filterProposalGroupDropdown() {
+      const desaSel = document.getElementById('prop-filter-desa');
+      const searchEl = document.getElementById('prop-search-group');
+      const grpSel = document.getElementById('prop-group-select');
+      const badge = document.getElementById('prop-group-count-badge');
+      if (!grpSel) return;
+
+      const selectedDesa = desaSel ? desaSel.value : 'ALL';
+      const q = String(searchEl ? searchEl.value : '').trim().toLowerCase();
+      const prevVal = grpSel.value;
+
+      const filtered = (APP_STATE.groups || [])
+        .filter(g => !isPeroranganGroup(g))
+        .filter(g => selectedDesa === 'ALL' || normDesaKey(g.desa) === normDesaKey(selectedDesa))
+        .filter(g => !q || `${g.nama || ''} ${g.kode || ''} ${g.desa || ''} ${g.pengurus?.ketua?.nama || ''}`.toLowerCase().includes(q))
+        .sort((a, b) => (a.nama || '').localeCompare(b.nama || ''));
+
+      const placeholder = selectedDesa === 'ALL'
+        ? `-- Pilih Kelompok (${filtered.length} tersedia) --`
+        : (filtered.length > 0 ? `-- Pilih Kelompok di Desa ${selectedDesa} (${filtered.length} Klp) --` : `-- Belum ada kelompok di Desa ${selectedDesa} --`);
+
+      grpSel.innerHTML = `<option value="">${placeholder}</option>` + filtered.map(g =>
+        `<option value="${g.id}">${g.nama}${selectedDesa === 'ALL' ? ` — Ds. ${g.desa}` : ''} (${g.kode})</option>`
+      ).join('');
+
+      if (badge) {
+        badge.textContent = selectedDesa === 'ALL'
+          ? `${filtered.length} Kelompok Tersedia`
+          : `${filtered.length} Kelompok di Desa ${selectedDesa}`;
+      }
+
+      if (prevVal && filtered.some(g => g.id === prevVal)) {
+        grpSel.value = prevVal;
+      } else {
+        grpSel.value = '';
+        if (prevVal) loadPropMembers('');
+      }
+    }
+
+    function filterProposalPeroranganDropdown() {
+      const desaSel = document.getElementById('prop-prg-filter-desa');
+      const sel = document.getElementById('prop-prg-existing-select');
+      const lbl = document.getElementById('prop-prg-count-lbl');
+      if (!sel) return;
+      const d = desaSel ? desaSel.value : 'ALL';
+      const prev = sel.value;
+      const list = (APP_STATE.groups || [])
+        .filter(g => isPeroranganGroup(g))
+        .filter(g => d === 'ALL' || normDesaKey(g.desa) === normDesaKey(d));
+      sel.innerHTML = `<option value="">-- + Daftar Nasabah Baru --</option>` + list.map(g =>
+        `<option value="${g.id}">${g.kode} — ${g.nama} (${g.pengurus?.ketua?.nama || '-'} • Ds. ${g.desa})</option>`
+      ).join('');
+      if (lbl) lbl.textContent = String(list.length);
+      if (prev && list.some(g => g.id === prev)) sel.value = prev;
+      else if (prev) { sel.value = ''; onSelectExistingPerorangan(''); }
+    }
+
+    // --- ENGINE SALDO PENYERTAAN MODAL PER DESA & KOMPENSASI BAYAR PINJAMAN ---
+    function computeModalDesaBalances(asOfDate = null) {
+      ensureV24Defaults();
+      const map = new Map();
+      const addEntry = (desaRaw, awalDelta, tambahDelta, kurangDelta) => {
+        const d = resolveCanonicalDesa(desaRaw);
+        if (!d) return;
+        const k = normDesaKey(d);
+        if (!map.has(k)) map.set(k, { desa: d, awal: 0, tambah: 0, kompensasi: 0, saldo: 0 });
+        const rec = map.get(k);
+        rec.awal += Math.round(Number(awalDelta) || 0);
+        rec.tambah += Math.round(Number(tambahDelta) || 0);
+        rec.kompensasi += Math.round(Number(kurangDelta) || 0);
+        rec.saldo = rec.awal + rec.tambah - rec.kompensasi;
+      };
+
+      (APP_STATE.excelRekap?.modalDesaLkd || []).forEach(m => {
+        addEntry(m.desa, Number(m.nominal) || 0, 0, 0);
+      });
+
+      (APP_STATE.modalDesaMutations || []).forEach(m => {
+        if (asOfDate && m.date && m.date > asOfDate) return;
+        if (m.mode === 'TAMBAH_MODAL') addEntry(m.desa, 0, Number(m.nominal) || 0, 0);
+        else addEntry(m.desa, 0, 0, Number(m.nominal) || 0);
+      });
+
+      const list = Array.from(map.values()).sort((a, b) => b.saldo - a.saldo || a.desa.localeCompare(b.desa));
+      const totalSaldo = list.reduce((s, x) => s + x.saldo, 0);
+      const totalKompensasi = list.reduce((s, x) => s + x.kompensasi, 0);
+      return { list, totalSaldo, totalKompensasi };
+    }
+
+    function renderOperasionalModalTabHTML(accAll) {
+      ensureV24Defaults();
+      const mdBal = computeModalDesaBalances();
+      const activeLoans = (APP_STATE.loans || []).filter(l => l.status === 'AKTIF');
+      const allGroupsSorted = [...(APP_STATE.groups || [])].sort((a, b) => (a.desa || '').localeCompare(b.desa || '') || (a.nama || '').localeCompare(b.nama || ''));
+      const mutCount = (APP_STATE.modalDesaMutations || []).filter(m => m.mode !== 'TAMBAH_MODAL').length;
+
+      return `
+        <div class="space-y-3">
+          <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 border text-[11px] font-bold">
+            <button type="button" onclick="oprModalSubTab='kompensasi'; renderCurrentPage()" class="px-2.5 py-2 rounded-lg transition ${oprModalSubTab==='kompensasi'?'bg-amber-600 text-white shadow-sm':'text-slate-600 hover:bg-white'}">
+              Kompensasi / Tarik Modal Desa (${mutCount})
+            </button>
+            <button type="button" onclick="oprModalSubTab='tambah'; renderCurrentPage()" class="px-2.5 py-2 rounded-lg transition ${oprModalSubTab==='tambah'?'bg-emerald-700 text-white shadow-sm':'text-slate-600 hover:bg-white'}">
+              + Tambah Modal &amp; Jasa Giro
+            </button>
+          </div>
+
+          ${oprModalSubTab === 'tambah' ? `
+            <form onsubmit="submitTambahModal(event)" class="space-y-3">
+              <h3 class="font-bold text-slate-900 text-sm">Penambahan Modal / Pendapatan Jasa Giro</h3>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div><label class="text-slate-500 font-semibold block mb-1">Tanggal</label><input type="date" name="date" value="${todayISO()}" required class="w-full px-3 py-2 rounded-xl border" /></div>
+                <div><label class="text-slate-500 font-semibold block mb-1">Desa Penyerta (Khusus Modal LKD)</label><select name="desaPenyerta" class="w-full px-3 py-2 rounded-xl border bg-white font-semibold">
+                  <option value="">-- Umum / Bukan Modal Desa --</option>
+                  ${DESA_SAMARANG.map(d => `<option value="${escapeHtmlAttr(d)}">Desa ${d}</option>`).join('')}
+                </select></div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div><label class="text-slate-500 font-semibold block mb-1">Jenis Pemasukan</label><select name="jenis" class="w-full px-3 py-2 rounded-xl border bg-white font-semibold"><option value="MODAL">Tambahan Penyertaan Modal / Hibah</option><option value="GIRO">Pendapatan Bunga Bank / Jasa Giro</option></select></div>
+                <div><label class="text-slate-500 font-semibold block mb-1">Masuk ke Rekening / Kas</label><select name="targetAcc" class="w-full px-3 py-2 rounded-xl border bg-white font-semibold">
+                  <option value="BANK_DESA">Bank BRI Dana LKD</option>
+                  <option value="KAS_DESA">Kas Tunai Dana LKD</option>
+                  <option value="BANK_DBM">Bank BRI DBM</option>
+                  <option value="BANK_OPS">Bank BRI Operasional</option>
+                  <option value="KAS_OPS">Kas Tunai Operasional</option>
+                </select></div>
+              </div>
+              <div><label class="text-slate-500 font-semibold block mb-1">Nominal (Rp)</label><input type="text" inputmode="numeric" name="nominal" required placeholder="0" class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border font-bold text-right" /></div>
+              <div><label class="text-slate-500 font-semibold block mb-1">Uraian</label><input name="desc" required placeholder="Contoh: Penyertaan Modal Desa / Bunga Bank BRI..." class="w-full px-3 py-2 rounded-xl border" /></div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition">Simpan Transaksi</button>
+            </form>
+          ` : `
+            <form id="form-kompensasi-modal" onsubmit="submitKompensasiModalDesa(event)" class="space-y-3">
+              <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-[11px] space-y-1">
+                <div class="font-extrabold">Pengambilan / Kompensasi Modal Penyertaan Desa (Set-Off Pinjaman)</div>
+                <p>Memotong saldo <b>Penyertaan Modal Desa LKD</b> untuk melunasi/membayar pinjaman ke BUMDesma (atau penarikan murni). Otomatis sinkron ke <b>Neraca, Perubahan Ekuitas, CaLK, LPP Per Desa, Kartu Setoran</b> &amp; menghasilkan <b>Berita Acara A4</b>.</p>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="text-slate-500 font-semibold block mb-1">Tanggal Transaksi *</label>
+                  <input type="date" name="date" value="${todayISO()}" required class="w-full px-3 py-2 rounded-xl border" />
+                </div>
+                <div>
+                  <label class="text-slate-500 font-semibold block mb-1">No. Berita Acara / SK Desa *</label>
+                  <input name="noBA" required placeholder="Contoh: 01/BA-MODAL/2026" class="w-full px-3 py-2 rounded-xl border font-mono font-semibold" />
+                </div>
+              </div>
+
+              <div>
+                <label class="text-slate-500 font-semibold block mb-1">1. Pilih Desa Penyerta Modal LKD *</label>
+                <select id="kmp-desa-sel" name="desa" required onchange="onChangeKompensasiModalUI()" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white font-bold text-slate-900">
+                  <option value="">-- Pilih Desa Penyerta Modal --</option>
+                  ${mdBal.list.map(m => `<option value="${escapeHtmlAttr(m.desa)}" data-saldo="${m.saldo}">Desa ${m.desa} — Saldo Modal: ${formatRp(m.saldo)}</option>`).join('')}
+                </select>
+                <div id="kmp-desa-saldo-info" class="text-[10.5px] text-slate-500 mt-1">Total Modal Desa LKD di Neraca: <b class="text-emerald-800">${formatRp(accAll.bal.MODAL_DESA)}</b></div>
+              </div>
+
+              <div>
+                <label class="text-slate-500 font-semibold block mb-1">2. Tujuan Pengambilan Modal Desa *</label>
+                <select id="kmp-mode-sel" name="mode" onchange="onChangeKompensasiModalUI()" class="w-full px-3 py-2 rounded-xl border bg-white font-bold text-slate-900">
+                  <option value="BAYAR_EKSISTING">Bayar Pinjaman Eksisting / Migrasi (Desa / Kelompok)</option>
+                  <option value="BAYAR_SPK">Bayar / Lunasi Pinjaman SPK Aktif (Web)</option>
+                  <option value="TARIK_TUNAI">Pengambilan Modal Murni (Transfer / Tunai ke Desa)</option>
+                </select>
+              </div>
+
+              <!-- BLOK TARGET SPK AKTIF -->
+              <div id="kmp-spk-wrap" class="hidden space-y-2 p-3 rounded-xl bg-slate-50 border">
+                <label class="text-slate-600 font-bold block text-[11px]">Pilih SPK Aktif yang Dibayar *</label>
+                <select id="kmp-loan-sel" name="loanId" onchange="onSelectKompensasiLoan(this.value)" class="w-full px-3 py-2 rounded-xl border bg-white font-semibold">
+                  <option value="">-- Pilih SPK Aktif --</option>
+                  ${activeLoans.map(l => {
+                    const g = APP_STATE.groups.find(x => x.id === l.groupId);
+                    const an = analyzeLoan(l);
+                    return `<option value="${l.id}" data-fund="${l.sumberDana}" data-desa="${escapeHtmlAttr(g?.desa || '')}" data-sisa-pokok="${an.sisaPokok}" data-sisa-jasa="${an.sisaJasa}">${g?.nama || '-'} (Ds. ${g?.desa || '-'}) • ${l.noSPK} • ${l.sumberDana === 'MODAL_DESA' ? 'LKD' : 'DBM'} • Sisa ${formatRp(an.sisaPokok)}</option>`;
+                  }).join('')}
+                </select>
+                <div id="kmp-loan-quick-btns" class="hidden flex flex-wrap gap-1.5 pt-1">
+                  <button type="button" onclick="fillKompensasiFromLoan('FULL')" class="px-2.5 py-1 rounded-lg bg-emerald-700 text-white font-bold text-[10.5px]">Isi Pelunasan Penuh</button>
+                  <button type="button" onclick="fillKompensasiFromLoan('POKOK_ONLY')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold text-[10.5px]">Isi Sisa Pokok Saja</button>
+                </div>
+              </div>
+
+              <!-- BLOK TARGET EKSISTING -->
+              <div id="kmp-eks-wrap" class="space-y-2 p-3 rounded-xl bg-slate-50 border">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label class="text-slate-600 font-bold block mb-1 text-[11px]">Unit Sumber Pinjaman *</label>
+                    <select id="kmp-eks-fund" name="eksFund" onchange="onChangeKompensasiModalUI()" class="w-full px-2.5 py-2 rounded-xl border bg-white font-bold">
+                      <option value="MODAL_DESA">Unit Dana LKD (Set-Off Non-Kas)</option>
+                      <option value="DBM">Unit DBM (Pemindahbukuan LKD → DBM)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="text-slate-600 font-bold block mb-1 text-[11px]">Entitas Desa / Kelompok Peminjam *</label>
+                    <select id="kmp-eks-group" name="eksGroupId" class="w-full px-2.5 py-2 rounded-xl border bg-white font-semibold">
+                      <option value="">-- Pilih Entitas Desa / Kelompok --</option>
+                      ${allGroupsSorted.map(g => `<option value="${g.id}" data-desa="${escapeHtmlAttr(g.desa || '')}">${g.nama} (Ds. ${g.desa})</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- BLOK KANAL TRANSFER (Tampil jika Lintas Unit DBM atau Tarik Tunai Murni) -->
+              <div id="kmp-channel-wrap" class="hidden p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-1.5">
+                <label class="text-blue-950 font-bold block text-[11px]" id="kmp-channel-label">Rekening / Kas Sumber Dana LKD</label>
+                <select id="kmp-channel-sel" name="channel" class="w-full px-3 py-2 rounded-xl border border-blue-300 bg-white font-semibold text-slate-900">
+                  <option value="BANK">Via Bank BRI (Bank LKD: ${formatRp(accAll.bal.BANK_DESA)})</option>
+                  <option value="KAS">Via Kas Tunai (Kas LKD: ${formatRp(accAll.bal.KAS_DESA)})</option>
+                </select>
+                <div id="kmp-channel-note" class="text-[10px] text-blue-900"></div>
+              </div>
+
+              <!-- RINCIAN NOMINAL -->
+              <div id="kmp-pinj-amounts" class="grid grid-cols-3 gap-2">
+                <div>
+                  <label class="text-slate-500 font-semibold block mb-1">Pokok (Rp)</label>
+                  <input id="kmp-pokok" type="text" inputmode="numeric" name="pokok" value="0" oninput="recalcKompensasiModalLive()" class="rp-input tabular-nums w-full px-2.5 py-2 rounded-xl border font-bold text-right" />
+                </div>
+                <div>
+                  <label class="text-slate-500 font-semibold block mb-1">Jasa (Rp)</label>
+                  <input id="kmp-jasa" type="text" inputmode="numeric" name="jasa" value="0" oninput="recalcKompensasiModalLive()" class="rp-input tabular-nums w-full px-2.5 py-2 rounded-xl border font-bold text-right" />
+                </div>
+                <div>
+                  <label class="text-slate-500 font-semibold block mb-1">Denda (Rp)</label>
+                  <input id="kmp-denda" type="text" inputmode="numeric" name="denda" value="0" oninput="recalcKompensasiModalLive()" class="rp-input tabular-nums w-full px-2.5 py-2 rounded-xl border font-bold text-right" />
+                </div>
+              </div>
+              <div id="kmp-tunai-amount" class="hidden">
+                <label class="text-slate-500 font-semibold block mb-1">Nominal Pengambilan Modal Desa (Rp) *</label>
+                <input id="kmp-nominal-tunai" type="text" inputmode="numeric" name="nominalTunai" value="0" oninput="recalcKompensasiModalLive()" class="rp-input tabular-nums w-full px-3 py-2 rounded-xl border font-bold text-right" />
+              </div>
+
+              <div class="p-3 rounded-xl bg-slate-900 text-white flex items-center justify-between gap-2 text-xs">
+                <div>
+                  <div class="text-[10px] text-amber-300 uppercase font-bold">Total Pengurangan Modal Penyertaan Desa</div>
+                  <div id="kmp-sisa-modal-preview" class="text-[10.5px] text-slate-300">Pilih desa penyerta untuk melihat sisa modal</div>
+                </div>
+                <div id="kmp-total-lbl" class="text-base font-extrabold text-amber-300 tabular-nums">Rp 0</div>
+              </div>
+
+              <div>
+                <label class="text-slate-500 font-semibold block mb-1">Keterangan / Dasar Pengambilan *</label>
+                <input name="desc" required placeholder="Contoh: Kompensasi pengambilan modal penyertaan Desa ... untuk pelunasan pinjaman" class="w-full px-3 py-2 rounded-xl border" />
+              </div>
+
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold transition shadow-sm">
+                Proses Pengambilan &amp; Kompensasi Modal Desa
+              </button>
+            </form>
+          `}
+        </div>
+      `;
+    }
+
+    function onChangeKompensasiModalUI() {
+      const desaSel = document.getElementById('kmp-desa-sel');
+      const modeSel = document.getElementById('kmp-mode-sel');
+      const spkWrap = document.getElementById('kmp-spk-wrap');
+      const eksWrap = document.getElementById('kmp-eks-wrap');
+      const chWrap = document.getElementById('kmp-channel-wrap');
+      const chLabel = document.getElementById('kmp-channel-label');
+      const chNote = document.getElementById('kmp-channel-note');
+      const pinjAmts = document.getElementById('kmp-pinj-amounts');
+      const tunaiAmt = document.getElementById('kmp-tunai-amount');
+      if (!modeSel) return;
+
+      const mode = modeSel.value;
+      const desaVal = desaSel ? desaSel.value : '';
+      spkWrap?.classList.toggle('hidden', mode !== 'BAYAR_SPK');
+      eksWrap?.classList.toggle('hidden', mode !== 'BAYAR_EKSISTING');
+      pinjAmts?.classList.toggle('hidden', mode === 'TARIK_TUNAI');
+      tunaiAmt?.classList.toggle('hidden', mode !== 'TARIK_TUNAI');
+
+      // Filter otomatis pilihan Entitas Eksisting agar memprioritaskan desa terpilih
+      if (mode === 'BAYAR_EKSISTING' && desaVal) {
+        const gSel = document.getElementById('kmp-eks-group');
+        if (gSel && !gSel.value) {
+          const matchOpt = Array.from(gSel.options).find(o => o.value && normDesaKey(o.dataset.desa) === normDesaKey(desaVal) && /^desa\s+/i.test(o.textContent));
+          if (matchOpt) gSel.value = matchOpt.value;
+        }
+      }
+
+      // Tentukan apakah butuh kanal transfer/kas (Lintas Unit DBM atau Tarik Tunai Murni)
+      let targetFund = 'MODAL_DESA';
+      if (mode === 'BAYAR_EKSISTING') {
+        targetFund = document.getElementById('kmp-eks-fund')?.value || 'MODAL_DESA';
+      } else if (mode === 'BAYAR_SPK') {
+        const lSel = document.getElementById('kmp-loan-sel');
+        const opt = lSel?.options[lSel.selectedIndex];
+        targetFund = opt?.dataset?.fund || 'MODAL_DESA';
+      }
+
+      const needsChannel = mode === 'TARIK_TUNAI' || targetFund === 'DBM';
+      chWrap?.classList.toggle('hidden', !needsChannel);
+      if (needsChannel && chLabel && chNote) {
+        if (mode === 'TARIK_TUNAI') {
+          chLabel.textContent = 'Akun Kas / Bank Pembayaran ke Desa (Unit LKD)';
+          chNote.innerHTML = 'Jurnal otomatis: <b>Debit Modal Desa LKD</b> / <b>Kredit Bank atau Kas LKD</b>.';
+        } else {
+          chLabel.textContent = 'Pemindahbukuan Antar-Unit (Unit LKD → Unit DBM)';
+          chNote.innerHTML = 'Karena pinjaman di <b>Unit DBM</b> sedangkan Modal Penyertaan di <b>Unit LKD</b>, sistem otomatis menjurnal 2 pasang balance (LKD melepas modal via Bank/Kas LKD → DBM menerima pelunasan via Bank/Kas DBM) agar <b>Neraca DBM, LKD &amp; Konsolidasi tetap Balance Rp 0</b>.';
+        }
+      }
+      recalcKompensasiModalLive();
+    }
+
+    function onSelectKompensasiLoan(loanId) {
+      const quickBox = document.getElementById('kmp-loan-quick-btns');
+      if (quickBox) quickBox.classList.toggle('hidden', !loanId);
+      if (loanId) fillKompensasiFromLoan('FULL');
+      onChangeKompensasiModalUI();
+    }
+
+    function fillKompensasiFromLoan(kind = 'FULL') {
+      const lSel = document.getElementById('kmp-loan-sel');
+      if (!lSel || !lSel.value) return;
+      const loan = (APP_STATE.loans || []).find(l => l.id === lSel.value);
+      if (!loan) return;
+      const an = analyzeLoan(loan);
+      const pEl = document.getElementById('kmp-pokok');
+      const jEl = document.getElementById('kmp-jasa');
+      const dEl = document.getElementById('kmp-denda');
+      if (pEl) pEl.value = formatRibuan(an.sisaPokok);
+      if (jEl) jEl.value = formatRibuan(kind === 'FULL' ? an.sisaJasa : 0);
+      if (dEl) dEl.value = '0';
+      recalcKompensasiModalLive();
+    }
+
+    function recalcKompensasiModalLive() {
+      const desaSel = document.getElementById('kmp-desa-sel');
+      const mode = document.getElementById('kmp-mode-sel')?.value || 'BAYAR_EKSISTING';
+      const totLbl = document.getElementById('kmp-total-lbl');
+      const sisaLbl = document.getElementById('kmp-sisa-modal-preview');
+      let total = 0;
+      if (mode === 'TARIK_TUNAI') {
+        total = Math.max(0, parseRpInput(document.getElementById('kmp-nominal-tunai')?.value));
+      } else {
+        const p = Math.max(0, parseRpInput(document.getElementById('kmp-pokok')?.value));
+        const j = Math.max(0, parseRpInput(document.getElementById('kmp-jasa')?.value));
+        const d = Math.max(0, parseRpInput(document.getElementById('kmp-denda')?.value));
+        total = p + j + d;
+      }
+      if (totLbl) totLbl.textContent = formatRp(total);
+      if (sisaLbl && desaSel) {
+        const opt = desaSel.options[desaSel.selectedIndex];
+        if (!desaSel.value) {
+          sisaLbl.innerHTML = 'Pilih desa penyerta untuk melihat sisa modal';
+        } else {
+          const saldoAwal = Number(opt?.dataset?.saldo || 0);
+          const sisa = saldoAwal - total;
+          sisaLbl.innerHTML = sisa < 0
+            ? `<span class="text-rose-300 font-bold">⚠ Melebihi saldo modal Desa ${desaSel.value} (${formatRp(saldoAwal)})!</span>`
+            : `Saldo Modal Desa ${desaSel.value}: ${formatRp(saldoAwal)} → Sisa: <b class="text-emerald-300">${formatRp(sisa)}</b>`;
+        }
+      }
+    }
+
+    function submitKompensasiModalDesa(e) {
+      e.preventDefault();
+      ensureV24Defaults();
+      const fd = new FormData(e.target);
+      const dt = fd.get('date');
+      if (guardPeriodLock(dt, 'Kompensasi / Pengambilan Modal Desa')) return;
+
+      const desa = resolveCanonicalDesa(String(fd.get('desa') || '').trim());
+      const noBA = String(fd.get('noBA') || '').trim();
+      const mode = String(fd.get('mode') || 'BAYAR_EKSISTING');
+      const desc = String(fd.get('desc') || '').trim();
+      const channel = String(fd.get('channel') || 'BANK');
+      if (!desa) { showToast('Pilih Desa Penyerta Modal terlebih dahulu!', 'error'); return; }
+
+      const mdBal = computeModalDesaBalances();
+      const desaRec = mdBal.list.find(x => normDesaKey(x.desa) === normDesaKey(desa));
+      const saldoModalDesa = desaRec ? desaRec.saldo : 0;
+      const saldoNeracaModal = computeAccounting('MODAL_DESA').bal.MODAL_DESA;
+
+      let pokok = 0, jasa = 0, denda = 0, total = 0;
+      let targetLoan = null, targetGroup = null, targetFund = 'MODAL_DESA';
+
+      if (mode === 'TARIK_TUNAI') {
+        total = Math.max(0, parseRpInput(fd.get('nominalTunai')));
+        if (total <= 0) { showToast('Nominal pengambilan modal harus lebih dari Rp 0!', 'error'); return; }
+      } else {
+        pokok = Math.max(0, parseRpInput(fd.get('pokok')));
+        jasa = Math.max(0, parseRpInput(fd.get('jasa')));
+        denda = Math.max(0, parseRpInput(fd.get('denda')));
+        total = pokok + jasa + denda;
+        if (total <= 0) { showToast('Total Pokok + Jasa + Denda harus lebih dari Rp 0!', 'error'); return; }
+        if (mode === 'BAYAR_SPK') {
+          const lid = String(fd.get('loanId') || '');
+          targetLoan = (APP_STATE.loans || []).find(l => l.id === lid);
+          if (!targetLoan) { showToast('Pilih SPK Aktif yang akan dibayar!', 'error'); return; }
+          targetGroup = APP_STATE.groups.find(g => g.id === targetLoan.groupId);
+          targetFund = targetLoan.sumberDana;
+          const an = analyzeLoan(targetLoan);
+          if (pokok > an.sisaPokok) { showToast(`Pokok (${formatRp(pokok)}) melebihi sisa pokok SPK (${formatRp(an.sisaPokok)})!`, 'error'); return; }
+        } else {
+          targetFund = String(fd.get('eksFund') || 'MODAL_DESA');
+          const gid = String(fd.get('eksGroupId') || '');
+          targetGroup = APP_STATE.groups.find(g => g.id === gid);
+          if (!targetGroup) { showToast('Pilih Entitas Desa / Kelompok peminjam!', 'error'); return; }
+        }
+      }
+
+      if (total > saldoModalDesa) {
+        showToast(`Total (${formatRp(total)}) melebihi saldo penyertaan modal Desa ${desa} (${formatRp(saldoModalDesa)})!`, 'error');
+        return;
+      }
+      if (total > saldoNeracaModal) {
+        showToast(`Total (${formatRp(total)}) melebihi saldo Modal Desa LKD di Neraca (${formatRp(saldoNeracaModal)})!`, 'error');
+        return;
+      }
+
+      const accLkd = computeAccounting('MODAL_DESA');
+      const lkdAcc = channel === 'KAS' ? 'KAS_DESA' : 'BANK_DESA';
+      const dbmAcc = channel === 'KAS' ? 'KAS_DBM' : 'BANK_DBM';
+      if ((mode === 'TARIK_TUNAI' || targetFund === 'DBM') && total > (accLkd.bal[lkdAcc] || 0)) {
+        showToast(`Saldo ${akunName(lkdAcc)} (${formatRp(accLkd.bal[lkdAcc])}) tidak mencukupi untuk pemindahbukuan/penarikan ${formatRp(total)}!`, 'error');
+        return;
+      }
+
+      const mutId = uid('MDM');
+      const refNo = getNextJournalRefNo(mode === 'TARIK_TUNAI' ? 'TM' : 'KMP', dt);
+
+      // 1. Jika BAYAR_SPK -> Alokasikan ke jadwal SPK (identik dengan proses kasir)
+      let payId = '';
+      if (mode === 'BAYAR_SPK' || mode === 'BAYAR_EKSISTING') {
+        payId = uid('PAY');
+        let ke = 0;
+        if (targetLoan) {
+          let remJ = jasa;
+          (targetLoan.jadwal || []).forEach(r => {
+            const sisaJ = Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0));
+            if (remJ > 0 && sisaJ > 0) {
+              const pj = Math.min(remJ, sisaJ);
+              r.terbayarJasa = (r.terbayarJasa || 0) + pj;
+              remJ -= pj;
+            }
+          });
+          let remP = pokok;
+          const tung = (targetLoan.jadwal || []).filter(r => r.tglJatuhTempo <= dt && Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0)) > 0);
+          const jalan = (targetLoan.jadwal || []).filter(r => r.tglJatuhTempo > dt && Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0)) > 0);
+          [...tung, ...jalan].forEach(r => {
+            const sisaP = Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0) - (r.terhapusPokok || 0));
+            if (remP > 0 && sisaP > 0) {
+              const pp = Math.min(remP, sisaP);
+              r.terbayarPokok = (r.terbayarPokok || 0) + pp;
+              remP -= pp;
+              if (!ke) ke = r.ke;
+            }
+          });
+          (targetLoan.jadwal || []).forEach(r => {
+            const sisaP = Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0) - (r.terhapusPokok || 0));
+            const sisaJ = Math.max(0, (r.jasa || 0) - (r.terbayarJasa || 0));
+            r.status = (sisaP === 0 && sisaJ === 0) ? 'LUNAS' : 'BELUM';
+          });
+          const sisaAkhir = (targetLoan.jadwal || []).reduce((s, r) => s + Math.max(0, (r.pokok || 0) - (r.terbayarPokok || 0) - (r.terhapusPokok || 0)), 0);
+          if (sisaAkhir <= 0) {
+            targetLoan.status = 'LUNAS';
+            if (isPeroranganLoan(targetLoan, targetGroup)) {
+              if (targetLoan.agunan && targetLoan.agunan.status !== 'DIKEMBALIKAN') targetLoan.agunan.status = 'SIAP_DIKEMBALIKAN';
+              if (targetGroup && targetGroup.agunan && targetGroup.agunan.status !== 'DIKEMBALIKAN') targetGroup.agunan.status = 'SIAP_DIKEMBALIKAN';
+            }
+          }
+        }
+
+        APP_STATE.payments.push({
+          id: payId,
+          noKuitansi: refNo,
+          loanId: targetLoan ? targetLoan.id : `MIGRASI-${targetFund}-EX`,
+          groupId: targetGroup.id,
+          noBAV: targetLoan ? targetLoan.noBAV : `KOMPENSASI-${targetFund}`,
+          noSPK: targetLoan ? (targetLoan.noSPK || targetLoan.noBAV) : `KOMPENSASI-MODAL-${desa.toUpperCase()}`,
+          sumberDana: targetFund,
+          tglSetor: dt,
+          angsuranKe: ke,
+          pokok, jasa, denda, iptw: 0, lain: 0, total,
+          metode: 'POTONG_MODAL_DESA',
+          akunTerima: targetFund === 'MODAL_DESA' ? 'MODAL_DESA' : dbmAcc,
+          isKompensasiModal: true,
+          modalMutationId: mutId,
+          desaSumberModal: desa,
+          noBA,
+          penyetor: `Kompensasi Modal Desa ${desa} (BA: ${noBA})`,
+          kasir: currentUser?.displayName || 'Manager Keuangan'
+        });
+      }
+
+      // 2. Catat Log Mutasi Modal Desa (Sinkron CaLK & Cetak Berita Acara)
+      const mutRecord = {
+        id: mutId, date: dt, refNo, noBA, desa, mode,
+        targetFund,
+        loanId: targetLoan?.id || '',
+        noSPK: targetLoan?.noSPK || '',
+        groupId: targetGroup?.id || '',
+        groupNama: targetGroup?.nama || `Pemerintah Desa ${desa}`,
+        pokok, jasa, denda, nominal: total,
+        saldoSebelum: saldoModalDesa,
+        saldoSesudah: saldoModalDesa - total,
+        channel: (mode === 'TARIK_TUNAI' || targetFund === 'DBM') ? channel : 'NON_KAS_SETOFF',
+        payId, desc,
+        createdBy: currentUser?.displayName || 'Pengurus'
+      };
+      APP_STATE.modalDesaMutations.push(mutRecord);
+
+      // 3. Posting Jurnal Double-Entry 100% Balance Rp 0 (Per Unit & Konsolidasi)
+      if (mode === 'TARIK_TUNAI') {
+        addJournalEntry({
+          date: dt, refNo, fund: 'MODAL_DESA', type: 'TARIK_MODAL', refId: mutId,
+          desc: `Pengambilan Modal Penyertaan Desa ${desa} (BA: ${noBA}) — ${desc}`,
+          lines: [
+            { account: 'MODAL_DESA', debit: total, credit: 0 },
+            { account: lkdAcc, debit: 0, credit: total }
+          ]
+        });
+        APP_STATE.journals[APP_STATE.journals.length - 1].modalMutationId = mutId;
+      } else if (targetFund === 'MODAL_DESA') {
+        // Set-Off Murni Non-Kas di dalam Unit LKD (Neraca Balance Rp 0, Kas/Bank netral)
+        const lines = [{ account: 'MODAL_DESA', debit: total, credit: 0 }];
+        if (pokok > 0) lines.push({ account: 'PIUTANG_DESA', debit: 0, credit: pokok });
+        if (jasa > 0) lines.push({ account: 'PEND_JASA_DESA', debit: 0, credit: jasa });
+        if (denda > 0) lines.push({ account: 'PEND_DENDA', debit: 0, credit: denda });
+        addJournalEntry({
+          date: dt, refNo, fund: 'MODAL_DESA', type: 'KOMPENSASI_MODAL_DESA', refId: payId,
+          desc: `Kompensasi Modal Desa ${desa} → Bayar Pinjaman LKD ${targetGroup.nama} (BA: ${noBA}) — ${desc}`,
+          lines
+        });
+        APP_STATE.journals[APP_STATE.journals.length - 1].modalMutationId = mutId;
+      } else {
+        // Lintas Unit (Modal Desa di LKD → Bayar Pinjaman di DBM): 2 Jurnal Berpasangan agar DBM & LKD masing-masing Balance Rp 0!
+        addJournalEntry({
+          date: dt, refNo: `${refNo}-LKD`, fund: 'MODAL_DESA', type: 'TARIK_MODAL', refId: payId,
+          desc: `Pengambilan Modal Desa ${desa} (Pindah Buku ke DBM · BA: ${noBA}) — ${targetGroup.nama}`,
+          lines: [
+            { account: 'MODAL_DESA', debit: total, credit: 0 },
+            { account: lkdAcc, debit: 0, credit: total }
+          ]
+        });
+        APP_STATE.journals[APP_STATE.journals.length - 1].modalMutationId = mutId;
+
+        const linesDbm = [{ account: dbmAcc, debit: total, credit: 0 }];
+        if (pokok > 0) linesDbm.push({ account: 'PIUTANG_DBM', debit: 0, credit: pokok });
+        if (jasa > 0) linesDbm.push({ account: 'PEND_JASA_DBM', debit: 0, credit: jasa });
+        if (denda > 0) linesDbm.push({ account: 'PEND_DENDA', debit: 0, credit: denda });
+        addJournalEntry({
+          date: dt, refNo, fund: 'DBM', type: 'KOMPENSASI_MODAL_DESA', refId: payId,
+          desc: `Pelunasan Pinjaman DBM via Kompensasi Modal Desa ${desa} (${targetGroup.nama} · BA: ${noBA}) — ${desc}`,
+          lines: linesDbm
+        });
+        APP_STATE.journals[APP_STATE.journals.length - 1].modalMutationId = mutId;
+      }
+
+      logAudit('Kompensasi Modal Desa', mode, `${refNo} | Desa ${desa} | ${formatRp(total)} (Pokok ${formatRp(pokok)}, Jasa ${formatRp(jasa)}) | BA: ${noBA}`);
+      saveState();
+      showToast(`✓ Kompensasi Modal Desa ${desa} sebesar ${formatRp(total)} berhasil & sinkron Neraca, Ekuitas, CaLK & LPP!`);
+      renderSidebar();
+      renderCurrentPage();
+    }
+
+    function printBuktiKompensasiModalA4(mutId) {
+      ensureV24Defaults();
+      const m = (APP_STATE.modalDesaMutations || []).find(x => x.id === mutId);
+      if (!m) { showToast('Data Berita Acara kompensasi modal tidak ditemukan.', 'error'); return; }
+      const s = APP_STATE.settings;
+      const p = s.pejabat || {};
+      const body = `
+        <div style="font-size:10.5pt;line-height:1.5;">
+          <div style="text-align:center;margin-bottom:14px;">
+            <div style="font-weight:bold;font-size:12pt;text-decoration:underline;">BERITA ACARA PENGAMBILAN / KOMPENSASI MODAL PENYERTAAN DESA</div>
+            <div style="font-size:10pt;margin-top:2px;">Nomor Referensi: <b>${m.refNo}</b> &nbsp;|&nbsp; Dasar BA / SK Desa: <b>${m.noBA || '-'}</b></div>
+          </div>
+          <p style="text-align:justify;margin-bottom:10px;">
+            Pada hari <b>${formatHariID(m.date)}</b>, tanggal <b>${formatDateLongID(m.date)}</b>, bertempat di Kantor <b>${s.namaLembaga}</b>, telah dilaksanakan pencatatan transaksi <b>${m.mode === 'TARIK_TUNAI' ? 'Pengambilan Modal Penyertaan Desa' : 'Kompensasi (Set-Off) Pengambilan Modal Penyertaan Desa untuk Pembayaran Pinjaman'}</b> dengan rincian resmi sebagai berikut:
+          </p>
+          <table class="print-table" style="font-size:9.8pt;margin-bottom:12px;">
+            <tbody>
+              <tr><td style="width:36%;font-weight:bold;background:#f8fafc;">Desa Penyerta Modal (Unit LKD)</td><td><b>Desa ${m.desa}</b></td></tr>
+              <tr><td style="font-weight:bold;background:#f8fafc;">Saldo Modal Penyertaan Sebelumnya</td><td style="text-align:right;">${formatRp(m.saldoSebelum)}</td></tr>
+              <tr><td style="font-weight:bold;background:#f8fafc;">Nominal Diambil / Dikompensasikan (−)</td><td style="text-align:right;font-weight:bold;color:#b91c1c;">- ${formatRp(m.nominal)}</td></tr>
+              <tr><td style="font-weight:bold;background:#f8fafc;">Sisa Saldo Modal Penyertaan Desa</td><td style="text-align:right;font-weight:bold;color:#065f46;">${formatRp(m.saldoSesudah)}</td></tr>
+              ${m.mode !== 'TARIK_TUNAI' ? `
+                <tr><td style="font-weight:bold;background:#f8fafc;">Target Pinjaman Dibayar</td><td><b>${m.groupNama}</b> ${m.noSPK ? `(No. SPK: ${m.noSPK})` : '(Pinjaman Eksisting)'} — ${fundLabel(m.targetFund)}</td></tr>
+                <tr><td style="font-weight:bold;background:#f8fafc;">Alokasi Pembayaran Pinjaman</td><td>Pokok: <b>${formatRp(m.pokok)}</b> &nbsp;•&nbsp; Jasa: <b>${formatRp(m.jasa)}</b>${m.denda > 0 ? ` &nbsp;•&nbsp; Denda: <b>${formatRp(m.denda)}</b>` : ''}</td></tr>
+              ` : ''}
+              <tr><td style="font-weight:bold;background:#f8fafc;">Mekanisme Pembukuan</td><td>${m.channel === 'NON_KAS_SETOFF' ? 'Kompensasi Non-Kas (Debit Modal Desa LKD ↔ Kredit Piutang/Jasa LKD)' : `Pemindahbukuan / Pembayaran via ${m.channel === 'KAS' ? 'Kas Tunai' : 'Bank BRI'}`}</td></tr>
+              <tr><td style="font-weight:bold;background:#f8fafc;">Terbilang</td><td><i>${terbilangRupiah(m.nominal)}</i></td></tr>
+              <tr><td style="font-weight:bold;background:#f8fafc;">Keterangan / Dasar Hukum</td><td>${m.desc || '-'}</td></tr>
+            </tbody>
+          </table>
+          <p style="text-align:justify;">
+            Demikian Berita Acara ini dibuat dengan sebenar-benarnya untuk digunakan sebagai bukti sah pencatatan pembukuan pada Neraca, Laporan Perubahan Ekuitas, Catatan atas Laporan Keuangan (CaLK), serta pertanggungjawaban pada Musyawarah Antar Desa (MAD).
+          </p>
+        </div>
+      `;
+      printA4Document(
+        `BERITA ACARA KOMPENSASI MODAL DESA — ${m.desa.toUpperCase()}`,
+        body,
+        [
+          { top: 'Pihak Pemerintah Desa', role: `Kepala Desa ${m.desa}`, name: '( .............................. )' },
+          { top: 'Mengetahui,', role: 'Badan Pengawas', name: p.badanPengawas || '-' },
+          { top: 'Diverifikasi Oleh,', role: 'Manager Keuangan', name: p.managerKeuangan || '-' },
+          { top: 'Disetujui Oleh,', role: 'Direktur BUMDesma', name: p.direktur || '-' }
+        ],
+        { formal: true }
+      );
+    }
+
 
     // --- BOOT APLIKASI DI AKHIR SCRIPT (BEBAS TEMPORAL DEAD ZONE) ---
     if (document.readyState === 'loading') {
