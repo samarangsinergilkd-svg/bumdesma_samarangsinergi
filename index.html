@@ -1536,7 +1536,7 @@
     let bkuViewMode = 'KAS'; // 'KAS' | 'GABUNGAN'
     let assetFilterMode = 'ACTIVE'; // 'ALL' | 'ACTIVE'
     let kolekViewTab = 'rekap_excel'; // 'rekap_excel' | 'live_web'
-    let kasirState = { mode: 'spk', selectedLoanId: '', selectedLegacyGroupId: '', legacyFund: 'DBM', inputTab: 'kolektif', searchHistory: '', filterMethod: 'ALL', searchTarget: '', quickFilter: 'ALL', historyScope: 'today', posFullscreen: false };
+    let kasirState = { mode: 'spk', selectedLoanId: '', selectedLegacyGroupId: '', legacyFund: 'DBM', inputTab: 'kolektif', searchHistory: '', filterMethod: 'ALL', searchTarget: '', filterDesa: 'ALL', quickFilter: 'ALL', historyScope: 'today', posFullscreen: false, tagihanFilterDesa: 'ALL', tagihanSearch: '' };
     let kasirPosClockTimer = null;
     let oprActiveTab = 'biaya'; // 'biaya' | 'hutang' | 'mutasi' | 'modal'
     let oprModalSubTab = 'kompensasi'; // 'tambah' | 'kompensasi'
@@ -2680,7 +2680,7 @@
         { ok: c4, title: 'Sinkronisasi BKU & Buku Bank ↔ Likuiditas Neraca', detail: `Buku Kas+Bank ${formatRp(bkuBankRunning)} = Neraca ${formatRp(accAll.totalKasBank)} (Selisih ${formatRp(cbDiff)})` },
         { ok: c5, title: 'Sinkronisasi Laba Rugi YTD ↔ Surplus Neraca', detail: `Surplus L/R ${formatRp(accAll.pl.labaBersih)} = Neraca ${formatRp(accAll.labaTahunBerjalan)} (Selisih ${formatRp(lrDiff)})` },
         { ok: c6, title: 'Validitas Jurnal Double-Entry (Debit = Kredit)', detail: `${(APP_STATE.journals || []).length} jurnal diperiksa • ${badJournals} jurnal selisih` },
-        { ok: c7, title: 'Sinkronisasi Database Nasabah, 9 SPK Aktif ↔ 332 LPP Global', detail: `DB Nasabah ${formatRp(sumPinjLamaDb)} = LPP Global ${formatRp(sumLppGlobal)} (Selisih ${formatRp(pinjLamaDiff)}) • ${activeSpks.length - spkMismatch}/${activeSpks.length} SPK cocok` },
+        { ok: c7, title: `Sinkronisasi Database Nasabah, ${activeSpks.length} SPK Aktif ↔ ${lppGlobalList.length} LPP Global`, detail: `DB Nasabah ${formatRp(sumPinjLamaDb)} = LPP Global ${formatRp(sumLppGlobal)} (Selisih ${formatRp(pinjLamaDiff)}) • ${activeSpks.length - spkMismatch}/${activeSpks.length} SPK cocok` },
         { ok: c8, title: 'Sinkronisasi Saldo Titipan Kasir ↔ Hutang Titipan Neraca', detail: `Neraca ${formatRp(accAll.bal.HUTANG_TITIPAN || 0)} = Ledger Titipan ${formatRp(titipanAll.totalSaldo || 0)} (Selisih ${formatRp(titipanDiff)})` }
       ];
       return { allOk: checks.every(x => x.ok), passed: checks.filter(x => x.ok).length, total: checks.length, checks, asOfDate: dt };
@@ -2945,7 +2945,7 @@
       }
       console.error('File seed-data.js belum termuat! Pastikan seed-data.js berada sejajar dengan index.html.');
       return {
-        settings: { namaLembaga: 'BUMDesma Samarang Sinergi LKD', tahunBukuAktif: 2026, migrationDatasetVersion: '2026-12-31-v37' },
+        settings: { namaLembaga: 'BUMDesma Samarang Sinergi LKD', tahunBukuAktif: 2026, migrationDatasetVersion: '2026-12-31-v38' },
         users: [{ id: 'USR-1', role: 'direktur', username: 'direktur', password: '1234', displayName: 'Aceng Mutakin, S.Pd.I' }],
         groups: [], loans: [], payments: [], journals: [], assets: [], excelRekap: {}, auditLogs: [], cashClosings: []
       };
@@ -3603,9 +3603,9 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && parsed.settings && Array.isArray(parsed.users) && Array.isArray(parsed.groups) && Array.isArray(parsed.loans) && Array.isArray(parsed.journals)) {
-            // Auto-upgrade mulus jika localStorage masih berisi data bawaan Nov/Des 2026 (v29/v30) tanpa transaksi user baru
-            const isUntouchedPrev = (parsed.settings?.migrationDatasetVersion !== '2026-12-31-v37')
-              && (parsed.excelRekap?.periode === '30 November 2026' || ['2026-12-31-v29', '2026-12-31-v30'].includes(parsed.settings?.migrationDatasetVersion))
+            // Auto-upgrade mulus jika localStorage masih berisi data bawaan Nov/Des 2026 (v29/v30/v37) tanpa transaksi user baru
+            const isUntouchedPrev = (parsed.settings?.migrationDatasetVersion !== '2026-12-31-v38')
+              && (parsed.excelRekap?.periode === '30 November 2026' || ['2026-12-31-v29', '2026-12-31-v30', '2026-12-31-v37'].includes(parsed.settings?.migrationDatasetVersion))
               && (parsed.journals || []).every(j => String(j.id || '').startsWith('JRN-MIG-'));
             if (isUntouchedPrev) {
               const upgraded = createSimulationState();
@@ -11142,18 +11142,46 @@
       const totBank = todayPays.filter(p => p.metode === 'BANK').reduce((s, p) => s + (typeof p.kasDiterima === 'number' ? p.kasDiterima : (Number(p.total) || 0)), 0);
       const titipSummary = getAllTitipanBalances(globalFundFilter);
 
-      const activeLoansAll = APP_STATE.loans.filter(l => l.status === 'AKTIF' && (globalFundFilter === 'ALL' || l.sumberDana === globalFundFilter));
-      const legacyGroupsAll = APP_STATE.groups.filter(g => globalFundFilter === 'ALL' || !g.sumberDanaUtama || g.sumberDanaUtama === globalFundFilter);
+      const kasirGrpMap = new Map((APP_STATE.groups || []).map(g => [g.id, g]));
+      const activeLoansAll = APP_STATE.loans
+        .filter(l => l.status === 'AKTIF' && (globalFundFilter === 'ALL' || l.sumberDana === globalFundFilter))
+        .sort((a, b) => {
+          const ga = kasirGrpMap.get(a.groupId), gb = kasirGrpMap.get(b.groupId);
+          return String(ga?.desa || '').localeCompare(String(gb?.desa || ''), 'id') || String(ga?.nama || '').localeCompare(String(gb?.nama || ''), 'id');
+        });
+      const legacyGroupsAll = APP_STATE.groups
+        .filter(g => globalFundFilter === 'ALL' || !g.sumberDanaUtama || g.sumberDanaUtama === globalFundFilter)
+        .sort((a, b) => String(a.desa || '').localeCompare(String(b.desa || ''), 'id') || String(a.nama || '').localeCompare(String(b.nama || ''), 'id'));
 
+      const fdKasir = kasirState.filterDesa || 'ALL';
       const qf = kasirState.quickFilter || 'ALL';
+      const desaCountMapSpk = {};
+      activeLoansAll.forEach(l => {
+        const d = kasirGrpMap.get(l.groupId)?.desa || '';
+        if (d) desaCountMapSpk[normDesaKey(d)] = (desaCountMapSpk[normDesaKey(d)] || 0) + 1;
+      });
+      const desaCountMapLeg = {};
+      legacyGroupsAll.forEach(g => {
+        const d = g.desa || '';
+        if (d) desaCountMapLeg[normDesaKey(d)] = (desaCountMapLeg[normDesaKey(d)] || 0) + 1;
+      });
+      const kasirDesaList = [...DESA_SAMARANG];
+      APP_STATE.groups.forEach(g => {
+        if (g.desa && !kasirDesaList.some(d => normDesaKey(d) === normDesaKey(g.desa))) kasirDesaList.push(g.desa);
+      });
+
       const activeLoans = activeLoansAll.filter(l => {
+        const g = kasirGrpMap.get(l.groupId);
+        if (fdKasir !== 'ALL' && normDesaKey(g?.desa) !== normDesaKey(fdKasir)) return false;
         if (qf === 'NUNGGAK') return (analyzeLoan(l).hariTerlambat || 0) > 0;
         if (qf === 'TITIPAN') return getGroupTitipanBalance(l.groupId, l.sumberDana) > 0;
         return true;
       });
       const legacyGroups = legacyGroupsAll.filter(g => {
+        if (fdKasir !== 'ALL' && normDesaKey(g.desa) !== normDesaKey(fdKasir)) return false;
         if (qf === 'NUNGGAK') return g.statusPinjamanLama === 'NUNGGAK';
         if (qf === 'TITIPAN') return getGroupTitipanBalance(g.id, globalFundFilter) > 0;
+        if (qf === 'PEMDES') return isPeroranganLembagaGroup(g);
         return true;
       });
 
@@ -11209,25 +11237,40 @@
           <div class="lg:col-span-3 bg-white rounded-2xl border shadow-sm flex flex-col overflow-hidden">
             <div class="p-3 border-b bg-gradient-to-b from-slate-50 to-white space-y-2.5">
               <div class="grid grid-cols-2 p-1 rounded-xl bg-slate-200/80 text-[11px] font-extrabold gap-1">
-                <button type="button" onclick="kasirState.mode='spk'; kasirState.searchTarget=''; renderCurrentPage()" class="py-1.5 rounded-lg transition ${kasirState.mode==='spk'?'bg-emerald-700 text-white shadow':'text-slate-600 hover:text-slate-900'}">SPK Aktif (${activeLoansAll.length})</button>
-                <button type="button" onclick="kasirState.mode='legacy'; kasirState.searchTarget=''; renderCurrentPage()" class="py-1.5 rounded-lg transition ${kasirState.mode==='legacy'?'bg-slate-900 text-white shadow':'text-slate-600 hover:text-slate-900'}">Eksisting (${legacyGroupsAll.length})</button>
+                <button type="button" onclick="kasirState.mode='spk'; if(kasirState.quickFilter==='PEMDES') kasirState.quickFilter='ALL'; kasirState.searchTarget=''; renderCurrentPage()" class="py-1.5 rounded-lg transition ${kasirState.mode==='spk'?'bg-emerald-700 text-white shadow':'text-slate-600 hover:text-slate-900'}">SPK Aktif (${activeLoans.length}${fdKasir!=='ALL'||qf!=='ALL'?'/'+activeLoansAll.length:''})</button>
+                <button type="button" onclick="kasirState.mode='legacy'; kasirState.searchTarget=''; renderCurrentPage()" class="py-1.5 rounded-lg transition ${kasirState.mode==='legacy'?'bg-slate-900 text-white shadow':'text-slate-600 hover:text-slate-900'}">Eksisting (${legacyGroups.length}${fdKasir!=='ALL'||qf!=='ALL'?'/'+legacyGroupsAll.length:''})</button>
+              </div>
+              <!-- Filter Pencarian Desa (Deteksi Cepat Kelompok Per Desa) -->
+              <div class="flex items-center gap-1.5">
+                <div class="relative flex-1 min-w-0">
+                  <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-700 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                  <select id="kasir-filter-desa" onchange="kasirState.filterDesa=this.value; renderCurrentPage()" title="Saring kelompok berdasarkan Desa" class="w-full pl-8 pr-2 py-2 rounded-xl border ${fdKasir!=='ALL'?'border-emerald-500 bg-emerald-50/70 text-emerald-950 font-extrabold':'border-slate-200 bg-white text-slate-800 font-bold'} text-xs">
+                    <option value="ALL">Semua Desa (${kasirState.mode==='spk' ? activeLoansAll.length : legacyGroupsAll.length})</option>
+                    ${kasirDesaList.map(d => {
+                      const cnt = kasirState.mode === 'spk' ? (desaCountMapSpk[normDesaKey(d)] || 0) : (desaCountMapLeg[normDesaKey(d)] || 0);
+                      return `<option value="${escapeHtmlAttr(d)}" ${normDesaKey(fdKasir)===normDesaKey(d)?'selected':''}>Desa ${escapeHtml(d)} (${cnt})</option>`;
+                    }).join('')}
+                  </select>
+                </div>
+                ${fdKasir !== 'ALL' ? `<button type="button" onclick="kasirState.filterDesa='ALL'; renderCurrentPage()" title="Reset filter desa" class="px-2 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-extrabold shrink-0">✕</button>` : ''}
               </div>
               <div class="relative">
                 <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-                <input id="kasir-search-target" type="text" value="${kasirState.searchTarget || ''}" oninput="filterKasirTargetList(this.value)" placeholder="Cari kelompok / SPK [F2]..." class="w-full pl-8 pr-3 py-2 rounded-xl border bg-slate-50/70 focus:bg-white text-xs font-medium" />
+                <input id="kasir-search-target" type="text" value="${escapeHtmlAttr(kasirState.searchTarget || '')}" oninput="filterKasirTargetList(this.value)" placeholder="Cari kelompok / desa / SPK [F2]..." class="w-full pl-8 pr-3 py-2 rounded-xl border bg-slate-50/70 focus:bg-white text-xs font-medium" />
               </div>
               <!-- Chip Filter Cepat -->
               <div class="flex flex-wrap gap-1 text-[10px] font-bold">
                 <button type="button" onclick="kasirState.quickFilter='ALL'; renderCurrentPage()" class="px-2 py-1 rounded-lg transition ${qf==='ALL'?'bg-slate-900 text-white':'bg-slate-100 text-slate-600 hover:bg-slate-200'}">Semua</button>
                 <button type="button" onclick="kasirState.quickFilter='NUNGGAK'; renderCurrentPage()" class="px-2 py-1 rounded-lg transition ${qf==='NUNGGAK'?'bg-rose-600 text-white':'bg-rose-50 text-rose-700 hover:bg-rose-100'}">Nunggak</button>
                 <button type="button" onclick="kasirState.quickFilter='TITIPAN'; renderCurrentPage()" class="px-2 py-1 rounded-lg transition ${qf==='TITIPAN'?'bg-sky-600 text-white':'bg-sky-50 text-sky-800 hover:bg-sky-100'}">Ada Titipan</button>
+                ${kasirState.mode === 'legacy' ? `<button type="button" onclick="kasirState.quickFilter='PEMDES'; renderCurrentPage()" title="Tampilkan khusus pinjaman Pemerintah Desa / Lembaga LKD" class="px-2 py-1 rounded-lg transition ${qf==='PEMDES'?'bg-indigo-700 text-white':'bg-indigo-50 text-indigo-800 hover:bg-indigo-100'}">Pemdes / Lmb</button>` : ''}
               </div>
             </div>
 
             <div class="overflow-y-auto divide-y max-h-[540px] lg:max-h-[calc(100vh-285px)]">
               ${kasirState.mode === 'spk' ? (
                 activeLoans.length === 0
-                  ? `<div class="p-6 text-center text-xs text-slate-400 space-y-2"><div>Tidak ada SPK aktif pada filter ini.</div><button type="button" onclick="kasirState.quickFilter='ALL'; kasirState.mode='legacy'; renderCurrentPage()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold">Lihat Kelompok Eksisting</button></div>`
+                  ? `<div class="p-6 text-center text-xs text-slate-400 space-y-2"><div>Tidak ada SPK aktif pada filter${fdKasir!=='ALL'?' Desa '+escapeHtml(fdKasir):''} ini.</div><div class="flex flex-wrap justify-center gap-1.5">${fdKasir!=='ALL'||qf!=='ALL'?`<button type="button" onclick="kasirState.filterDesa='ALL'; kasirState.quickFilter='ALL'; renderCurrentPage()" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">Reset Filter</button>`:''}<button type="button" onclick="kasirState.quickFilter='ALL'; kasirState.mode='legacy'; renderCurrentPage()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold">Lihat Eksisting</button></div></div>`
                   : activeLoans.map(l => {
                       const g = APP_STATE.groups.find(x => x.id === l.groupId);
                       const la = analyzeLoan(l);
@@ -11558,9 +11601,9 @@
 
                   <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div class="sm:col-span-2">
-                      <label class="font-bold text-slate-600 block mb-1">Kelompok / Entitas Penyetor *</label>
+                      <label class="font-bold text-slate-600 block mb-1">Kelompok / Entitas Penyetor * ${fdKasir !== 'ALL' ? `<span class="text-emerald-700 font-extrabold">(Filter: Desa ${escapeHtml(fdKasir)} · ${legacyGroups.length})</span>` : ''}</label>
                       <select onchange="kasirState.selectedLegacyGroupId=this.value; renderCurrentPage()" class="w-full px-3 py-2.5 rounded-xl border bg-slate-50 font-bold">
-                        ${legacyGroupsAll.map(g => `<option value="${g.id}" ${g.id===kasirState.selectedLegacyGroupId?'selected':''}>${g.nama} — Desa ${g.desa} (${fundLabel(g.sumberDanaUtama || 'DBM')})</option>`).join('')}
+                        ${(legacyGroups.length > 0 ? legacyGroups : legacyGroupsAll).map(g => `<option value="${g.id}" ${g.id===kasirState.selectedLegacyGroupId?'selected':''}>${g.nama} — Desa ${g.desa} (${fundLabel(g.sumberDanaUtama || 'DBM')})</option>`).join('')}
                       </select>
                     </div>
                     <div>
@@ -12342,9 +12385,28 @@
       });
     }
 
-    // Read-Only Daftar Tagihan Aktif untuk Kasir
+    // Read-Only Daftar Tagihan Aktif untuk Kasir (Dengan Filter Desa & Pencarian Cepat)
     function renderTagihanReadOnly(el) {
-      const loans = APP_STATE.loans.filter(l => l.status === 'AKTIF' && (globalFundFilter === 'ALL' || l.sumberDana === globalFundFilter));
+      const tagGrpMap = new Map((APP_STATE.groups || []).map(g => [g.id, g]));
+      const loansAll = APP_STATE.loans
+        .filter(l => l.status === 'AKTIF' && (globalFundFilter === 'ALL' || l.sumberDana === globalFundFilter))
+        .sort((a, b) => {
+          const ga = tagGrpMap.get(a.groupId), gb = tagGrpMap.get(b.groupId);
+          return String(ga?.desa || '').localeCompare(String(gb?.desa || ''), 'id') || String(ga?.nama || '').localeCompare(String(gb?.nama || ''), 'id');
+        });
+      const tagFd = kasirState.tagihanFilterDesa || 'ALL';
+      const tagQ = (kasirState.tagihanSearch || '').trim().toLowerCase();
+      const tagDesaCounts = {};
+      loansAll.forEach(l => {
+        const d = tagGrpMap.get(l.groupId)?.desa || '';
+        if (d) tagDesaCounts[normDesaKey(d)] = (tagDesaCounts[normDesaKey(d)] || 0) + 1;
+      });
+      const loans = loansAll.filter(l => {
+        const g = tagGrpMap.get(l.groupId);
+        if (tagFd !== 'ALL' && normDesaKey(g?.desa) !== normDesaKey(tagFd)) return false;
+        if (tagQ && !`${g?.nama || ''} ${g?.desa || ''} ${l.noSPK || ''} ${l.noBAV || ''}`.toLowerCase().includes(tagQ)) return false;
+        return true;
+      });
       const canRestructure = currentUser && ['direktur', 'operasional', 'keuangan'].includes(currentUser.role);
       const canKasir = currentUser && ['direktur', 'kasir'].includes(currentUser.role);
       const totSisa = loans.reduce((s, l) => s + analyzeLoan(l).sisaPokok, 0);
@@ -12374,8 +12436,13 @@
                 <p class="text-[11px] text-slate-500">Kelola penagihan lapangan, cetak Surat Peringatan resmi A4, serta penjadwalan ulang (restrukturisasi) kredit bermasalah.</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
+                <select onchange="kasirState.tagihanFilterDesa=this.value; renderCurrentPage()" class="px-2.5 py-1.5 rounded-xl border ${tagFd!=='ALL'?'border-emerald-500 bg-emerald-50 text-emerald-950 font-extrabold':'bg-white text-slate-800 font-bold'} text-[11px]">
+                  <option value="ALL">Semua Desa (${loansAll.length})</option>
+                  ${DESA_SAMARANG.map(d => `<option value="${escapeHtmlAttr(d)}" ${normDesaKey(tagFd)===normDesaKey(d)?'selected':''}>Desa ${escapeHtml(d)} (${tagDesaCounts[normDesaKey(d)] || 0})</option>`).join('')}
+                </select>
+                <input id="kasir-tagihan-search" value="${escapeHtmlAttr(kasirState.tagihanSearch || '')}" oninput="scheduleDebouncedSearch('kasir-tagihan-search', () => { kasirState.tagihanSearch = document.getElementById('kasir-tagihan-search')?.value || ''; renderCurrentPage(); })" placeholder="Cari kelompok / SPK..." class="px-3 py-1.5 rounded-xl border bg-white text-[11px] w-44" />
                 <button type="button" onclick="openWaNotificationCenterModal('tagihan')" class="px-3 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-[11px] font-extrabold shadow-sm transition flex items-center gap-1.5">
-                  <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i> Pusat WA Tagihan Jatuh Tempo${cntTelat > 0 ? ` (${cntTelat} Telat)` : ''}
+                  <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i> Pusat WA Tagihan${cntTelat > 0 ? ` (${cntTelat} Telat)` : ''}
                 </button>
                 ${['direktur','keuangan'].includes(currentUser?.role) ? `<button type="button" onclick="migrasiActiveTab='migrasi_pinjaman'; navigate('migrasi')" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold transition flex items-center gap-1.5"><i data-lucide="file-plus-2" class="w-3.5 h-3.5"></i> + Migrasi Pinjaman Lama</button>` : ''}
                 <span class="px-2.5 py-1 rounded-lg bg-white border text-[11px] font-bold text-slate-700">${fundLabel(globalFundFilter)}</span>
@@ -20280,7 +20347,8 @@
       kasirState = {
         mode: 'spk', selectedLoanId: '', selectedLegacyGroupId: '', legacyFund: 'DBM',
         inputTab: 'kolektif', searchHistory: '', filterMethod: 'ALL', searchTarget: '',
-        historyScope: 'today', posFullscreen: false
+        filterDesa: 'ALL', quickFilter: 'ALL', historyScope: 'today', posFullscreen: false,
+        tagihanFilterDesa: 'ALL', tagihanSearch: ''
       };
       smartUpkImportBuffer = null;
       if (typeof kelompokImportBuffer !== 'undefined') {
@@ -27233,6 +27301,9 @@
                 <button type="button" onclick="openCustomExcelMapperModal('PINJAMAN')" class="py-2.5 px-3 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-extrabold text-[11px] flex items-center justify-center gap-1.5 shadow-sm transition" title="Punya file Excel sendiri dengan urutan kolom berbeda? Petakan kolomnya langsung di sini!">
                   <i data-lucide="columns-3" class="w-3.5 h-3.5"></i> Impor Excel Bebas
                 </button>
+                <button type="button" onclick="syncRunning12mLppToSpk()" class="sm:col-span-2 py-2.5 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-[11px] flex items-center justify-center gap-1.5 shadow-sm transition" title="Sinkronkan seluruh kelompok berjalan tenor 12 bulan dari LPP Perguliran ke SPK Aktif Kasir (5 Pemdes LKD tetap dipisahkan; tanpa duplikasi & tanpa mengubah Neraca)">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Sinkronkan Kelompok Berjalan 12 Bln LPP → SPK Aktif (Tanpa Pemdes LKD)
+                </button>
               </div>
               <label for="import-migrasi-pinjaman-file" class="flex flex-col items-center justify-center gap-2 p-5 rounded-2xl border-2 border-dashed border-blue-300 bg-blue-50/30 hover:bg-blue-50/70 cursor-pointer transition text-center">
                 <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center"><i data-lucide="upload-cloud" class="w-5 h-5"></i></div>
@@ -27480,6 +27551,107 @@
         showToast('Data migrasi pinjaman dihapus.');
         renderCurrentPage();
       });
+    }
+
+    function syncRunning12mLppToSpk() {
+      const lppList = (typeof LPP_GLOBAL_ACTIVE_DATA !== 'undefined' && Array.isArray(LPP_GLOBAL_ACTIVE_DATA)) ? LPP_GLOBAL_ACTIVE_DATA : [];
+      if (!lppList.length) {
+        showToast('Data LPP Global tidak ditemukan di seed-data.js!', 'error');
+        return;
+      }
+      const existingKeys = new Set(
+        (APP_STATE.loans || []).map(l => `${l.groupId}|${l.pencairan?.tglCair || ''}|${Math.round(Number(l.plafonDisetujui) || 0)}`)
+      );
+      const existingSpks = new Set((APP_STATE.loans || []).map(l => String(l.noSPK || '').toUpperCase()));
+      const grpMap = new Map((APP_STATE.groups || []).map(g => [g.id, g]));
+
+      let added = 0, skipped = 0, seqDbm = 0, seqLkd = 0;
+      lppList.forEach(r => {
+        const tl = String(r.tl || '');
+        const sl = Math.round(Number(r.sl) || 0);
+        const tn = Number(r.tn) || 0;
+        if (tl <= '2026-12-31' || sl <= 0 || tn !== 12) return;
+        const g = grpMap.get(r.groupId);
+        if (!g) return;
+        if (isPeroranganLembagaGroup(g) || /^desa\s+/i.test(String(r.nm || '').trim())) return; // Pisahkan 5 Pemdes LKD
+
+        const key = `${r.groupId}|${r.tc}|${Math.round(Number(r.al) || 0)}`;
+        if (existingKeys.has(key)) { skipped++; return; }
+
+        const al = Math.round(Number(r.al) || 0);
+        const rp = Math.round(Number(r.rp) || 0);
+        const rj = Math.round(Number(r.rj) || 0);
+        const jp = Number(r.jp) || 1.5;
+        const pokokBase = Math.floor(al / 12);
+        const sisaPemb = al - pokokBase * 12;
+        const jasaBln = Math.round(al * (jp / 100));
+        let remP = rp, remJ = rj;
+        const jadwal = [];
+        for (let i = 1; i <= 12; i++) {
+          const pk = i === 12 ? (pokokBase + sisaPemb) : pokokBase;
+          const tp = Math.min(pk, remP); remP -= tp;
+          const tj = Math.min(jasaBln, remJ); remJ -= tj;
+          const st = (tp >= pk && tj >= jasaBln) ? 'LUNAS' : ((tp > 0 || tj > 0) ? 'SEBAGIAN' : 'BELUM');
+          jadwal.push({ ke: i, tglJatuhTempo: addMonthsISO(r.tc, i), pokok: pk, jasa: jasaBln, total: pk + jasaBln, terbayarPokok: tp, terbayarJasa: tj, status: st });
+        }
+
+        const fd = r.fd === 'MODAL_DESA' ? 'MODAL_DESA' : 'DBM';
+        const tag = fd === 'DBM' ? `DBM-${String(++seqDbm).padStart(3, '0')}` : `LKD-${String(++seqLkd).padStart(3, '0')}`;
+        const kdClean = String(r.kd || '').replace(/[^A-Za-z0-9]/g, '') || tag;
+        let noSPK = `LPP26-${kdClean}/BUMDESMA-SMR/2026`;
+        if (existingSpks.has(noSPK.toUpperCase())) noSPK = `LPP26-${tag}/BUMDESMA-SMR/2026`;
+        existingSpks.add(noSPK.toUpperCase());
+
+        const ketua = g.pengurus?.ketua || {};
+        APP_STATE.loans.push({
+          id: `LN-LPP26-${tag}-${Date.now().toString(36).slice(-3)}`,
+          noProposal: `MIG-PROP/BUMDESMA-SS/2026/${tag}`,
+          noBAV: `MIG-BAV/BUMDESMA-SS/2026/${tag}`,
+          noSPK,
+          groupId: r.groupId,
+          tglPengajuan: r.tc,
+          sumberDana: fd,
+          tenor: 12,
+          jasaPersen: jp,
+          isMigratedLoan: true,
+          migrasiKategori: 'BERJALAN',
+          lppSourceId: r.id,
+          tunggakanJasaMemo: 0,
+          checklistTU: { ktp: true, kk: true, sku: true, ruk: true, rekomDesa: true },
+          checklistCair: { spk: true, kartuSetoran: true, baPencairan: true, kwitansi: true, baSerahTerima: true, jadwal: true },
+          spkDetail: { tglAkad: r.tc, jamAkad: '10.00 WIB', tempatAkad: 'Migrasi LPP Perguliran 31 Des 2026' },
+          rincianAnggota: [{
+            nik: ketua.nik || '',
+            nama: `Kolektif Anggota ${g.nama || r.nm} (Migrasi LPP 2026)`,
+            namaPasangan: ketua.namaPasangan || '-',
+            jabatan: 'Kelompok',
+            usaha: 'Usaha Produktif',
+            pengajuan: al,
+            disetujui: al,
+            ikutAsuransi: false,
+            alasanNonAsuransi: 'Pinjaman migrasi berjalan dari LPP 2026 (diatur manual bila ikut asuransi)'
+          }],
+          plafonPengajuan: al,
+          plafonDisetujui: al,
+          status: 'AKTIF',
+          verifikasi: { tgl: r.tc, tim: 'Migrasi LPP 31 Des 2026', skor5C: { c1: 86, c2: 86, c3: 85, c4: 86, c5: 86 }, rataSkor: 86, rekomendasi: 'Layak (Berjalan LPP)', catatan: `Migrasi pinjaman berjalan tenor 12 bln dari LPP Perguliran (${r.id}, cair ${r.tc}, jatuh tempo ${r.tl}).` },
+          pencairan: { tglCair: r.tc, metode: 'MIGRASI', akunBayar: fd === 'DBM' ? 'KAS_DBM' : 'KAS_DESA' },
+          jadwal,
+          restructureHistory: []
+        });
+        existingKeys.add(key);
+        added++;
+      });
+
+      if (added === 0) {
+        showToast(`Seluruh kelompok berjalan 12 bulan LPP sudah terdaftar di SPK Aktif (${skipped} sudah ada, 0 duplikasi).`, 'info');
+        return;
+      }
+      logAudit('Migrasi Pinjaman', 'Sinkron LPP 12 Bln → SPK Aktif', `Menambahkan ${added} kelompok berjalan 12 bln dari LPP Perguliran ke SPK Aktif Kasir (5 Pemdes LKD dipisahkan; tanpa jurnal pencairan)`);
+      saveState();
+      showToast(`✓ Berhasil memigrasikan ${added} kelompok berjalan 12 bln ke SPK Aktif Kasir (0 perubahan Neraca)!`);
+      renderSidebar();
+      renderCurrentPage();
     }
 
     function downloadTemplateMigrasiPinjaman() {
@@ -36705,7 +36877,7 @@ GRANT EXECUTE ON FUNCTION public.submit_pendaftaran_nasabah_online(TEXT, TEXT, T
     function loadOfficialDec2026Dataset() {
       askConfirm(
         'Muat Data Resmi Per 31 Desember 2026?',
-        'Memuat seluruh data resmi Laporan Bulan 12.xlsx (115 sheet), Paket_Migrasi_BUMDesma.xlsx, dan LPP GLOBAL.rar (332 portofolio aktif/bersaldo + riwayat siklus, 291 entitas Database Nasabah, 9 SPK aktif, 121 kuitansi, 259 jurnal double-entry, 95 aset inventaris — Balance Rp 0). Logo, TTD/Cap digital & akun pengguna tetap dipertahankan.',
+        'Memuat seluruh data resmi Laporan Bulan 12.xlsx (115 sheet), Paket_Migrasi_BUMDesma.xlsx, dan LPP GLOBAL.rar (332 portofolio aktif/bersaldo + riwayat siklus, 291 entitas Database Nasabah, 43 SPK aktif berjalan 12 bln [5 Pemdes LKD dipisahkan], 121 kuitansi, 259 jurnal double-entry, 95 aset inventaris — Balance Rp 0). Logo, TTD/Cap digital & akun pengguna tetap dipertahankan.',
         () => {
           const keepLogo = APP_STATE?.settings?.logoDataUrl || '';
           const keepSign = APP_STATE?.settings?.digitalSign || null;
